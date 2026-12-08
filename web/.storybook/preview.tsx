@@ -49,10 +49,14 @@ const preview: Preview = {
     // `padded` or `fullscreen`.
     layout: "centered",
   },
+  // Storybook 11 dropped `globalTypes.*.defaultValue` (deprecated since 8.2);
+  // the initial value of a global now lives in `initialGlobals`.
+  initialGlobals: {
+    theme: "light",
+  },
   globalTypes: {
     theme: {
       description: "Color theme (sets html[data-theme])",
-      defaultValue: "light",
       toolbar: {
         title: "Theme",
         icon: "paintbrush",

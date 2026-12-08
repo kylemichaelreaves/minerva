@@ -1,9 +1,9 @@
 import type { StorybookConfig } from "storybook-solidjs-vite";
 
-// Storybook 10 + community-maintained SolidJS adapter
+// Storybook 11 + community-maintained SolidJS adapter
 // (https://github.com/solidjs-community/storybook). The adapter bundles
 // its own Vite builder + vite-plugin-solid; we don't import them
-// directly. Vite 8 is in the adapter's peer range (^5 || ^6 || ^7 || ^8),
+// directly. Vite 8 is in the adapter's peer range (^6 || ^7 || ^8),
 // so no overrides block is needed in package.json.
 const config: StorybookConfig = {
   framework: {
