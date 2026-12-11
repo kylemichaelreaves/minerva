@@ -6,7 +6,7 @@
 |------|---------|-------|
 | Python | **3.13** (see `.python-version`) | `<3.14` required for LatinCy spaCy / Stanza-fallback Greek + Latin lemmatizers |
 | [uv](https://github.com/astral-sh/uv) | latest | Recommended; stdlib `venv` + `pip` also works |
-| Node.js | **22** | For `web/` — matches CI |
+| Node.js | **26** (see `.nvmrc`) | For `web/` — CI reads the same file |
 | direnv | optional | Auto-loads API keys from `.envrc` |
 
 ## Clone and install
@@ -24,9 +24,11 @@ npm ci --prefix web
 cp .envrc.example .envrc   # optional — fill in LLM keys, then: direnv allow
 ```
 
-`.nvmrc`'s Node bundles npm 10, and npm 10 strips the `libc` blocks npm 11
-writes into `web/package-lock.json` — 78 deleted lines from a bare
-`npm install`, staged into whatever PR was open (#605). `web/.npmrc` sets
+`.nvmrc`'s Node bundles its own npm, which need not be the one
+`web/package.json` pins. When the pin was Node 22 that bundled npm 10, and
+npm 10 strips the `libc` blocks npm 11 writes into `web/package-lock.json` —
+78 deleted lines from a bare `npm install`, staged into whatever PR was open
+(#605). `web/.npmrc` sets
 `engine-strict`, so an npm older than `packageManager` in
 `web/package.json` now refuses to install (`EBADENGINE`, `notsup`) instead.
 That error means "install the pinned npm", not "loosen the pin".

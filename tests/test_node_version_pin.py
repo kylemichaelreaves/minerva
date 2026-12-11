@@ -212,8 +212,9 @@ def test_engines_are_enforced_not_advisory():
 
 
 def test_ci_installs_the_pinned_npm_before_every_npm_ci():
-    """setup-node installs the npm bundled with `.nvmrc`'s Node (10.9.8),
-    which `engine-strict` now refuses."""
+    """setup-node installs the npm bundled with `.nvmrc`'s Node, which is
+    not the pinned one (10.9.8 on Node 22, which `engine-strict` refuses;
+    11.21.3 on Node 26)."""
 
     workflow = (_ROOT / ".github" / "workflows" / "check.yml").read_text()
     jobs = re.split(r"\n  (?=[\w-]+:\n)", workflow)
