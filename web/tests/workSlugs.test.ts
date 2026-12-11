@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { slugify, workKey } from "~/slug";
+import { slugify } from "~/slug";
 
 /** The cross-language pin (#602).
  *
@@ -28,7 +28,8 @@ test("the fixture is not empty, so an unreadable path cannot pass this file vacu
 
 test("every committed key is what this slugifier produces for its author and title", () => {
   const mismatched = Object.entries(fixture)
-    .filter(([key, { author, title }]) => workKey(author, title) !== key)
+    // The same join `routing.ts` makes for `#/r/<authorSlug>/<titleSlug>`.
+    .filter(([key, { author, title }]) => `${slugify(author)}/${slugify(title)}` !== key)
     .map(([key, { author, title }]) => `${key} != ${slugify(author)}/${slugify(title)}`);
   expect(mismatched).toEqual([]);
 });

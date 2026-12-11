@@ -13,7 +13,6 @@ import {
   placeOnAxis,
   resolvePairs,
   taperPath,
-  timeScale,
   type ArcAuthor,
 } from "~/Network/components/arcLayout";
 
@@ -90,7 +89,15 @@ describe("placeAuthors", () => {
   });
 });
 
-describe("timeScale", () => {
+/** Pixel x for each year, as `placeOnAxis` places it. */
+const timeScale = (years: number[], padL: number, innerW: number): number[] =>
+  placeOnAxis(
+    years.map((year) => ({ year })),
+    padL,
+    innerW,
+  ).map((p) => p.x);
+
+describe("placeOnAxis x positions", () => {
   it("fills the inner width exactly", () => {
     const xs = timeScale([-800, -500, -380, 1260, 1880], 20, 600);
     expect(xs[0]).toBe(20);

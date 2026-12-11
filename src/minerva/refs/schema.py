@@ -442,33 +442,6 @@ def outgoing_for_chunk(
     )
 
 
-def incoming_for_chunk(
-    conn: sqlite3.Connection,
-    target_chunk_id: str,
-    *,
-    min_confidence: float = 0.0,
-    statuses: tuple[str, ...] = ("approved", "manual", "auto"),
-) -> list[sqlite3.Row]:
-    """References whose target is ``target_chunk_id``. Mirrors
-    :func:`outgoing_for_chunk` for the symmetric direction."""
-
-    placeholders = ",".join("?" * len(statuses))
-    return list(
-        conn.execute(
-            f"SELECT xr.*, "
-            f"       rt.canonical_author, rt.canonical_work, "
-            f"       rt.in_corpus_work_id "
-            f"FROM cross_references xr "
-            f"JOIN reference_targets rt ON rt.id = xr.target_id "
-            f"WHERE xr.target_chunk_id = ? "
-            f"  AND xr.confidence >= ? "
-            f"  AND xr.curator_status IN ({placeholders}) "
-            f"ORDER BY xr.confidence DESC, xr.id",
-            (target_chunk_id, min_confidence, *statuses),
-        )
-    )
-
-
 def list_references(
     conn: sqlite3.Connection,
     *,

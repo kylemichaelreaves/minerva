@@ -1,4 +1,4 @@
-// Offscreen text measurement for the token row.
+// Token widths for the arc diagram's row.
 //
 // Arc endpoints are token centres, so every x-position in the diagram depends
 // on a real glyph advance. The rest of this codebase estimates width as
@@ -7,11 +7,10 @@
 // here: German diacritics and polytonic Greek measure unpredictably, and an
 // arc that lands a few pixels off the token it points at reads as a bug.
 //
-// Measurement is gated on `document.fonts.ready`. Measuring before webfonts
-// resolve yields fallback metrics, so the first paint places every arc wrong
-// and then snaps once the real font arrives — worse than a beat of delay.
-
-const SVG_NS = "http://www.w3.org/2000/svg";
+// So the widths are read from a hidden probe row rendered in the real font
+// (`probeWidths`). `ArcDiagram` re-reads them once `document.fonts.ready`
+// settles: measuring against fallback metrics places every arc wrong on first
+// paint and then snaps.
 
 /** Horizontal gap between adjacent token boxes, in px. Must equal the `gap`
  *  on `.syn-toks`, which is the layout this arithmetic predicts. */
@@ -38,110 +37,4 @@ export function probeWidths(probe: HTMLElement): Map<number, number> {
     out.set(Number(cell.dataset.probe), cell.getBoundingClientRect().width);
   }
   return out;
-}
-
-export interface FontSpec {
-  family: string;
-  size: number;
-  weight?: string | number;
-  style?: string;
-}
-
-export interface TokenBox {
-  left: number;
-  width: number;
-  /** `left + width / 2` — where arcs begin and end. */
-  centre: number;
-}
-
-/** Cache identity for a font. Widths are only reusable within one. */
-export function fontKey(font: FontSpec): string {
-  return `${font.family}|${String(font.size)}|${String(font.weight ?? "")}|${font.style ?? ""}`;
-}
-
-/** `` `${fontKey}\0${text}` `` → measured width. The separator is a literal
- *  NUL, which cannot occur in a CSS font family or in a token form and so
- *  cannot collide — `fontKey` already spends `|` internally. It is written
- *  as the `\0` escape rather than as the byte itself: an embedded NUL makes
- *  git classify the file as binary and refuse to diff it (#240).
- *  Module-level so widths survive re-renders; strings repeat heavily
- *  across a corpus. */
-const cache = new Map<string, number>();
-
-/** Drop every cached width. Exists for tests; nothing in the app calls it. */
-export function clearMeasureCache(): void {
-  cache.clear();
-}
-
-function createProbe(font: FontSpec): { svg: SVGSVGElement; text: SVGTextElement } {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  // Kept out of the accessibility tree and out of layout, but still rendered
-  // enough for the engine to compute text metrics — `display: none` would
-  // return 0.
-  svg.setAttribute("aria-hidden", "true");
-  svg.setAttribute("width", "0");
-  svg.setAttribute("height", "0");
-  svg.style.position = "absolute";
-  svg.style.visibility = "hidden";
-  svg.style.pointerEvents = "none";
-  svg.style.left = "-9999px";
-
-  const text = document.createElementNS(SVG_NS, "text");
-  text.style.fontFamily = font.family;
-  text.style.fontSize = `${String(font.size)}px`;
-  if (font.weight !== undefined) text.style.fontWeight = String(font.weight);
-  if (font.style !== undefined) text.style.fontStyle = font.style;
-
-  svg.appendChild(text);
-  document.body.appendChild(svg);
-  return { svg, text };
-}
-
-/**
- * Measure each of *texts* in *font*, returning `text → width` in input order.
- *
- * Resolves only once `document.fonts.ready` has settled. Distinct strings are
- * measured once per font and cached; callers may pass duplicates freely.
- */
-export async function measureTokens(
-  texts: readonly string[],
-  font: FontSpec,
-): Promise<Map<string, number>> {
-  const key = fontKey(font);
-  const unmeasured = [...new Set(texts)].filter((t) => !cache.has(`${key}\0${t}`));
-
-  if (unmeasured.length > 0) {
-    await document.fonts.ready;
-
-    const { svg, text } = createProbe(font);
-    try {
-      for (const t of unmeasured) {
-        text.textContent = t;
-        cache.set(`${key}\0${t}`, text.getComputedTextLength());
-      }
-    } finally {
-      // Never leave probes behind: this runs on every sentence change.
-      svg.remove();
-    }
-  }
-
-  const out = new Map<string, number>();
-  for (const t of texts) out.set(t, cache.get(`${key}\0${t}`) ?? 0);
-  return out;
-}
-
-/**
- * Lay out a row of token boxes left to right, `TOKEN_GAP` apart.
- *
- * A trailing gap is *not* added after the last box, so the row's total width
- * is `last.left + last.width`.
- */
-export function layoutRow(widths: readonly number[], startX = 0): TokenBox[] {
-  const boxes: TokenBox[] = [];
-  let x = startX;
-  for (const width of widths) {
-    boxes.push({ left: x, width, centre: x + width / 2 });
-    x += width + TOKEN_GAP;
-  }
-  return boxes;
 }

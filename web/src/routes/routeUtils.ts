@@ -90,20 +90,6 @@ export function networkRouteFromFilters(
   return { kind, ...filters };
 }
 
-/** Merge patch into base; `undefined` in patch means preserve base value. */
-export function mergeRoutePatch<T extends object>(
-  base: T,
-  patch: Partial<T>,
-): T {
-  const out = { ...base };
-  for (const key of Object.keys(patch) as (keyof T)[]) {
-    if (patch[key] !== undefined) {
-      out[key] = patch[key];
-    }
-  }
-  return out;
-}
-
 /** Merge patch allowing explicit `undefined` clears (uses `in` check). */
 export function mergeRoutePatchAllowClear<T extends object>(
   base: T,

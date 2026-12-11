@@ -110,7 +110,6 @@ _BOOKS: tuple[_MTBook, ...] = (
 
 
 _BY_FILENAME: dict[str, _MTBook] = {b.osis_filename: b for b in _BOOKS}
-_BY_OSIS_ID: dict[str, _MTBook] = {b.osis_id: b for b in _BOOKS}
 _BY_ENGLISH: dict[str, _MTBook] = {b.english: b for b in _BOOKS}
 
 
@@ -118,11 +117,6 @@ def find_book(filename: str) -> _MTBook | None:
     """Lookup a book by OSHB filename. Returns ``None`` for unknown
     files (the parser logs and skips)."""
     return _BY_FILENAME.get(filename)
-
-
-def find_book_by_osis_id(osis_id: str) -> _MTBook | None:
-    """Lookup a book by the ``osisID`` prefix on a verse element."""
-    return _BY_OSIS_ID.get(osis_id)
 
 
 def find_book_by_english(name: str) -> _MTBook | None:
