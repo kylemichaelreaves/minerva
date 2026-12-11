@@ -89,8 +89,8 @@ describe("placeAuthors", () => {
   });
 });
 
-/** Pixel x for each year, as `placeOnAxis` places it. */
-const timeScale = (years: number[], padL: number, innerW: number): number[] =>
+/** Pixel x for each bare year, as `placeOnAxis` places it. */
+const xsFor = (years: number[], padL: number, innerW: number): number[] =>
   placeOnAxis(
     years.map((year) => ({ year })),
     padL,
@@ -99,34 +99,34 @@ const timeScale = (years: number[], padL: number, innerW: number): number[] =>
 
 describe("placeOnAxis x positions", () => {
   it("fills the inner width exactly", () => {
-    const xs = timeScale([-800, -500, -380, 1260, 1880], 20, 600);
+    const xs = xsFor([-800, -500, -380, 1260, 1880], 20, 600);
     expect(xs[0]).toBe(20);
     expect(xs.at(-1)).toBeCloseTo(620, 3);
   });
 
   it("caps long gaps so they get no more room than GAP_CAP years", () => {
     // 1000-year and GAP_CAP-year gaps should come out the same width.
-    const xs = timeScale([0, 1000, 1000 + GAP_CAP], 0, 400);
+    const xs = xsFor([0, 1000, 1000 + GAP_CAP], 0, 400);
     expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBeCloseTo((xs[2] ?? 0) - (xs[1] ?? 0), 3);
   });
 
   it("keeps simultaneous authors at least the minimum spacing apart", () => {
-    const xs = timeScale([0, 0, 0, 500], 0, 600);
+    const xs = xsFor([0, 0, 0, 500], 0, 600);
     expect((xs[1] ?? 0) - (xs[0] ?? 0)).toBeGreaterThanOrEqual(11);
   });
 
   it("still fits when the width cannot give every author 11 px", () => {
     const years = Array.from({ length: 41 }, (_, i) => i * 50);
-    const xs = timeScale(years, 20, 400);
+    const xs = xsFor(years, 20, 400);
     expect(xs.at(-1)).toBeCloseTo(420, 3);
   });
 
   it("centres a lone author", () => {
-    expect(timeScale([100], 20, 600)).toEqual([320]);
+    expect(xsFor([100], 20, 600)).toEqual([320]);
   });
 
   it("places nobody when there is nobody", () => {
-    expect(timeScale([], 20, 600)).toEqual([]);
+    expect(xsFor([], 20, 600)).toEqual([]);
   });
 });
 
@@ -134,7 +134,7 @@ describe("placeOnAxis", () => {
   // #692: the x rides on the item it belongs to, so a caller never zips a
   // parallel `xs` array back onto its authors by index — the `xs[i] ?? 0`
   // that zip needed could not fire, and nobody had seen it work.
-  it("carries each item through with its timeScale x attached", () => {
+  it("carries each item through with its x attached", () => {
     const items = [
       { name: "Homer", year: -800 },
       { name: "Plato", year: -380 },
@@ -142,14 +142,10 @@ describe("placeOnAxis", () => {
     ];
     const placed = placeOnAxis(items, 20, 600);
     expect(placed.map((p) => p.name)).toEqual(["Homer", "Plato", "Kant"]);
-    expect(placed.map((p) => p.x)).toEqual(
-      timeScale(
-        items.map((i) => i.year),
-        20,
-        600,
-      ),
-    );
+    expect(placed.map((p) => p.year)).toEqual([-800, -380, 1780]);
     expect(placed[0]?.x).toBe(20);
+    expect(placed[1]?.x).toBeGreaterThan(placed[0]?.x ?? 0);
+    expect(placed[2]?.x).toBeGreaterThan(placed[1]?.x ?? 0);
     expect(placed.at(-1)?.x).toBeCloseTo(620, 3);
   });
 });
