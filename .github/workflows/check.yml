@@ -442,6 +442,11 @@ jobs:
         run: npm ci
 
       - name: E2E (vitest tests/e2e)
+        # `test:e2e` runs its files serially (--no-file-parallelism): each one
+        # calls startFixtureServer, which runs `vite build`, and since vite 8.4
+        # a second concurrent build of the project exits 1 ("Found another
+        # Vite build process", #947). bundleFreshness also deliberately stales
+        # web/dist, which serve.test would otherwise be serving at the time.
         # The e2e suite must be able to find `minerva` on PATH.
         # `uv` creates the venv at `.venv/`; activate it so the spawn
         # inherits the right environment.
