@@ -32,9 +32,3 @@ export type RailState =
       response: TranslationResponse;
     }
   | { kind: "error"; source: string; ref: string; message: string };
-
-/** Open-term-card state owned by the Reader. */
-export interface OpenCard {
-  termId: number;
-  anchor: DOMRect;
-}

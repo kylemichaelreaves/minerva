@@ -117,15 +117,6 @@ export function placeOnAxis<T extends { year: number }>(
   });
 }
 
-/** Pixel x for each year, as `placeOnAxis` would place it. */
-export function timeScale(years: number[], padL: number, innerW: number): number[] {
-  return placeOnAxis(
-    years.map((year) => ({ year })),
-    padL,
-    innerW,
-  ).map((p) => p.x);
-}
-
 /** A point on the axis, as `placeOnAxis` returns it. */
 interface AxisPoint {
   year: number;

@@ -1,6 +1,12 @@
-import type { Document, Sentence, SkippedLine, Token } from "./types";
+import type { Document, Sentence, SkippedLine, Token } from "~/Syntax/conllu/types";
 
-// A CoNLL-U reader. Written rather than installed: the format is ten
+// A CoNLL-U reader, used by the tests to load fixtures and as the oracle for
+// the serialiser's round trip (`writeConllu(parseConllu(x)) === x`). It lives
+// here, not in src/, because the app never reads CoNLL-U: it only writes it
+// (`~/Syntax/conllu/serialise`, for export). It sat unimported in src/ until
+// #956.
+//
+// Written rather than installed: the format is ten
 // tab-separated columns, sentences separated by a blank line, `#` comment
 // lines carrying metadata. A dependency would be more indirection than code.
 //

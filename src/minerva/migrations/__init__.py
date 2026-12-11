@@ -231,15 +231,3 @@ def current_version(conn: sqlite3.Connection) -> int | None:
         "SELECT MAX(version) FROM schema_migrations"
     ).fetchone()
     return row[0] if row and row[0] is not None else None
-
-
-# Re-exported for tests that need the path on disk (e.g., to write
-# a probe migration).
-def migrations_dir() -> Path:
-    """Return the on-disk directory holding migration .sql files. Only
-    meaningful when running from a regular checkout; raises if minerva
-    is installed from a zipped wheel."""
-
-    root = resources.files(__package__)
-    # `Path(traversable)` works for regular dir layouts.
-    return Path(str(root))

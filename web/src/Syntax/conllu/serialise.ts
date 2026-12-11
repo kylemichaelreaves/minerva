@@ -7,7 +7,8 @@ import type { Document, Sentence, Token } from "./types";
 // This is the export path for hand corrections, so it must not normalise
 // anything it was not asked to: comments go out verbatim, untouched columns
 // go out unchanged, and skipped rows are restored to the exact position they
-// held. `writeConllu(parseConllu(x)) === x` is asserted on the fixture bytes.
+// held. `writeConllu(parseConllu(x)) === x` is asserted on the fixture bytes
+// (the parser is test-only: `web/tests/helpers/conllu.ts`).
 
 function writeToken(t: Token): string {
   return [
