@@ -22,8 +22,8 @@ the satellite databases, and `chunks.jsonl` (when present). Required before:
 The auto-snapshot inside `cmd_index` is a fallback; the manual snapshot
 from pre-flight is the primary recovery point.
 
-Rotation keeps the 5 most recent (`MINERVA_SNAPSHOT_KEEP`) and `rm -rf`s the
-rest — ~8.8 GB each, irreversibly. It names every directory it removes, with
+Rotation keeps the 2 most recent (`MINERVA_SNAPSHOT_KEEP`, default 2 since the
+default of 5 reached 57 GB) and `rm -rf`s the rest — ~11 GB each, irreversibly. It names every directory it removes, with
 its reason tag, before removing it; read that output.
 
 **Protect a snapshot you have written down somewhere.** A baseline cited in an

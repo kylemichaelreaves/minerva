@@ -33,10 +33,12 @@
 # which is the mistake this is fixing.
 #
 # Rotation policy: keeps the most recent $MINERVA_SNAPSHOT_KEEP
-# snapshots (default 5). Older ones are pruned automatically so the
-# snapshot directory doesn't grow without bound — at ~8.8G per snapshot
-# of the current DB, 5 is ~44G; the old default of 20 quietly grew to
-# 128G.
+# snapshots (default 2). Older ones are pruned automatically so the
+# snapshot directory doesn't grow without bound. At ~11G per snapshot of
+# the current DB (Oct 2026; it was ~8.8G when this default was 5), 5 had
+# grown to 57G on a disk left with 12G free, and the old default of 20
+# quietly grew to 128G. Two keeps the latest rollback point plus the one
+# before it at ~22G; raise it per run when a longer history is wanted.
 #
 # Rotation names every directory it removes, with its reason tag, BEFORE
 # removing it. It used to print `(pruned 3 older snapshots)` afterwards,
@@ -119,10 +121,10 @@ if [[ -d "$snapshot_root" ]]; then
     done < <(cd "$snapshot_root" 2>/dev/null && ls -1d -- *-* 2>/dev/null | sort)
 fi
 
-keep="${MINERVA_SNAPSHOT_KEEP:-5}"
+keep="${MINERVA_SNAPSHOT_KEEP:-2}"
 if ! [[ "$keep" =~ ^[0-9]+$ ]] || (( keep < 1 )); then
-    echo "warning: MINERVA_SNAPSHOT_KEEP='$keep' is not a positive integer; using 5" >&2
-    keep=5
+    echo "warning: MINERVA_SNAPSHOT_KEEP='$keep' is not a positive integer; using 2" >&2
+    keep=2
 fi
 
 if [[ -n "${MINERVA_SNAPSHOT_DRY_RUN:-}" ]]; then
