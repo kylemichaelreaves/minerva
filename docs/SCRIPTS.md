@@ -29,7 +29,7 @@ anything that mutates `data/index.sqlite`. See
 `KEEP` markers are documented in the script's own header.
 
 <!-- BEGIN GENERATED: scripts/generate_scripts_index.py — edit the scripts' docstrings, not this table -->
-45 scripts: 33 workflow, 12 one-off.
+47 scripts: 35 workflow, 12 one-off.
 
 ### Workflow
 
@@ -68,6 +68,8 @@ Run by the Makefile, CI, a hook, another script, or a documented procedure.
 | [`repair_stale_xrefs.py`](../scripts/repair_stale_xrefs.py) | Delete the `cross_references` rows `xref_source_span` flags as genuinely stale (#407), so a subsequent `refs build` pass can rediscover them wherever the cited text still exists in the chunk. |
 | [`seed_terms.py`](../scripts/seed_terms.py) | Thin wrapper around `minerva terms import` for the original hand-curated Aristotle seed set. |
 | [`snapshot-db.sh`](../scripts/snapshot-db.sh) | Snapshot the corpus DB + ingest JSONL before any destructive operation. |
+| [`snapshot-offsite.sh`](../scripts/snapshot-offsite.sh) | Push one snapshot directory off-site: zstd-compress each file and upload it to the S3 bucket named by $MINERVA_SNAPSHOT_REMOTE, with checksums (#962). |
+| [`snapshot-restore.sh`](../scripts/snapshot-restore.sh) | Bring one off-site snapshot back: download, decompress, verify checksums, and check the DB. Never touches data/index.sqlite (#962). |
 | [`staleness.py`](../scripts/staleness.py) | Shared marker-file comparison for the make-check-staleness gate (#322). |
 | [`work_slug_snapshot.py`](../scripts/work_slug_snapshot.py) | Committed stand-in for the gitignored index's work-slug table (#602). |
 

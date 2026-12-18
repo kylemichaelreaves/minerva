@@ -45,6 +45,27 @@ To see what rotation would do without writing anything:
 MINERVA_SNAPSHOT_DRY_RUN=1 scripts/snapshot-db.sh check
 ```
 
+### Off-site copies
+
+With `MINERVA_SNAPSHOT_REMOTE` set in `.envrc` (see `.envrc.example`), rotation
+pushes each snapshot to S3 **before** pruning it: zstd-compressed (~3.7 GB for
+the ~11 GB index), with checksums, via `scripts/snapshot-offsite.sh`. If the
+push fails, the snapshot is kept locally, named in the output, and rotation
+moves on. The bucket (`minerva-snapshots-756678551734`, in
+kylereaves.infrastructure) keeps copies for three years. The upload user
+cannot delete anything. Design and measurements:
+[snapshot-offsite-backup-plan.md](snapshot-offsite-backup-plan.md).
+
+```sh
+scripts/snapshot-offsite.sh data/snapshots/<name>   # push one now (e.g. a KEEP baseline)
+scripts/snapshot-restore.sh --list                  # what is off-site
+scripts/snapshot-restore.sh <name>                  # → data/snapshots/<name>/, verified
+```
+
+A restore takes ~3 min (download, decompress, checksums), plus ~2.5 min for the
+default `PRAGMA quick_check`. It never writes `data/index.sqlite`. To promote
+the restored copy, stop the server and copy it over by hand.
+
 ## never-cp-a-sqlite-database
 
 Copy a database with `sqlite3 <src> ".backup '<dst>'"` (or `VACUUM INTO`).

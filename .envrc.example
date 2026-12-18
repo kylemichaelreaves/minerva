@@ -33,3 +33,11 @@ if command -v gh >/dev/null 2>&1; then
     echo "warning: no gh keyring token for kylemichaelreaves; run: gh auth login" >&2
   fi
 fi
+
+# Off-site DB snapshots (optional). With these set, scripts/snapshot-db.sh
+# pushes each snapshot to S3 before rotation prunes it, and
+# scripts/snapshot-restore.sh can bring one back. The profile is the
+# minerva-snapshot-backup IAM user's key in ~/.aws/credentials. Never a root or
+# work profile. See docs/MEMORY.md#snapshot-before-destructive-ops.
+# export MINERVA_SNAPSHOT_REMOTE=s3://minerva-snapshots-756678551734/snapshots
+# export MINERVA_SNAPSHOT_AWS_PROFILE=minerva-backup
