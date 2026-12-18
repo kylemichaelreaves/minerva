@@ -68,42 +68,96 @@ free on every provider listed.
 
 ## Hypothesis
 
-### Provider: any S3-compatible store, chosen by config; start on AWS S3
+### Provider: AWS S3, in the kylereaves.infrastructure account (decided 2026-12-18)
 
 On throughput, the providers can't be told apart from this desk: a 215 Mbps
-uplink saturates long before any of them would. "Most performant" therefore
-comes down to the latency to the nearest region and how well multipart
-uploads parallelize. Both are measurable, and the measurement is step 1
-below rather than a guess here.
+uplink saturates long before any of them would. On cost, every option is
+under $2/month. S3 wins on operational fit: the account, the Terraform repo
+that manages it, and the CLI already exist. R2 and B2 would each be a new
+account to run for a saving of cents.
 
-On cost, every option is under $2/month at any plausible retention. Pick on
-operational fit, not price:
+The scripts still take `--profile` / `--endpoint-url` as config, so moving
+providers later is a settings change rather than a rewrite.
 
-- **S3**: `aws` CLI 2.32 is already installed, and a `personal` profile
-  exists. **Use only that profile.** The other profiles on this machine are
-  work accounts, and backups of a personal project must not land in them.
-  Lifecycle rules can expire old snapshots server-side, and Glacier IR is
-  one rule away if retention grows.
-- **R2 / B2**: cheaper, with free egress, and reachable from the same
-  `aws s3` CLI via `--endpoint-url`. The cost is a new account and
-  credentials to manage.
+**Restore time** (calculated from the measurements above, not yet timed
+against S3): ~50 s to download 3.66 GB at 600 Mbps, 8 s to decompress, and
+~10–20 s to checksum. `PRAGMA integrity_check` on 11 GB is unmeasured and
+probably the slowest step. Roughly a minute, before that check.
 
-**Recommendation:** write the scripts against the S3 API with
-`--endpoint-url` / `--profile` as config, and start on AWS S3 with the
-`personal` profile, because nothing new needs to be set up. Revisit if step
-1's benchmark shows a large gap.
+### Infrastructure: a new root in `kylereaves.infrastructure`
+
+The account is `756678551734` (`us-east-1`), managed from
+`~/src/kylereaves.infrastructure`. The local `personal` profile logs into
+that account **as root**. Neither the backup scripts nor anything else
+should run as root, and root cannot call `sts:AssumeRole`, so the scripts
+need an identity of their own.
+
+Changes reach AWS through that repo's CI: merge to `main`, an automatic
+plan run, then a manual apply. Follow it; don't apply locally.
+
+1. **New root `environments/minerva-backups/`** with its own state key
+   (`minerva-backups/terraform.tfstate` in
+   `kyle-terraform-state-756678551734`, `use_lockfile = true`), copying
+   the `backend.tf` shape of `environments/demos-prod`. It reads no
+   `terraform_remote_state`, so it is **tier 1**.
+2. **Register the root in all four CI lists.** These are the
+   `terraform-plan.yml` matrix, the `terraform-drift.yml` matrix, the root
+   list in `terraform-apply-plan.yml`, and the `t1` array in
+   `terraform-apply.yml`. `terraform-apply.yml` fails a run that contains
+   a root it cannot tier, so missing that one blocks every apply after the
+   merge. Add the root to the README's structure tree too.
+3. **Bucket `minerva-snapshots-756678551734`.** Use the account-suffixed
+   naming of the state bucket, with the same baseline as `modules/backend`:
+   - Block Public Access (all four flags).
+   - SSE-S3 (`AES256`) default encryption.
+   - A `DenyInsecureTransport` bucket policy.
+   - Versioning **off**: snapshot names are unique timestamps and objects
+     are never overwritten, so versions would only double-bill a retry.
+   - A lifecycle rule on `snapshots/` that moves objects to
+     `GLACIER_IR` after 30 days and expires them after *N* days (default
+     365, a variable). It also aborts incomplete multipart uploads after
+     7 days, so an interrupted 3.6 GB upload doesn't keep billing.
+   - The lifecycle rule is the only remote deletion. No script deletes
+     from the bucket.
+4. **Writer identity: IAM user `minerva-snapshot-backup`.** Give it an
+   inline policy allowing `s3:PutObject`, `s3:GetObject` and
+   `s3:AbortMultipartUpload` on `…/snapshots/*`, plus `s3:ListBucket`
+   on the bucket (prefix-conditioned to `snapshots/`). Nothing else.
+   - It gets no `s3:DeleteObject`. That way a compromised laptop
+     credential can't wipe the history, which is the point of an
+     off-site copy. (`PutObject` could still overwrite an object; the
+     scripts never reuse a key, and turning versioning on is the fix if
+     that ever matters.)
+   - **Create the access key by hand, not in Terraform**
+     (`aws iam create-access-key` from the `personal` profile). An
+     `aws_iam_access_key` resource writes the secret into state.
+   - Store the key as a `[minerva-backup]` profile in
+     `~/.aws/credentials` on the laptop. Minerva's `.envrc` sets
+     `MINERVA_SNAPSHOT_AWS_PROFILE=minerva-backup` and
+     `MINERVA_SNAPSHOT_REMOTE=s3://minerva-snapshots-756678551734/snapshots`.
+     Add the two names to `.envrc.example`.
+5. **Keep CI's read-only role out of the objects.** The plan and drift
+   role (`github_actions_plan`) has the AWS-managed `ReadOnlyAccess`
+   policy, which includes `s3:GetObject` on **every** bucket in the
+   account. Without a guard, any workflow run in the infrastructure repo
+   could read the backups, including `conversations.sqlite`. Add a
+   bucket-policy statement that denies `s3:GetObject` on `snapshots/*` to
+   every principal except the backup user. The plan role still needs
+   bucket-level reads (`GetBucket*`, `ListBucket`) to plan the root, so
+   deny only object reads. Check that a plan run still succeeds after
+   adding it.
+6. **Outputs:** the bucket name and ARN, and the user ARN. Minerva doesn't
+   read them; they're for the README and drift checks.
 
 ### Design
 
-1. **Benchmark (one-off, ~10 min).** Upload and download one 3.6 GB
-   compressed snapshot to S3 `us-east-1` (and to R2/B2 if accounts exist).
-   Record wall time for each. Keep the provider whose times are within 10%
-   of line rate; if more than one qualifies, keep the cheapest.
-2. **Bucket.** Private, Block Public Access on, versioning off (snapshots
-   are immutable and uniquely named), SSE-S3 default encryption. A
-   lifecycle rule expires `snapshots/` objects after *N* days. The
-   lifecycle rule is the off-site retention policy, so no script ever
-   deletes remotely.
+1. **Benchmark (one-off, ~10 min).** Once the bucket exists, upload and
+   download one 3.6 GB compressed snapshot with the `minerva-backup`
+   profile and record wall time for each. This replaces the calculated
+   restore time above with a measured one. If either direction falls well
+   short of line rate, tune `aws configure set s3.max_concurrent_requests`
+   / `multipart_chunksize` before writing the scripts.
+2. **Bucket:** defined in kylereaves.infrastructure, as above.
 3. **Encryption at rest beyond SSE (decide).** `conversations.sqlite` holds
    chat history, which is personal data. If the bucket's provider shouldn't
    be able to read it, pipe it through `age -r <pubkey>` before upload.
