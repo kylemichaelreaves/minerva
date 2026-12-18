@@ -4753,3 +4753,62 @@ Filed along the way, all slotted as 13q-bis:
 - #821: the carry's ~14 wrong attachments out of 148, and its unmeasured
   recall.
 
+
+## Batch 14 — regrouping the open backlog (2026-12-18)
+
+98 issues were open on 2026-12-18. Seven already have an open PR and are
+left out: #951 (PR #952), #954 #956 (PR #958), #962 #964 #966 (PRs #963,
+#965). The rest are grouped by the same rule as Batch 13: by the code they
+touch and by what verifying them costs. A batch is something one PR (or
+one re-ingest window) can finish without waiting on another batch.
+
+The grouping was made from issue titles plus the file paths a few bodies
+name, not from a full read of every body. Treat each pairing as a
+hypothesis to confirm at the start of its batch, the same as a stated
+cause.
+
+### 14-I — no destructive operation and no paid verify pass
+
+These can run to merge unattended.
+
+| batch | issues | n | why together |
+|---|---|---:|---|
+| **14a Chat & landing UX** | #851 #852 #853 #864 #869 #870 #871 #874 #868 | 9 | one surface; #868 (contrast) and #874 (truncation) are the same composer hint element; #870/#871 are its test gaps |
+| 14b Frontend shared utilities (#901 tranche 1) | #880 #884 #885 #897 #883 | 5 | the five "extract to `utils/`" findings; 14c builds on them |
+| 14c Frontend per-view cleanup | Syntax #886 #887 · Metrics #888 #889 #905 #927 · Concordance #893 #894 #902 · Network #890 #895 #896 | 12 | one PR per view; #927 (bug) and #905 are both `RequestLedger.tsx` paging |
+| 14d Design tokens | #879 #898 #899 #908 | 4 | CSS token / palette drift |
+| 14e Storybook & web dependencies | #928 #945 · #918 #948 #949 #926 #863 | 7 | #928/#945 both break the Storybook build; the rest are npm advisories and toolchain drift |
+| 14f CI & repo tooling | #911 #946 #867 · #136 #776 · #860 | 6 | #911/#946 are Actions failures; #136/#776 are one problem (local ruff/format disagreeing with CI); #860 is a one-line import |
+| 14g Operator script dedup | #501 #957 #787 | 3 | #957 is the remainder #501 did not cover; #787 lives in the same downloader code |
+
+### 14-II — `refs build` plus verify on the live DB, in this order
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| **14h Refs row lifecycle** | #801 #810 #802 (+#746) | 3–4 | #801: verify passes rewrite dedup-key columns. #810: nothing removes rows a rule stopped emitting. Its proposed `--prune` deletes rows whose dedup key no candidate produced, which is exactly what #801's rewritten rows look like, so the two need one design. #802 and #746 are in the same `llm_verify.py`. |
+| 14i Scripture-cite rules (13g follow-ups) | #807 #808 #809 #811 #576 (rest) | 5 | each rule correction leaves wrong rows behind; run after 14h so `--prune` exists to remove them |
+| 14j Refs rule coverage (was 13j) | #521 #522 #794 | 3 | rule design; #794 is two Gobineau rules that cannot fire |
+
+### 14-III — a re-ingest window per corpus
+
+| batch | issues | n | window |
+|---|---|---:|---|
+| 14k French OCR (13q-bis + 13r) | #819 #820 #821 · #790 #791 #815 #741 | 7 | one Renan / Gobineau / Boulainvilliers window, shared `ocr_reflow`; likely two PRs |
+| 14l Cicero | #730 #732 | 2 | both the Cicero files and Yonge; #732's Renan vol5 share may instead ride 14k |
+| 14m Presocratics | #737 (rest) #796 | 2 | Diels parser |
+| 14n OCR spacing & long-s | #561 #579 #813 #817 | 4 | text repair in a handful of files; #805's owed re-ingests ride whichever window runs first |
+| 14o Lemmatizer | #648 #548 | 2 | one full `lemmatize` run verifies both |
+
+### 14-IV — measurement first, or an owner decision
+
+- **14p Perf / observability (was 13h):** #628 #651 #747 — interleaved
+  benchmarks.
+- **Owner decisions:** #299 #333 #463 #526, and #695 #698 (era
+  boundaries, six floruit dates — was 13i).
+- **Unpaired:** #785 (Reader keyboard path), #798 (non-unique locators),
+  #816 (placeholder translators), #953 and #955. The last two may pair —
+  both concern terms-side tables that nothing populates — but that is
+  unchecked.
+
+Suggested start: 14a, then 14f. Neither needs a destructive operation or
+a paid verify pass.
