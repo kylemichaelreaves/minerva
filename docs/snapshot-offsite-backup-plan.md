@@ -66,6 +66,29 @@ cost about $1 in S3 egress. The figure was calculated on the uncompressed
 free transfer-out covers it entirely. At this scale, egress is effectively
 free on every provider listed.
 
+**First backup, timed against the real bucket (2026-12-18).** I uploaded
+`20261008T213038Z-pre-reingest-only` to
+`s3://minerva-snapshots-756678551734/snapshots/<name>/` as the
+`minerva-backup` user. It holds one `<file>.zst` per snapshot file, a
+`SHA256SUMS` over the uncompressed files, and an `OFFSITE.txt` with the
+zstd version and flags. `-shm`/`-wal` are excluded: the WAL is 0 bytes,
+and `.backup` output is self-contained.
+
+| step | time | notes |
+|---|---|---|
+| compress all files (`-T0 --long=27 -3`) | 9 s | 3,663,391,010 bytes total |
+| `shasum -a 256` of the uncompressed files | 22 s | |
+| upload (`aws s3 cp --recursive`, CLI defaults) | **174 s** | ≈168 Mbps, 78% of the measured 215 Mbps uplink |
+| download (same) | **114 s** | ≈257 Mbps, 43% of the measured 600 Mbps |
+| decompress + verify every checksum (streamed) | 26 s | 7/7 files byte-identical |
+| `PRAGMA quick_check` on `index.sqlite` | **154 s** | read-only, on the local copy; `ok` |
+
+A full restore is therefore about **2.5 min without a DB check and ~5 min
+with `quick_check`**. The earlier estimate of "roughly a minute" was wrong
+on the download: S3 delivered 43% of line rate, not ~100%. The integrity
+check is the slowest step, as expected. `integrity_check`, which is
+stricter, is slower still and wasn't timed.
+
 ## Hypothesis
 
 ### Provider: AWS S3, in the kylereaves.infrastructure account (decided 2026-12-18)
@@ -79,10 +102,8 @@ account to run for a saving of cents.
 The scripts still take `--profile` / `--endpoint-url` as config, so moving
 providers later is a settings change rather than a rewrite.
 
-**Restore time** (calculated from the measurements above, not yet timed
-against S3): ~50 s to download 3.66 GB at 600 Mbps, 8 s to decompress, and
-~10–20 s to checksum. `PRAGMA integrity_check` on 11 GB is unmeasured and
-probably the slowest step. Roughly a minute, before that check.
+**Restore time:** measured in the table above (~2.5 min, ~5 min with
+`quick_check`). It replaces an earlier estimate of about a minute.
 
 ### Infrastructure: a new root in `kylereaves.infrastructure`
 
@@ -166,12 +187,13 @@ plan run, then a manual apply. Follow it; don't apply locally.
 
 ### Design
 
-1. **Benchmark (one-off, ~10 min).** Once the bucket exists, upload and
-   download one 3.6 GB compressed snapshot with the `minerva-backup`
-   profile and record wall time for each. This replaces the calculated
-   restore time above with a measured one. If either direction falls well
-   short of line rate, tune `aws configure set s3.max_concurrent_requests`
-   / `multipart_chunksize` before writing the scripts.
+1. **Benchmark: done 2026-12-18** (see *Measured*), as a real first
+   backup rather than a throwaway file. The backup user can't delete, so a
+   test file would have lived for the full retention. Download reached 43%
+   of line rate. Try raising `s3.max_concurrent_requests` (default 10) /
+   `multipart_chunksize` in the `minerva-backup` profile when writing the
+   restore script. The restore script should default to `quick_check`
+   (154 s), with full `integrity_check` behind a flag.
 2. **Bucket:** defined in kylereaves.infrastructure, as above.
 3. **Encryption at rest beyond SSE (decide).** `conversations.sqlite` holds
    chat history, which is personal data. If the bucket's provider shouldn't
