@@ -25,8 +25,9 @@
 # open. `*-wal` files are kept even when empty. A snapshot taken by the cp
 # fallback in snapshot-db.sh carries committed data in its WAL.
 #
-# A snapshot already off-site (its OFFSITE.txt exists) is skipped and the
-# script exits 0. The backup user cannot delete, and the bucket is versioned,
+# A snapshot already off-site (its OFFSITE.txt exists, by exact name) is
+# skipped and the script exits 0. If the remote cannot be listed, the script
+# fails, and snapshot-db.sh keeps the local copy. The backup user cannot delete, and the bucket is versioned,
 # so re-uploading would only pay for a second copy of the same bytes.
 #
 # Measured on the ~11 GB index (2026-12-18): 9 s to compress to 3.66 GB,
@@ -66,7 +67,26 @@ if [[ -n "${MINERVA_SNAPSHOT_AWS_PROFILE:-}" ]]; then
     aws_cmd+=(--profile "$MINERVA_SNAPSHOT_AWS_PROFILE")
 fi
 
-if "${aws_cmd[@]}" s3 ls "$dest/OFFSITE.txt" >/dev/null 2>&1; then
+# Is <prefix>/OFFSITE.txt there? `s3 ls <key>` matches by PREFIX, so asking
+# for the key directly would accept OFFSITE.txt.bak. List the folder and match
+# the name exactly instead. Measured 2026-12-18: `s3 ls` exits 1 when nothing
+# matches, 254 on AccessDenied and 255 on a bad profile. Only 1 means "absent".
+# Any other failure stops the script, so an outage is never mistaken for an
+# empty bucket.
+marker_exists() {
+    local listing rc=0
+    listing=$("${aws_cmd[@]}" s3 ls "$1/") || rc=$?
+    case $rc in
+        0) grep -qE '^[0-9-]+ [0-9:]+ +[0-9]+ OFFSITE\.txt$' <<<"$listing" ;;
+        1) return 1 ;;
+        *)
+            echo "error: could not list $1/ (aws exit $rc)" >&2
+            exit 1
+            ;;
+    esac
+}
+
+if marker_exists "$dest"; then
     echo "$name: already off-site at $dest/, skipping" >&2
     exit 0
 fi

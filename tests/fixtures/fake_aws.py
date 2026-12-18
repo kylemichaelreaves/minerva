@@ -9,6 +9,15 @@ Each invocation is appended to `$FAKE_S3_ROOT/calls.log`, so a test can see
 the profile and the upload order. With `FAKE_AWS_FAIL_ON=<substring>`, a
 `cp` whose destination contains that substring exits 1 without writing, to
 simulate a failed upload.
+
+`s3 ls` behaves as the real CLI was measured to on 2026-12-18: a key is
+matched by PREFIX (`ls .../OFFSITE` lists `OFFSITE.txt`), nothing matching
+exits 1, and a real error exits 254. `FAKE_AWS_LS_FAIL=1` makes every `ls`
+fail that way, like an AccessDenied or a network error.
+
+`FAKE_AWS_POPULATE=<dir>` writes `<dir>/intruder` during a recursive
+download, standing in for something else filling the restore destination
+while the download runs.
 """
 
 from __future__ import annotations
@@ -63,6 +72,10 @@ def _cp(args: list[str]) -> int:
         Path(dst).mkdir(parents=True, exist_ok=True)
         for f in sorted(source.iterdir()):
             shutil.copyfile(f, Path(dst) / f.name)
+        populate = os.environ.get("FAKE_AWS_POPULATE")
+        if populate:
+            Path(populate).mkdir(parents=True, exist_ok=True)
+            (Path(populate) / "intruder").write_text("not ours")
         return 0
     if not source.is_file():
         print(f"fatal error: 404 {src}", file=sys.stderr)
@@ -72,6 +85,9 @@ def _cp(args: list[str]) -> int:
 
 
 def _ls(args: list[str]) -> int:
+    if os.environ.get("FAKE_AWS_LS_FAIL"):
+        print("An error occurred (AccessDenied) when calling ListObjectsV2", file=sys.stderr)
+        return 254
     url = args[0]
     path = _local(url)
     if url.endswith("/"):
@@ -84,10 +100,14 @@ def _ls(args: list[str]) -> int:
                 else f"2026-01-01 00:00:00 {p.stat().st_size} {p.name}"
             )
         return 0
-    if path.is_file():
-        print(f"2026-01-01 00:00:00 {path.stat().st_size} {path.name}")
-        return 0
-    return 1
+    hits = (
+        sorted(p for p in path.parent.iterdir() if p.is_file() and p.name.startswith(path.name))
+        if path.parent.is_dir()
+        else []
+    )
+    for p in hits:
+        print(f"2026-01-01 00:00:00 {p.stat().st_size} {p.name}")
+    return 0 if hits else 1
 
 
 def main(argv: list[str]) -> int:

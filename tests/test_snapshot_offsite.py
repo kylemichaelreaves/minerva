@@ -264,3 +264,71 @@ def test_dry_run_says_it_would_push_first(env) -> None:
     )
     assert "off-site" in res.stderr
     assert _calls(env) == []
+
+
+# --- review findings on PR #965 -------------------------------------------
+
+
+def test_a_marker_lookalike_does_not_count_as_off_site(env) -> None:
+    """`s3 ls` matches by prefix, so `OFFSITE.txt.bak` used to pass for the
+    completion marker. Upload was skipped and rotation deleted the only copy."""
+
+    snap = _snapshot(env)
+    _remote(env).mkdir(parents=True)
+    (_remote(env) / "OFFSITE.txt.bak").write_text("stale")
+    res = _run(OFFSITE, str(snap), env=env)
+    assert "already off-site" not in res.stderr
+    assert (_remote(env) / "OFFSITE.txt").is_file()
+
+
+def test_restore_rejects_a_marker_lookalike(env, tmp_path: Path) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    (_remote(env) / "OFFSITE.txt").rename(_remote(env) / "OFFSITE.txt.bak")
+    res = _run(RESTORE, NAME, str(tmp_path / "restored"), env=env, ok=False)
+    assert res.returncode != 0
+    assert "incomplete" in res.stderr
+
+
+def test_a_listing_error_is_not_read_as_not_uploaded(env) -> None:
+    """An AccessDenied or network failure must stop the upload, not start a
+    full re-upload; the hook then keeps the local copy."""
+
+    res = _run(OFFSITE, str(_snapshot(env)), env=env, ok=False, FAKE_AWS_LS_FAIL="1")
+    assert res.returncode != 0
+    assert not any(" s3 cp " in f" {c} " for c in _calls(env))
+
+
+def test_rotation_keeps_the_local_copy_when_the_remote_cannot_be_listed(env) -> None:
+    _live_db(env)
+    _snapshot(env)
+    _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1", FAKE_AWS_LS_FAIL="1")
+    assert (Path(env["MINERVA_DATA_DIR"]) / "snapshots" / NAME / "index.sqlite").is_file()
+
+
+def test_restore_rejects_a_file_not_in_the_checksums(env, tmp_path: Path) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    (_remote(env) / "extra.bin").write_bytes(b"unverified")
+    dest = tmp_path / "restored"
+    res = _run(RESTORE, NAME, str(dest), env=env, ok=False)
+    assert res.returncode != 0
+    assert "extra.bin" in res.stderr
+    assert not dest.exists()
+
+
+def test_restore_says_so_when_there_is_nothing_to_decompress(env, tmp_path: Path) -> None:
+    remote = _remote(env)
+    remote.mkdir(parents=True)
+    (remote / "SHA256SUMS").write_text("")
+    (remote / "OFFSITE.txt").write_text("snapshot: x\n")
+    res = _run(RESTORE, NAME, str(tmp_path / "restored"), env=env, ok=False)
+    assert res.returncode != 0
+    assert "no compressed files" in res.stderr
+
+
+def test_restore_refuses_a_destination_filled_during_the_download(env, tmp_path: Path) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    dest = tmp_path / "restored"
+    res = _run(RESTORE, NAME, str(dest), env=env, ok=False, FAKE_AWS_POPULATE=str(dest))
+    assert res.returncode != 0
+    assert sorted(p.name for p in dest.iterdir()) == ["intruder"], "nothing nested inside"
+    assert not (tmp_path / "restored.partial").exists()
