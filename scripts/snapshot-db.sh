@@ -35,7 +35,7 @@
 # Rotation policy: keeps the most recent $MINERVA_SNAPSHOT_KEEP
 # snapshots (default 2). Older ones are pruned automatically so the
 # snapshot directory doesn't grow without bound. At ~11G per snapshot of
-# the current DB (Oct 2026; it was ~8.8G when this default was 5), 5 had
+# the current DB (measured Dec 2026; it was ~8.8G when this default was 5), 5 had
 # grown to 57G on a disk left with 12G free, and the old default of 20
 # quietly grew to 128G. Two keeps the latest rollback point plus the one
 # before it at ~22G; raise it per run when a longer history is wanted.
@@ -226,7 +226,7 @@ prunable_total=$(( ${#prunable_snapshots[@]} + 1 ))
 if (( prunable_total > keep )); then
     overflow_count=$(( prunable_total - keep ))
     # Name them BEFORE deleting: this output is the only record that a
-    # ~8.8G rollback point existed.
+    # full rollback point existed.
     echo "pruning $overflow_count older snapshot$( (( overflow_count == 1 )) || echo s ):" >&2
     for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
         echo "  $(describe_snapshot "$old")" >&2
