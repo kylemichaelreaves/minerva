@@ -115,10 +115,17 @@ plan run, then a manual apply. Follow it; don't apply locally.
      are never overwritten, so versions would only double-bill a retry.
    - A lifecycle rule on `snapshots/` that moves objects to
      `GLACIER_IR` after 30 days and expires them after *N* days (default
-     365, a variable). It also aborts incomplete multipart uploads after
-     7 days, so an interrupted 3.6 GB upload doesn't keep billing.
+     1095, i.e. three years; a variable). It also aborts incomplete
+     multipart uploads after 7 days, so an interrupted 3.6 GB upload
+     doesn't keep billing.
    - The lifecycle rule is the only remote deletion. No script deletes
-     from the bucket.
+     from the bucket. S3 runs the rule itself, not as an IAM principal,
+     so no identity needs `s3:DeleteObject`.
+   - **Expiry is by age, not count.** If no snapshot is uploaded for
+     *N* days, every snapshot expires and the bucket is empty. Three
+     years makes that unlikely (decided 2026-12-18). Keeping the newest
+     *N* instead would need a separate pruner identity with delete
+     rights; that was rejected for now.
 4. **Writer identity: IAM user `minerva-snapshot-backup`.** Give it an
    inline policy allowing `s3:PutObject`, `s3:GetObject` and
    `s3:AbortMultipartUpload` on `…/snapshots/*`, plus `s3:ListBucket`
