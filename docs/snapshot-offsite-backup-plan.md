@@ -111,8 +111,15 @@ plan run, then a manual apply. Follow it; don't apply locally.
    - Block Public Access (all four flags).
    - SSE-S3 (`AES256`) default encryption.
    - A `DenyInsecureTransport` bucket policy.
-   - Versioning **off**: snapshot names are unique timestamps and objects
-     are never overwritten, so versions would only double-bill a retry.
+   - Versioning **on**, with noncurrent versions kept 90 days. An
+     earlier draft turned it off, reasoning that keys are never reused.
+     That missed that the backup user's own `PutObject` + `ListBucket`
+     let a leaked key overwrite every snapshot, so "no delete permission"
+     would not have protected the history (raised by SonarCloud's review
+     on kylereaves.infrastructure PR 80). In normal use nothing becomes
+     noncurrent, so it costs nothing. A second rule removes expired
+     delete markers, and the data is gone *N* + 90 days after upload.
+     Server access logs go to a dedicated log bucket in the same root.
    - A lifecycle rule on `snapshots/` that moves objects to
      `GLACIER_IR` after 30 days and expires them after *N* days (default
      1095, i.e. three years; a variable). It also aborts incomplete
@@ -132,9 +139,10 @@ plan run, then a manual apply. Follow it; don't apply locally.
    on the bucket (prefix-conditioned to `snapshots/`). Nothing else.
    - It gets no `s3:DeleteObject`. That way a compromised laptop
      credential can't wipe the history, which is the point of an
-     off-site copy. (`PutObject` could still overwrite an object; the
-     scripts never reuse a key, and turning versioning on is the fix if
-     that ever matters.)
+     off-site copy. `PutObject` can still overwrite, which is why
+     versioning is on. The user has neither `s3:DeleteObjectVersion` nor
+     `s3:PutBucketVersioning`, and the bucket policy's read deny covers
+     `s3:GetObjectVersion` too.
    - **Create the access key by hand, not in Terraform**
      (`aws iam create-access-key` from the `personal` profile). An
      `aws_iam_access_key` resource writes the secret into state.
