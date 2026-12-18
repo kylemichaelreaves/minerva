@@ -70,8 +70,8 @@ snapshots to Glacier IR after 30 days, so most restores pay it.
 
 **First backup, timed against the real bucket (2026-12-18).** I uploaded
 `20261008T213038Z-pre-reingest-only` to
-`s3://minerva-snapshots-756678551734/snapshots/<name>/` as the
-`minerva-backup` user. It holds one `<file>.zst` per snapshot file, a
+`s3://minerva-snapshots-756678551734/snapshots/<name>/` as the IAM user
+`minerva-snapshot-backup` (through its CLI profile, `minerva-backup`). It holds one `<file>.zst` per snapshot file, a
 `SHA256SUMS` over the uncompressed files, and an `OFFSITE.txt` with the
 zstd version and flags. `-shm`/`-wal` are excluded: the WAL is 0 bytes,
 and `.backup` output is self-contained.
@@ -230,6 +230,12 @@ plan run, then a manual apply. Follow it; don't apply locally.
    (snapshot name, zstd version, flags, upload time) and upload it
    **last**: its presence marks the copy complete, so an interrupted
    upload never looks restorable.
+   - **Never re-push over a complete copy.** If `OFFSITE.txt` already
+     exists under the prefix (matched by exact name, not by `s3 ls`'s
+     prefix match), skip the snapshot and exit 0. Otherwise a re-push
+     would overwrite the `.zst` objects under an old marker and old
+     `SHA256SUMS`, and a half-overwritten copy would look complete. A retry
+     after a *failed* push is safe: that push never wrote the marker.
    - **Built as staged files, not streamed.** The files are compressed
      into a temp directory (~3.7 GB) and uploaded from there. Streaming
      (`zstd -c | aws s3 cp - …`, with `--expected-size`) would save the
