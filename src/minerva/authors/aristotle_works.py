@@ -301,17 +301,3 @@ def works_with_first1k() -> tuple[AristotleWork, ...]:
 def works_with_ica() -> tuple[AristotleWork, ...]:
     """Subset that has an ICA URL slug (English translation)."""
     return tuple(w for w in ARISTOTLE_WORKS if w.ica_slug)
-
-
-def by_first1k_tlg(tlg: str) -> AristotleWork | None:
-    for w in ARISTOTLE_WORKS:
-        if w.first1k_tlg == tlg:
-            return w
-    return None
-
-
-def by_ica_slug(slug: str) -> AristotleWork | None:
-    for w in ARISTOTLE_WORKS:
-        if w.ica_slug == slug:
-            return w
-    return None
