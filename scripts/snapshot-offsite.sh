@@ -12,9 +12,19 @@
 # Environment (set in .envrc; see .envrc.example):
 #   MINERVA_SNAPSHOT_REMOTE       s3://<bucket>/snapshots   (required)
 #   MINERVA_SNAPSHOT_AWS_PROFILE  AWS CLI profile to use     (optional)
+#   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key (age1…)   (optional)
+#
+# With MINERVA_SNAPSHOT_AGE_RECIPIENT set, each compressed file is encrypted
+# with `age -r <recipient>` before it leaves the machine (#964). The snapshots
+# carry conversations.sqlite (chat history), and SSE-S3 alone leaves that
+# readable to the provider. Only the public key is needed here; the private
+# key lives in the operator's password manager and is supplied at restore
+# time (see snapshot-restore.sh). Unset, files go up compressed but not
+# encrypted, as before, and OFFSITE.txt records `encryption: none`.
 #
 # Layout written to <remote>/<snapshot-name>/:
 #   <file>.zst     one per snapshot file, `zstd -T0 --long=27 -3`
+#   <file>.zst.age   instead, when encrypting
 #   SHA256SUMS     sha256 of the UNcompressed files, so a restore verifies the
 #                  bytes it ends up with, not the bytes it downloaded
 #   OFFSITE.txt    tool versions and flags. Uploaded LAST: its presence is what
@@ -52,7 +62,16 @@ if [[ -z "$remote" ]]; then
     echo "error: MINERVA_SNAPSHOT_REMOTE is not set (e.g. s3://<bucket>/snapshots)" >&2
     exit 1
 fi
-for tool in zstd aws; do
+recipient="${MINERVA_SNAPSHOT_AGE_RECIPIENT:-}"
+tools=(zstd aws)
+if [[ -n "$recipient" ]]; then
+    if [[ "$recipient" != age1* ]]; then
+        echo "error: MINERVA_SNAPSHOT_AGE_RECIPIENT must be an age public key (age1…)" >&2
+        exit 1
+    fi
+    tools+=(age)
+fi
+for tool in "${tools[@]}"; do
     if ! command -v "$tool" >/dev/null 2>&1; then
         echo "error: $tool not found on PATH" >&2
         exit 1
@@ -111,7 +130,11 @@ fi
 
 echo "$name: compressing ${#files[@]} files" >&2
 for f in "${files[@]}"; do
-    zstd -q -T0 --long=27 -3 -o "$staging/$f.zst" -- "$src/$f"
+    if [[ -n "$recipient" ]]; then
+        zstd -q -T0 --long=27 -3 -c -- "$src/$f" | age -r "$recipient" -o "$staging/$f.zst.age"
+    else
+        zstd -q -T0 --long=27 -3 -o "$staging/$f.zst" -- "$src/$f"
+    fi
 done
 (cd "$src" && sha256 "${files[@]}") > "$staging/SHA256SUMS"
 {
@@ -120,6 +143,13 @@ done
     echo "compressor: $(zstd --version)"
     echo "flags: zstd -T0 --long=27 -3"
     echo "decompress: zstd -d --long=27"
+    # snapshot-restore.sh reads this line to know whether it needs a key, and
+    # checks the key it is given against the recipient before downloading.
+    if [[ -n "$recipient" ]]; then
+        echo "encryption: age -r $recipient"
+    else
+        echo "encryption: none"
+    fi
     echo "checksums: SHA256SUMS covers the uncompressed files"
     echo "skipped: *-shm (SQLite shared-memory index, rebuilt on open)"
     echo "uploaded_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"

@@ -67,6 +67,17 @@
 # Unset, rotation behaves exactly as before. Restore with
 # scripts/snapshot-restore.sh. See docs/snapshot-offsite-backup-plan.md (#962).
 #
+# Off-site staleness (#966): with MINERVA_SNAPSHOT_REMOTE set, every real run
+# ends by listing the remote once and warning when the newest COMPLETE copy
+# (its OFFSITE.txt) was uploaded more than MINERVA_SNAPSHOT_STALE_DAYS ago
+# (default 90). Uploads happen only when rotation prunes, and the bucket
+# expires objects by age alone (1095 days after upload), so a long quiet spell,
+# a revoked key or a failing push would otherwise let the last remote copy
+# lapse with no signal. The age is the upload time, not the timestamp in the
+# snapshot's name: the first copy was taken 2026-10-08 and uploaded 71 days
+# later. A listing that fails is reported too. Both are warnings only; the
+# snapshot this run took is never at stake. The dry run makes no AWS calls.
+#
 # Role: workflow
 
 set -euo pipefail
@@ -250,6 +261,47 @@ if (( prunable_total > keep )); then
         fi
         rm -rf -- "$snapshot_root/$old"
     done
+fi
+
+# Off-site staleness: see the header (#966).
+warn_if_offsite_stale() {
+    local remote="${MINERVA_SNAPSHOT_REMOTE%/}" stale_days="${MINERVA_SNAPSHOT_STALE_DAYS:-90}"
+    if ! [[ "$stale_days" =~ ^[0-9]+$ ]] || (( stale_days < 1 )); then
+        echo "warning: MINERVA_SNAPSHOT_STALE_DAYS='$stale_days' is not a positive integer; using 90" >&2
+        stale_days=90
+    fi
+    local aws_cmd=(aws)
+    if [[ -n "${MINERVA_SNAPSHOT_AWS_PROFILE:-}" ]]; then
+        aws_cmd+=(--profile "$MINERVA_SNAPSHOT_AWS_PROFILE")
+    fi
+    # `s3 ls` exits 1 when nothing matches (an empty remote), and other
+    # non-zero codes on real errors; see snapshot-offsite.sh.
+    local listing rc=0
+    listing=$("${aws_cmd[@]}" s3 ls --recursive "$remote/" 2>/dev/null) || rc=$?
+    if (( rc != 0 && rc != 1 )); then
+        echo "warning: could not list $remote/ (aws exit $rc). If this persists, off-site" >&2
+        echo "         pushes are failing too, and the remote copies are ageing out." >&2
+        return 0
+    fi
+    # Lines are `<date> <time> <size> <key>`; dates sort as text.
+    local newest
+    newest=$(awk '$4 ~ /\/OFFSITE\.txt$/ { print $1 }' <<<"$listing" | sort | tail -n 1)
+    local cutoff
+    cutoff=$(date -v-"${stale_days}"d +%F 2>/dev/null || date -d "$stale_days days ago" +%F)
+    if [[ -n "$newest" && ! "$newest" < "$cutoff" ]]; then
+        return 0
+    fi
+    if [[ -z "$newest" ]]; then
+        echo "warning: no complete off-site copy under $remote/." >&2
+    else
+        echo "warning: the newest off-site copy was uploaded $newest, over $stale_days days ago." >&2
+        echo "         Remote copies expire 1095 days after upload, and uploads only" >&2
+        echo "         happen when rotation prunes." >&2
+    fi
+    echo "         Push the snapshot just taken: scripts/snapshot-offsite.sh $snapshot_dir" >&2
+}
+if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
+    warn_if_offsite_stale
 fi
 
 echo "$snapshot_dir"

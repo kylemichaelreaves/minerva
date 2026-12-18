@@ -11,10 +11,12 @@ local snapshot. The real bucket was exercised by hand on 2026-12-18
 
 from __future__ import annotations
 
+import os
 import shutil
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -24,6 +26,7 @@ OFFSITE = REPO / "scripts" / "snapshot-offsite.sh"
 RESTORE = REPO / "scripts" / "snapshot-restore.sh"
 SNAPSHOT_DB = REPO / "scripts" / "snapshot-db.sh"
 FAKE_AWS = REPO / "tests" / "fixtures" / "fake_aws.py"
+FAKE_AGE = REPO / "tests" / "fixtures" / "fake_age.py"
 
 REMOTE = "s3://bucket/snapshots"
 NAME = "20260101T000000Z-pre-alpha"
@@ -41,6 +44,10 @@ def env(tmp_path: Path) -> dict[str, str]:
     aws = bin_dir / "aws"
     aws.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AWS}" "$@"\n')
     aws.chmod(0o755)
+    for tool in ("age", "age-keygen"):
+        w = bin_dir / tool
+        w.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AGE}" {tool} "$@"\n')
+        w.chmod(0o755)
     data = tmp_path / "data"
     data.mkdir()
     return {
@@ -109,6 +116,7 @@ def test_upload_compresses_every_file_and_checksums_the_originals(env) -> None:
     sums = (remote / "SHA256SUMS").read_text()
     assert "conversations.sqlite" in sums and ".zst" not in sums
     assert "--long=27" in (remote / "OFFSITE.txt").read_text()
+    assert "encryption: none" in (remote / "OFFSITE.txt").read_text()
 
 
 def test_upload_writes_the_completion_marker_last(env) -> None:
@@ -332,3 +340,203 @@ def test_restore_refuses_a_destination_filled_during_the_download(env, tmp_path:
     assert res.returncode != 0
     assert sorted(p.name for p in dest.iterdir()) == ["intruder"], "nothing nested inside"
     assert not (tmp_path / "restored.partial").exists()
+
+
+# --- client-side encryption (#964) ------------------------------------------
+
+FAKE_SECRET = "AGE-SECRET-KEY-1TESTKEY"
+FAKE_PUBLIC = "age1testkey"
+
+
+def _encrypted_push(env: dict[str, str]) -> Path:
+    snap = _snapshot(env)
+    _run(OFFSITE, str(snap), env=env, MINERVA_SNAPSHOT_AGE_RECIPIENT=FAKE_PUBLIC)
+    return snap
+
+
+def test_encrypted_upload_sends_only_age_files_and_names_the_recipient(env) -> None:
+    _encrypted_push(env)
+    remote = _remote(env)
+    payload = sorted(
+        p.name for p in remote.iterdir() if p.name not in ("OFFSITE.txt", "SHA256SUMS")
+    )
+    assert payload and all(n.endswith(".zst.age") for n in payload), payload
+    assert f"encryption: age -r {FAKE_PUBLIC}" in (remote / "OFFSITE.txt").read_text()
+
+
+def test_upload_refuses_a_recipient_that_is_not_an_age_key(env) -> None:
+    res = _run(
+        OFFSITE,
+        str(_snapshot(env)),
+        env=env,
+        ok=False,
+        MINERVA_SNAPSHOT_AGE_RECIPIENT="ssh-ed25519 AAAA",
+    )
+    assert res.returncode != 0
+    assert "age1" in res.stderr
+    assert not _remote(env).exists()
+
+
+def test_encrypted_restore_with_an_identity_file(env, tmp_path: Path) -> None:
+    snap = _encrypted_push(env)
+    key = tmp_path / "key.txt"
+    key.write_text(f"# created: test\n{FAKE_SECRET}\n")
+    dest = tmp_path / "restored"
+    _run(RESTORE, NAME, str(dest), env=env, MINERVA_SNAPSHOT_AGE_IDENTITY=str(key))
+    for f in ("index.sqlite", "conversations.sqlite", "chunks.jsonl"):
+        assert (dest / f).read_bytes() == (snap / f).read_bytes(), f
+    assert not list(dest.glob("*.age")), "ciphertext is removed after decrypting"
+
+
+def test_encrypted_restore_reads_the_key_from_a_pipe(env, tmp_path: Path) -> None:
+    """The password-manager path: `op read … | snapshot-restore.sh <name>`."""
+
+    snap = _encrypted_push(env)
+    dest = tmp_path / "restored"
+    res = subprocess.run(
+        [str(RESTORE), NAME, str(dest)],
+        env=env,
+        input=FAKE_SECRET + "\n",
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
+    assert (dest / "conversations.sqlite").read_bytes() == (
+        snap / "conversations.sqlite"
+    ).read_bytes()
+
+
+def test_a_wrong_key_fails_before_the_download(env, tmp_path: Path) -> None:
+    _encrypted_push(env)
+    key = tmp_path / "other.txt"
+    key.write_text("AGE-SECRET-KEY-1SOMEONEELSE\n")
+    before = len(_calls(env))
+    dest = tmp_path / "restored"
+    res = _run(RESTORE, NAME, str(dest), env=env, ok=False, MINERVA_SNAPSHOT_AGE_IDENTITY=str(key))
+    assert res.returncode != 0
+    assert "does not match" in res.stderr
+    assert not any("--recursive" in c for c in _calls(env)[before:]), "nothing downloaded"
+    assert not dest.exists() and not (tmp_path / "restored.partial").exists()
+
+
+def test_an_encrypted_copy_with_no_key_is_refused(env, tmp_path: Path) -> None:
+    _encrypted_push(env)
+    res = subprocess.run(
+        [str(RESTORE), NAME, str(tmp_path / "restored")],
+        env=env,
+        input="",
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode != 0
+    assert "no private key" in res.stderr
+
+
+def test_an_unencrypted_copy_never_asks_for_a_key(env, tmp_path: Path) -> None:
+    """Copies made before #964 must still restore with no key at all."""
+
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    res = subprocess.run(
+        [str(RESTORE), NAME, str(tmp_path / "restored")],
+        env=env,
+        input="not a key\n",
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.skipif(
+    not shutil.which("age", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin"),
+    reason="real age not installed",
+)
+def test_real_age_round_trip(env, tmp_path: Path) -> None:
+    """The fake proves the plumbing; this proves the real tool accepts the
+    flags, the `--` and the identity handed over through a pipe."""
+
+    real_bin = Path(shutil.which("age", path="/opt/homebrew/bin:/usr/local/bin:/usr/bin")).parent
+    for tool in ("age", "age-keygen"):
+        (Path(env["PATH"].split(":")[0]) / tool).unlink()
+    env = {**env, "PATH": f"{env['PATH'].split(':')[0]}:{real_bin}:/usr/bin:/bin"}
+    key = tmp_path / "real.key"
+    subprocess.run([str(real_bin / "age-keygen"), "-o", str(key)], check=True, capture_output=True)
+    public = subprocess.run(
+        [str(real_bin / "age-keygen"), "-y", str(key)], check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+    snap = _snapshot(env)
+    _run(OFFSITE, str(snap), env=env, MINERVA_SNAPSHOT_AGE_RECIPIENT=public)
+    blob = (_remote(env) / "conversations.sqlite.zst.age").read_bytes()
+    assert blob.startswith(b"age-encryption.org/v1"), "real age ciphertext"
+
+    dest = tmp_path / "restored"
+    res = subprocess.run(
+        [str(RESTORE), NAME, str(dest)],
+        env=env,
+        input=key.read_text(),
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 0, res.stderr
+    for f in ("index.sqlite", "conversations.sqlite"):
+        assert (dest / f).read_bytes() == (snap / f).read_bytes(), f
+
+
+# --- off-site staleness warning (#966) ---------------------------------------
+
+DAY = 86400
+
+
+def _age_upload(env: dict[str, str], days: int) -> None:
+    then = time.time() - days * DAY
+    for p in _remote(env).iterdir():
+        os.utime(p, (then, then))
+
+
+def test_no_warning_when_the_newest_copy_is_recent(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
+    assert "warning" not in res.stderr
+
+
+def test_warns_when_the_newest_copy_is_older_than_the_threshold(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _age_upload(env, 100)
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
+    assert "over 90 days ago" in res.stderr
+    assert "scripts/snapshot-offsite.sh" in res.stderr and "pre-beta" in res.stderr
+
+
+def test_the_age_is_the_upload_time_not_the_snapshot_name(env) -> None:
+    """The first real copy was named 2026-10-08 and uploaded 71 days later.
+    Reading the name would warn while uploads are working."""
+
+    _run(OFFSITE, str(_snapshot(env, "20200101T000000Z-ancient")), env=env)
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
+    assert "warning" not in res.stderr
+
+
+def test_the_threshold_is_configurable(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _age_upload(env, 100)
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_STALE_DAYS="200")
+    assert "warning" not in res.stderr
+
+
+def test_an_incomplete_copy_does_not_count(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    (_remote(env) / "OFFSITE.txt").unlink()
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
+    assert "no complete off-site copy" in res.stderr
+
+
+def test_a_listing_failure_warns_and_keeps_the_snapshot(env) -> None:
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env, FAKE_AWS_LS_FAIL="1")
+    assert "could not list" in res.stderr
+    assert Path(res.stdout.strip(), "index.sqlite").is_file()

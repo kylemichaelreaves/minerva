@@ -1,9 +1,14 @@
 """Stand-in for the `aws` CLI in the off-site snapshot tests.
 
-Implements only what scripts/snapshot-offsite.sh and snapshot-restore.sh
-call: `aws [--profile P] s3 cp SRC DST [--recursive] [--exclude PAT]
-[--only-show-errors]` and `aws [--profile P] s3 ls URL`. An `s3://bucket/key`
-URL maps to `$FAKE_S3_ROOT/bucket/key`.
+Implements only what scripts/snapshot-offsite.sh, snapshot-restore.sh and
+snapshot-db.sh call: `aws [--profile P] s3 cp SRC DST [--recursive]
+[--exclude PAT] [--only-show-errors]` (DST may be `-`, stdout) and
+`aws [--profile P] s3 ls [--recursive] URL`. An `s3://bucket/key` URL maps to
+`$FAKE_S3_ROOT/bucket/key`. Listings print each object's mtime as its
+LastModified, so a test can age an upload with `os.utime`.
+
+`s3 ls --recursive` prints full keys from the bucket root, as the real CLI
+was measured to on 2026-12-18 (`snapshots/<name>/OFFSITE.txt`).
 
 Each invocation is appended to `$FAKE_S3_ROOT/calls.log`, so a test can see
 the profile and the upload order. With `FAKE_AWS_FAIL_ON=<substring>`, a
@@ -26,6 +31,7 @@ import fnmatch
 import os
 import shutil
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(os.environ["FAKE_S3_ROOT"])
@@ -34,6 +40,11 @@ ROOT = Path(os.environ["FAKE_S3_ROOT"])
 def _local(url: str) -> Path:
     assert url.startswith("s3://"), url
     return ROOT / url[len("s3://") :]
+
+
+def _line(p: Path, name: str) -> str:
+    stamp = datetime.fromtimestamp(p.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S")
+    return f"{stamp} {p.stat().st_size} {name}"
 
 
 def _cp(args: list[str]) -> int:
@@ -80,6 +91,9 @@ def _cp(args: list[str]) -> int:
     if not source.is_file():
         print(f"fatal error: 404 {src}", file=sys.stderr)
         return 1
+    if dst == "-":
+        sys.stdout.buffer.write(source.read_bytes())
+        return 0
     shutil.copyfile(source, dst)
     return 0
 
@@ -88,17 +102,20 @@ def _ls(args: list[str]) -> int:
     if os.environ.get("FAKE_AWS_LS_FAIL"):
         print("An error occurred (AccessDenied) when calling ListObjectsV2", file=sys.stderr)
         return 254
-    url = args[0]
+    recursive = "--recursive" in args
+    url = next(a for a in args if not a.startswith("--"))
     path = _local(url)
+    if recursive:
+        bucket = ROOT / url[len("s3://") :].split("/", 1)[0]
+        hits = sorted(p for p in path.rglob("*") if p.is_file()) if path.is_dir() else []
+        for p in hits:
+            print(_line(p, str(p.relative_to(bucket))))
+        return 0 if hits else 1
     if url.endswith("/"):
         if not path.is_dir():
             return 1
         for p in sorted(path.iterdir()):
-            print(
-                f"                           PRE {p.name}/"
-                if p.is_dir()
-                else f"2026-01-01 00:00:00 {p.stat().st_size} {p.name}"
-            )
+            print(f"                           PRE {p.name}/" if p.is_dir() else _line(p, p.name))
         return 0
     hits = (
         sorted(p for p in path.parent.iterdir() if p.is_file() and p.name.startswith(path.name))
@@ -106,7 +123,7 @@ def _ls(args: list[str]) -> int:
         else []
     )
     for p in hits:
-        print(f"2026-01-01 00:00:00 {p.stat().st_size} {p.name}")
+        print(_line(p, p.name))
     return 0 if hits else 1
 
 

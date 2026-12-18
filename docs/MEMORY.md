@@ -66,6 +66,27 @@ A restore takes ~3 min (download, decompress, checksums), plus ~2.5 min for the
 default `PRAGMA quick_check`. It never writes `data/index.sqlite`. To promote
 the restored copy, stop the server and copy it over by hand.
 
+**Encryption (#964).** With `MINERVA_SNAPSHOT_AGE_RECIPIENT` set, every file is
+`age`-encrypted after compression, so the provider cannot read
+`conversations.sqlite`. The private key is in the operator's password manager,
+never in the repo or `.envrc`. Restore asks for it before downloading and
+checks it against the copy's recipient:
+
+```sh
+op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
+scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
+```
+
+Lose the private key and every encrypted copy is unreadable. Copies pushed
+before encryption was turned on stay plaintext until they expire.
+
+**Staleness (#966).** Each real `snapshot-db.sh` run ends by checking when the
+newest complete copy was uploaded, and warns past `MINERVA_SNAPSHOT_STALE_DAYS`
+(default 90). Uploads only happen when rotation prunes, so after a quiet
+spell the fix is to push the snapshot just taken. The command is in the
+warning. A listing failure (expired key, network) warns too. Neither stops the
+snapshot.
+
 ## never-cp-a-sqlite-database
 
 Copy a database with `sqlite3 <src> ".backup '<dst>'"` (or `VACUUM INTO`).
