@@ -27,6 +27,16 @@
 # Environment: MINERVA_SNAPSHOT_REMOTE and MINERVA_SNAPSHOT_AWS_PROFILE, as for
 # snapshot-offsite.sh. MINERVA_DATA_DIR overrides data/ (used by the tests).
 #
+# Encrypted copies (#964): when OFFSITE.txt says `encryption: age -r <key>`,
+# the age private key is needed. It is read once, before the download, from
+#   - the file named by MINERVA_SNAPSHOT_AGE_IDENTITY, if set; else
+#   - stdin, when stdin is not a terminal, e.g. piped from a password manager:
+#       op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
+#   - a hidden prompt, when it is.
+# The key is checked against the copy's recipient before anything is
+# downloaded, and is handed to `age` through a pipe, never written to disk.
+# Copies made without encryption restore as before and never ask for a key.
+#
 # Measured on the ~11 GB index (2026-12-18): 114 s to download 3.66 GB,
 # 26 s to decompress and verify.
 #
@@ -125,6 +135,37 @@ if ! marker_exists "$src"; then
     exit 1
 fi
 
+# Encrypted? Read the marker before the download (it is small) so a missing or
+# wrong key fails in seconds, not after minutes of downloading.
+marker=$("${aws_cmd[@]}" s3 cp --only-show-errors "$src/OFFSITE.txt" -)
+recipient=$(sed -nE 's/^encryption: age -r (age1[0-9a-z]+)$/\1/p' <<<"$marker")
+identity=""
+if [[ -n "$recipient" ]]; then
+    for tool in age age-keygen; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "error: $src/ is age-encrypted and $tool is not on PATH" >&2
+            exit 1
+        fi
+    done
+    if [[ -n "${MINERVA_SNAPSHOT_AGE_IDENTITY:-}" ]]; then
+        identity=$(<"$MINERVA_SNAPSHOT_AGE_IDENTITY")
+    elif [[ -t 0 ]]; then
+        read -rs -p "age private key for $name (AGE-SECRET-KEY-1…): " identity
+        echo >&2
+    else
+        identity=$(cat)
+    fi
+    if [[ -z "$identity" ]]; then
+        echo "error: $src/ is age-encrypted; no private key was given" >&2
+        exit 1
+    fi
+    derived=$(age-keygen -y <(printf '%s\n' "$identity") 2>/dev/null || true)
+    if [[ "$derived" != "$recipient" ]]; then
+        echo "error: that private key does not match this copy's recipient ($recipient)" >&2
+        exit 1
+    fi
+fi
+
 partial="$dest.partial"
 rm -rf -- "$partial"
 mkdir -p "$partial"
@@ -140,7 +181,7 @@ echo "$name: downloading from $src/" >&2
 "${aws_cmd[@]}" s3 cp --recursive --only-show-errors "$src/" "$partial/"
 
 shopt -s nullglob
-compressed=("$partial"/*.zst)
+compressed=("$partial"/*.zst "$partial"/*.zst.age)
 shopt -u nullglob
 if (( ${#compressed[@]} == 0 )); then
     echo "error: $src/ has no compressed files; nothing to restore" >&2
@@ -153,7 +194,17 @@ fi
 
 echo "$name: decompressing ${#compressed[@]} files" >&2
 for z in "${compressed[@]}"; do
-    zstd -q -d --long=27 --rm -o "${z%.zst}" -- "$z"
+    case "$z" in
+        *.zst.age)
+            if [[ -z "$identity" ]]; then
+                echo "error: $(basename "$z") is encrypted but OFFSITE.txt names no recipient" >&2
+                exit 1
+            fi
+            age -d -i <(printf '%s\n' "$identity") -- "$z" | zstd -q -d --long=27 -o "${z%.zst.age}"
+            rm -- "$z"
+            ;;
+        *) zstd -q -d --long=27 --rm -o "${z%.zst}" -- "$z" ;;
+    esac
 done
 
 # Every file must be one SHA256SUMS names: `-c` checks the listed files but

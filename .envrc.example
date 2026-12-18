@@ -41,3 +41,10 @@ fi
 # work profile. See docs/MEMORY.md#snapshot-before-destructive-ops.
 # export MINERVA_SNAPSHOT_REMOTE=s3://minerva-snapshots-756678551734/snapshots
 # export MINERVA_SNAPSHOT_AWS_PROFILE=minerva-backup
+# Client-side encryption (#964): the age PUBLIC key only. The private key lives
+# in your password manager and is piped in at restore time. One-time setup:
+# run `age-keygen` (prints a new keypair, writes nothing), save its whole
+# output in the password manager, and paste the `# public key:` value here.
+# export MINERVA_SNAPSHOT_AGE_RECIPIENT=age1...
+# Warn when the newest off-site copy is older than this many days (#966).
+# export MINERVA_SNAPSHOT_STALE_DAYS=90

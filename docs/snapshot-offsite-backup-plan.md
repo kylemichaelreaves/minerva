@@ -156,10 +156,12 @@ plan run, then a manual apply. Follow it; don't apply locally.
      years makes that unlikely (decided 2026-12-18). Keeping the newest
      *N* instead would need a separate pruner identity with delete
      rights; that was rejected for now.
-   - **Nothing alerts if uploads stop.** An expired key or a dropped
-     `.envrc` variable leaves only a warning in one terminal. A staleness
-     check on the newest remote snapshot is the compensating control. It
-     isn't built yet: #966.
+   - **Nothing alerted if uploads stopped.** An expired key or a dropped
+     `.envrc` variable left only a warning in one terminal. The
+     compensating control is now in `snapshot-db.sh` (#966): every real run
+     checks the upload time of the newest remote `OFFSITE.txt` and warns
+     past 90 days, or when the listing fails. It still cannot see a dropped
+     `MINERVA_SNAPSHOT_REMOTE`, since then it has no bucket to ask.
 4. **Writer identity: IAM user `minerva-snapshot-backup`.** Give it an
    inline policy allowing `s3:PutObject`, `s3:GetObject` and
    `s3:AbortMultipartUpload` on `…/snapshots/*`, plus `s3:ListBucket`
@@ -210,18 +212,26 @@ plan run, then a manual apply. Follow it; don't apply locally.
 1. **Benchmark: done 2026-12-18** (see *Measured*), as a real first
    backup rather than a throwaway file. The backup user can't delete, so a
    test file would have lived for the full retention. Download reached 43%
-   of line rate. Try raising `s3.max_concurrent_requests` (default 10) /
-   `multipart_chunksize` in the `minerva-backup` profile when writing the
-   restore script. The restore script should default to `quick_check`
+   of line rate. Raising `s3.max_concurrent_requests` (default 10) /
+   `multipart_chunksize` was the obvious lever. **Measured 2026-12-18 and
+   not adopted (#964):** four interleaved downloads of the same 3.66 GB
+   copy gave 193 and 192 Mbps at defaults, and 213 and 200 Mbps at
+   32 requests / 64 MB parts, about +6% against a 600 Mbps line.
+   Concurrency is not what holds the download back, and that run's own
+   default speed was 25% below the first one, so the path varies more
+   than the setting moves it. The restore script should default to `quick_check`
    (154 s), with full `integrity_check` behind a flag.
 2. **Bucket:** defined in kylereaves.infrastructure, as above.
 3. **Encryption at rest beyond SSE (decide).** `conversations.sqlite` holds
    chat history, which is personal data. If the bucket's provider shouldn't
    be able to read it, pipe it through `age -r <pubkey>` before upload.
-   This costs nothing measurable at these sizes. **Not in the first
-   version of either script:** it waits on deciding where the private key
-   lives (#964). When it lands, it is a stage after `zstd` in step 4 and
-   before `zstd -d` in step 6.
+   This costs nothing measurable at these sizes. **Decided 2026-12-18
+   (#964): age, with the private key in the operator's password manager.**
+   It is a stage after `zstd` in step 4 (`MINERVA_SNAPSHOT_AGE_RECIPIENT`)
+   and before `zstd -d` in step 6. The restore reads the key from a pipe or
+   a hidden prompt and checks it against the recipient recorded in
+   `OFFSITE.txt` before downloading. The copy uploaded on 2026-12-18
+   predates this and stays plaintext.
 4. **`scripts/snapshot-offsite.sh <snapshot-dir>`.** For each file in the
    snapshot: `zstd -T0 --long=27 -3` → `<name>.zst`, then write a
    `SHA256SUMS` of the *uncompressed* files and upload the directory to
