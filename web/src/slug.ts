@@ -46,12 +46,3 @@ function trimHyphens(s: string): string {
   while (end > start && s[end - 1] === "-") end -= 1;
   return s.slice(start, end);
 }
-
-/** The `#/r/<authorSlug>/<titleSlug>` path, without the `#/r/`.
- *
- *  Mirrors `work_key` in `src/minerva/reader/slugs.py`. Neither slug can
- *  contain `/` — the character class that survives is `[a-z0-9-]` — so the
- *  separator is unambiguous and the pair splits back apart exactly. */
-export function workKey(author: string, title: string): string {
-  return `${slugify(author)}/${slugify(title)}`;
-}

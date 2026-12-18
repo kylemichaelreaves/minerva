@@ -35,7 +35,6 @@ import re
 import sqlite3
 import time
 from pathlib import Path
-from typing import Any
 
 # Bump when the concept_expand prompt or output contract changes in a
 # way that should invalidate previously cached expansions. Lookups
@@ -164,31 +163,3 @@ def count(conn: sqlite3.Connection) -> int:
         "SELECT COUNT(*) FROM concept_expansions WHERE cache_ver=?",
         (CACHE_VERSION,),
     ).fetchone()[0]
-
-
-def stats_top(conn: sqlite3.Connection, *, limit: int = 20) -> list[dict[str, Any]]:
-    """Inspect the highest-traffic concept entries. Lightweight admin
-    helper; not used in hot paths."""
-
-    rows = conn.execute(
-        "SELECT query_norm, corpus, target_lang, terms_json, hit_count "
-        "FROM concept_expansions WHERE cache_ver=? "
-        "ORDER BY hit_count DESC, created_at ASC LIMIT ?",
-        (CACHE_VERSION, limit),
-    ).fetchall()
-    out: list[dict[str, Any]] = []
-    for r in rows:
-        try:
-            terms = json.loads(r["terms_json"])
-        except json.JSONDecodeError:
-            terms = []
-        out.append(
-            {
-                "query_norm": r["query_norm"],
-                "corpus": r["corpus"],
-                "target_lang": r["target_lang"],
-                "terms": terms,
-                "hit_count": r["hit_count"],
-            }
-        )
-    return out

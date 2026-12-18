@@ -57,22 +57,6 @@ if (typeof globalThis.IntersectionObserver === "undefined") {
   } as unknown as typeof IntersectionObserver;
 }
 
-// jsdom implements no SVG text metrics — `getComputedTextLength` is absent
-// and would be 0 anyway, since nothing is laid out. The Syntax overlay's
-// `measureTokens` needs it to exist. Approximate with a length-proportional
-// width: the layout assertions are about arc levels, projectivity and path
-// shape, none of which depend on the actual glyph advances — only on widths
-// being positive and monotonic in string length.
-if (typeof SVGElement !== "undefined" && !("getComputedTextLength" in SVGElement.prototype)) {
-  Object.defineProperty(SVGElement.prototype, "getComputedTextLength", {
-    value(this: SVGElement): number {
-      return this.textContent.length * 7;
-    },
-    writable: true,
-    configurable: true,
-  });
-}
-
 // jsdom implements no scrolling, so `Element.scrollIntoView` is absent. The
 // Reader calls it after paint on a focus deep-link (`useWorkRange`), which is
 // on the path of any test that mounts a reader location carrying `focus=` —
@@ -90,9 +74,9 @@ if (typeof Element !== "undefined" && !("scrollIntoView" in Element.prototype)) 
   });
 }
 
-// jsdom has no FontFaceSet. `measureTokens` gates its first measurement on
-// `document.fonts.ready` — measuring before webfonts resolve makes arcs land
-// on fallback-metric positions and then snap. Resolve immediately here.
+// jsdom has no FontFaceSet. `ArcDiagram` re-reads its token widths once
+// `document.fonts.ready` settles — measuring before webfonts resolve makes
+// arcs land on fallback-metric positions and then snap. Resolve immediately.
 // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
 if (typeof document !== "undefined" && !document.fonts) {
   Object.defineProperty(document, "fonts", {
