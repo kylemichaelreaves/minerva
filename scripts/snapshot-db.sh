@@ -58,6 +58,15 @@
 # MINERVA_SNAPSHOT_DRY_RUN=1 reports what rotation would prune and writes
 # nothing at all — no snapshot, no deletions.
 #
+# Off-site: with MINERVA_SNAPSHOT_REMOTE set (s3://<bucket>/snapshots), each
+# snapshot is pushed off-site by scripts/snapshot-offsite.sh BEFORE rotation
+# removes it. If the push fails, the local snapshot is kept and named, and
+# rotation goes on with the rest. A failed upload must never cost the only
+# copy. A snapshot already off-site is skipped quickly. Each push takes ~3 min
+# for the ~11 GB index (compress + upload), so a run that prunes waits for it.
+# Unset, rotation behaves exactly as before. Restore with
+# scripts/snapshot-restore.sh. See docs/snapshot-offsite-backup-plan.md (#962).
+#
 # Role: workflow
 
 set -euo pipefail
@@ -133,7 +142,11 @@ if [[ -n "${MINERVA_SNAPSHOT_DRY_RUN:-}" ]]; then
     echo "  ${#prunable_snapshots[@]} prunable + ${#protected_snapshots[@]} protected snapshot(s); keep=$keep" >&2
     if (( would_have > keep )); then
         overflow_count=$(( would_have - keep ))
-        echo "  would prune $overflow_count:" >&2
+        if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
+            echo "  would push each off-site to $MINERVA_SNAPSHOT_REMOTE first, then prune $overflow_count:" >&2
+        else
+            echo "  would prune $overflow_count:" >&2
+        fi
         for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
             echo "    $(describe_snapshot "$old")" >&2
         done
@@ -228,6 +241,13 @@ if (( prunable_total > keep )); then
     echo "pruning $overflow_count older snapshot$( (( overflow_count == 1 )) || echo s ):" >&2
     for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
         echo "  $(describe_snapshot "$old")" >&2
+        if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
+            if ! "$repo_root/scripts/snapshot-offsite.sh" "$snapshot_root/$old"; then
+                echo "  off-site push FAILED for $old; kept locally, not pruned." >&2
+                echo "  Retry with: scripts/snapshot-offsite.sh $snapshot_root/$old" >&2
+                continue
+            fi
+        fi
         rm -rf -- "$snapshot_root/$old"
     done
 fi
