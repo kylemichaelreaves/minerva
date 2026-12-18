@@ -64,7 +64,9 @@ Monthly cost at ~3.66 GB per snapshot:
 cost about $1 in S3 egress. The figure was calculated on the uncompressed
 11 GB at $0.09/GB, but a compressed restore is 3.6 GB, and AWS's 100 GB/month
 free transfer-out covers it entirely. At this scale, egress is effectively
-free on every provider listed.
+free on every provider listed. **Retrieval is not free on Glacier IR:** at
+~$0.03/GB, restoring a 3.6 GB snapshot costs about $0.11. The bucket moves
+snapshots to Glacier IR after 30 days, so most restores pay it.
 
 **First backup, timed against the real bucket (2026-12-18).** I uploaded
 `20261008T213038Z-pre-reingest-only` to
@@ -154,10 +156,20 @@ plan run, then a manual apply. Follow it; don't apply locally.
      years makes that unlikely (decided 2026-12-18). Keeping the newest
      *N* instead would need a separate pruner identity with delete
      rights; that was rejected for now.
+   - **Nothing alerts if uploads stop.** An expired key or a dropped
+     `.envrc` variable leaves only a warning in one terminal. A staleness
+     check on the newest remote snapshot is the compensating control. It
+     isn't built yet: #966.
 4. **Writer identity: IAM user `minerva-snapshot-backup`.** Give it an
    inline policy allowing `s3:PutObject`, `s3:GetObject` and
    `s3:AbortMultipartUpload` on `…/snapshots/*`, plus `s3:ListBucket`
    on the bucket (prefix-conditioned to `snapshots/`). Nothing else.
+   - `aws s3 cp` needs nothing more for a multipart upload: the 3.59 GB
+     `index.sqlite.zst` uploaded in parts under exactly this policy. The
+     user can't list or resume an interrupted multipart upload
+     (`s3:ListMultipartUploadParts`, `s3:ListBucketMultipartUploads`). It
+     doesn't need to: a retry starts a fresh upload, and the lifecycle rule
+     aborts the leftover parts after 7 days.
    - It gets no `s3:DeleteObject`. That way a compromised laptop
      credential can't wipe the history, which is the point of an
      off-site copy. `PutObject` can still overwrite, which is why
@@ -182,6 +194,14 @@ plan run, then a manual apply. Follow it; don't apply locally.
    bucket-level reads (`GetBucket*`, `ListBucket`) to plan the root, so
    deny only object reads. Check that a plan run still succeeds after
    adding it.
+   - **Break-glass.** The deny binds the root user too, so the backup user
+     is the only identity that can read a snapshot. If its key or the
+     laptop is lost, use the `personal` (root) profile to create a new
+     access key for `minerva-snapshot-backup`. That's an IAM action, which
+     the bucket policy doesn't govern. If the user itself is gone, root can
+     still delete or edit the bucket policy: AWS documents that a policy
+     denying everyone can be removed with root credentials (and not by
+     AWS Support). Then put the deny back through Terraform.
 6. **Outputs:** the bucket name and ARN, and the user ARN. Minerva doesn't
    read them; they're for the README and drift checks.
 
@@ -198,28 +218,42 @@ plan run, then a manual apply. Follow it; don't apply locally.
 3. **Encryption at rest beyond SSE (decide).** `conversations.sqlite` holds
    chat history, which is personal data. If the bucket's provider shouldn't
    be able to read it, pipe it through `age -r <pubkey>` before upload.
-   This costs nothing measurable at these sizes.
+   This costs nothing measurable at these sizes. **Not in the first
+   version of either script:** it waits on deciding where the private key
+   lives (#964). When it lands, it is a stage after `zstd` in step 4 and
+   before `zstd -d` in step 6.
 4. **`scripts/snapshot-offsite.sh <snapshot-dir>`.** For each file in the
    snapshot: `zstd -T0 --long=27 -3` → `<name>.zst`, then write a
    `SHA256SUMS` of the *uncompressed* files and upload the directory to
    `s3://<bucket>/snapshots/<snapshot-name>/` using
-   `aws s3 cp --recursive --profile … [--endpoint-url …]`. Compress
-   straight into the upload with `zstd -c | aws s3 cp - s3://…` to avoid a
-   3.6 GB temp file. In that case pass `--expected-size`, so the CLI picks
-   valid multipart part sizes.
+   `aws s3 cp --recursive --profile …`. Write an `OFFSITE.txt` manifest
+   (snapshot name, zstd version, flags, upload time) and upload it
+   **last**: its presence marks the copy complete, so an interrupted
+   upload never looks restorable.
+   - **Built as staged files, not streamed.** The files are compressed
+     into a temp directory (~3.7 GB) and uploaded from there. Streaming
+     (`zstd -c | aws s3 cp - …`, with `--expected-size`) would save the
+     temp space but lose the per-file retry. Revisit only if `$TMPDIR`
+     space becomes a problem (#964).
 5. **Hook into rotation.** In `snapshot-db.sh`, before a snapshot is
    pruned, push it off-site if `MINERVA_SNAPSHOT_REMOTE` is set, and skip
    the local `rm -rf` if the push fails. A failed upload must not cost
    the only copy. When the variable is unset, behaviour is unchanged.
 6. **`scripts/snapshot-restore.sh <snapshot-name> [dest]`.** Download,
    `zstd -d --long=27`, verify `SHA256SUMS`, and write to
-   `data/snapshots/<name>/`. Run `PRAGMA integrity_check` on
-   `index.sqlite` before reporting success. The script never overwrites
+   `data/snapshots/<name>/`. Refuse a copy without `OFFSITE.txt`, and any
+   file `SHA256SUMS` doesn't list. Run `PRAGMA quick_check` on
+   `index.sqlite` before reporting success (154 s), with `integrity_check`
+   behind `--full-check`. The script never overwrites
    `data/index.sqlite`. Promoting the restored copy stays a manual,
    documented step.
-7. **`--long=27` is mandatory on both sides.** A decompressor without
-   the matching window flag refuses the file. The restore script owns
-   this, and the manifest records the zstd version and flags.
+7. **`--long=27` on the decompress side is for clarity, not required.**
+   zstd's default decompression window limit is 2^27 (128 MB), so a
+   `--long=27` file decompresses with plain `zstd -d`. Measured with zstd
+   1.6.0 on 600 MB of data: `--long=27` decompressed without the flag and
+   was byte-identical; `--long=28` was refused ("Window size larger than
+   maximum"). Going above 27 would make the flag mandatory. `OFFSITE.txt`
+   records the zstd version and flags either way.
 8. **Tests.** Run against a local S3 stand-in (`moto` server, or MinIO if
    it's already around), with a tiny fixture DB. Round-trip
    compress → upload → download → verify. Also check the hook: a failed
@@ -238,9 +272,12 @@ plan run, then a manual apply. Follow it; don't apply locally.
   may defeat it. Measure it before adopting restic, which would replace
   steps 4–6 rather than add to them.
 - **Which snapshots go off-site.** Pushing on prune (step 5) sends every
-  snapshot. An alternative is to push only those with `KEEP`, or only on an
-  explicit flag. Pushing on prune is the default because it is the
-  behaviour that never silently loses history.
+  snapshot that rotation *prunes*. `KEEP`-protected snapshots are never
+  pruned, so the hook never sees them, and those are often the ones that
+  matter most (the baselines cited in `docs/MEMORY.md`). They need a
+  manual push, `scripts/snapshot-offsite.sh data/snapshots/<name>`, which
+  `docs/MEMORY.md` documents. Pushing on prune is still the default,
+  because it is the behaviour that never silently loses history.
 - **The baseline archives** (`data/snapshots-archive/`, 15 GB) are a natural
   first upload once the script exists. After that they could leave local
   disk.
