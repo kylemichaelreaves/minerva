@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseConllu } from "~/Syntax/conllu/parse";
+import { parseConllu } from "./helpers/conllu";
 import { writeConllu } from "~/Syntax/conllu/serialise";
 import type { Sentence, Token } from "~/Syntax/conllu/types";
 

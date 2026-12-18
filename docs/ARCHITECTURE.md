@@ -98,8 +98,8 @@ Three things about the shape are load-bearing:
   hue — they render *below* the row, so position carries the discontinuity.
 
 Geometry lives in [`web/src/Syntax/layout/`](../web/src/Syntax/layout/) and is
-pure and unit-tested: `measure` (real `getComputedTextLength`, the repo's
-first), `arcs` (levels, projectivity), `rows` (wrapping and cut arcs — the
+pure and unit-tested: `measure` (token widths read from a hidden probe row
+in the real font, re-read once webfonts settle), `arcs` (levels, projectivity), `rows` (wrapping and cut arcs — the
 median German sentence is 1328px wide and the worst is 5.4 screens), `fields`
 (the topological-field heuristic), `minimap`.
 
