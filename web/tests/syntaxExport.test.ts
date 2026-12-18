@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { SyntaxSentence, SyntaxToken } from "~/api/syntaxApi";
-import { parseConllu } from "~/Syntax/conllu/parse";
+import { parseConllu } from "./helpers/conllu";
 import { writeConllu } from "~/Syntax/conllu/serialise";
 import { applyCorrections, type Correction } from "~/Syntax/corrections/apply";
 import { exportConllu, exportPatch, toConlluDocument } from "~/Syntax/corrections/export";

@@ -82,7 +82,7 @@ describe("the SFC-migration rule leaves the legitimate cases alone", () => {
     // exactly why they clear the rule (docs/FRONTEND.md).
     "src/Syntax/layout/arcs.ts",
     "src/Syntax/corrections/pos.ts",
-    "src/Syntax/conllu/parse.ts",
+    "src/Syntax/conllu/serialise.ts",
     "src/api/client.ts",
     "src/routes/routeUtils.ts",
   ];

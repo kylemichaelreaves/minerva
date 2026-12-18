@@ -76,9 +76,3 @@ ALIASES: dict[tuple[str, str], tuple[str, ...]] = {
     ("Marx", "Das Kapital, Band II"): ("Das Kapital",),
     ("Marx", "Das Kapital, Band III"): ("Das Kapital",),
 }
-
-
-def aliases_for(author: str, title: str) -> tuple[str, ...]:
-    """Every extra name ``(author, title)`` answers to; empty when none."""
-
-    return ALIASES.get((author, title), ())

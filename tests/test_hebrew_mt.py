@@ -178,6 +178,5 @@ def test_books_count_is_39() -> None:
     ],
 )
 def test_section_assignment(section_token: str, book_id: str) -> None:
-    book = hebrew_mt_works.find_book_by_osis_id(book_id)
-    assert book is not None
+    (book,) = [b for b in hebrew_mt_works.BOOKS if b.osis_id == book_id]
     assert book.section == section_token

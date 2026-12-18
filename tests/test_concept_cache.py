@@ -153,9 +153,11 @@ def test_hit_count_increments_on_lookup(conn):
     )
     for _ in range(3):
         concept_cache.lookup(conn, query="hot concept", corpus="nietzsche", target_lang="deu")
-    top = concept_cache.stats_top(conn, limit=5)
-    assert top[0]["query_norm"] == "hot concept"
-    assert top[0]["hit_count"] == 3
+    (hits,) = conn.execute(
+        "SELECT hit_count FROM concept_expansions WHERE query_norm = ?",
+        ("hot concept",),
+    ).fetchone()
+    assert hits == 3
 
 
 def test_count_reflects_inserts(conn):
