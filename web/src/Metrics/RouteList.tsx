@@ -9,6 +9,7 @@
 // duplication gate at any coverage level regardless (#254).
 
 import { For, Show, createMemo, createSignal } from "solid-js";
+import { formatMs, formatPct } from "~/Metrics/format";
 import type { RouteEntry, Severity } from "~/Metrics/severity";
 
 export const SORT_MODES = ["severity", "p95", "count", "name"] as const;
@@ -80,14 +81,14 @@ function Row(props: {
       </span>
       <span class={{ "metrics-row-err": true, bad: row().error_rate > 0 }}>
         <Show when={row().error_rate > 0} fallback="—">
-          {(row().error_rate * 100).toFixed(1)}%
+          {formatPct(row().error_rate)}%
         </Show>
       </span>
       <span class="metrics-row-count">{row().count.toLocaleString()}</span>
       <span>
         <span class={{ "metrics-row-p95": true, bad: props.entry.severity === "bad" }}>
-          {Math.round(row().p95_ms)}
-          <small>ms</small>
+          {formatMs(row().p95_ms).value}
+          <small>{formatMs(row().p95_ms).unit}</small>
         </span>
         <span class="metrics-row-bar">
           <i class={{ bad: props.entry.severity === "bad" }} style={{ width: `${width()}%` }} />

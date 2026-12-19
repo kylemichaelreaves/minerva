@@ -50,7 +50,7 @@ describe("RouteDetail", () => {
     const view = render(() => (
       <RouteDetail {...base} detailRows={[row({ span: "llm_call", p95_ms: 300 })]} />
     ));
-    expect(view.getByText(/300 · 0%/)).toBeTruthy();
+    expect(view.getByText(/300ms · 0%/)).toBeTruthy();
   });
 
   it("counts the requests in its meta line", () => {

@@ -1,4 +1,4 @@
-import { filterPos, POS_TAGS, posGloss } from "~/Syntax/corrections/pos";
+import { POS } from "~/Syntax/corrections/pos";
 import { PickerShell } from "~/Syntax/components/PickerShell";
 
 // Choosing a token's part of speech (#253). The interaction lives in
@@ -14,7 +14,6 @@ import { PickerShell } from "~/Syntax/components/PickerShell";
 export interface PosPickerProps {
   /** The word being retagged, for the heading. */
   form: string;
-  tokenId: number;
   /** The tag as it currently stands. */
   current: string | null;
   onCommit: (upos: string) => void;
@@ -28,12 +27,10 @@ export function PosPicker(props: PosPickerProps) {
       dialogLabel={`Retag ${props.form}`}
       filterLabel="Filter parts of speech"
       listLabel="Parts of speech"
-      groups={(query) =>
-        filterPos(query).map((g) => ({ title: g.title, rows: g.tags }))
-      }
+      groups={POS.filter}
       current={props.current}
-      currentGloss={props.current ? posGloss(props.current) : undefined}
-      total={POS_TAGS.length}
+      currentGloss={props.current ? POS.gloss(props.current) : undefined}
+      total={POS.all.length}
       footNote="UD v2"
       emptyHint={(query) => (
         <>
