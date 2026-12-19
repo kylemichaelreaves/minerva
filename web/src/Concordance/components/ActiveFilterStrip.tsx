@@ -1,9 +1,10 @@
-// Active-filter chip strip with per-chip remove and a global reset.
-// Used above the leaderboard on F1 and inside the applied-filters card
-// on F2's unified rail. Each chip is a `{ k, v, onRemove }` triple; the
-// strip shows a live result count when one is passed.
+// Active-filter chip strip with per-chip remove and a global reset, above
+// the leaderboard on the index page (F1). Each chip is a `{ k, v, onRemove }`
+// triple; the strip shows a live result count when one is passed. The lemma
+// page's applied-filters card is its own markup, with the same chip (#893).
 
 import { For, Show } from "solid-js";
+import { RemovableChip } from "~/Concordance/components/RemovableChip";
 
 export interface ActiveChip {
   /** Short label shown in the chip's kicker (e.g. ``POS``, ``case``). */
@@ -26,23 +27,7 @@ export function ActiveFilterStrip(props: {
       <div class="afs">
         <span class="afs-lab">Active · {props.items.length}</span>
         <For each={props.items}>
-          {(it) => (
-            <span class="afs-pill">
-              <span class="k">{it.k}</span>
-              <span>{it.v}</span>
-              <button
-                type="button"
-                class="x"
-                aria-label={`Remove ${it.k}: ${it.v}`}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  it.onRemove();
-                }}
-              >
-                ×
-              </button>
-            </span>
-          )}
+          {(it) => <RemovableChip k={it.k} v={it.v} onRemove={it.onRemove} />}
         </For>
         <Show when={props.count !== undefined}>
           <span class="afs-ct">

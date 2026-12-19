@@ -176,3 +176,20 @@ export function lockedGender(buckets: BreakdownBucket[]): LockedGender | null {
 export function formatGenderShare(share: number): string {
   return `${(share * 100).toFixed(share >= 0.9995 ? 0 : 1)}%`;
 }
+
+/** UD POS tags that show up on the leaderboard. The backend default
+ *  whitelist is content words (NOUN/VERB/ADJ/PROPN); the dropdown lets
+ *  the user narrow further or override the default to surface function
+ *  words via the `all` value (passed to the backend as `pos_in=all`). */
+export const POS_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "default" },
+  { value: "NOUN", label: "noun" },
+  { value: "VERB", label: "verb" },
+  { value: "ADJ", label: "adj" },
+  { value: "PROPN", label: "propn" },
+  { value: "ADV", label: "adv" },
+  { value: "ADP", label: "prep" },
+  { value: "DET", label: "det" },
+  { value: "PRON", label: "pron" },
+  { value: "all", label: "all (incl. function words)" },
+];

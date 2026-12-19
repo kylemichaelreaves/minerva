@@ -5,7 +5,13 @@
 // A `role="button"` span would pass a role query and still not be reachable
 // without hand-written key handling, so the element type is what's checked.
 
+import {
+  MobileShellProvider,
+  useMobileShell,
+  type MobileShellContextValue,
+} from "~/components/shell/MobileShellContext";
 import { fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as concordanceApi from "~/api/concordanceApi";
 import type * as readerApi from "~/api/readerApi";
@@ -159,6 +165,29 @@ describe("<ConcordanceIndexPage /> controls are buttons (#726)", () => {
       restore = mobile();
     });
     afterEach(() => restore());
+
+    it("opens the shell's filters sheet, so one sheet state serves every surface (#894)", async () => {
+      fetchLemmaIndex.mockResolvedValue(index());
+      let shell: MobileShellContextValue | undefined;
+      const Probe = () => {
+        shell = useMobileShell();
+        return null;
+      };
+      render(() => (
+        <MobileShellProvider>
+          <Probe />
+          <ConcordanceIndexPage lang="deu" onNavigate={vi.fn()} onOpenLemma={vi.fn()} />
+        </MobileShellProvider>
+      ));
+      expect(shell?.filtersSheetOpen()).toBe(false);
+      // This file's fireEvent does not flush Solid 2's batched writes.
+      fireEvent.click(await button(/Filters/));
+      flush();
+      expect(shell?.filtersSheetOpen()).toBe(true);
+      fireEvent.click(await button(/lemmas →/));
+      flush();
+      expect(shell?.filtersSheetOpen()).toBe(false);
+    });
 
     it("makes Reset all and the done control buttons", async () => {
       fetchLemmaIndex.mockResolvedValue(index());
