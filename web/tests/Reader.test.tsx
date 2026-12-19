@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type MockedFunction } from "vitest";
-import { render, fireEvent, waitFor } from "@solidjs/testing-library";
+import { render, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import Reader from "~/Reader";
 import { MobileShellProvider } from "~/components/shell/MobileShellContext";
 import type { JSX } from "@solidjs/web";

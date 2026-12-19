@@ -20,7 +20,8 @@
 // the `ScopePill` breadcrumb, the filter bar's own chips, and on the detail
 // page the segmented Work/Author/Corpus bar.
 
-import { fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { render, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as concordanceApi from "~/api/concordanceApi";
 import type { LemmaIndexResponse } from "~/api/concordanceApi";

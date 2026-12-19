@@ -11,7 +11,8 @@
  * the two dismissals cannot drift apart.
  */
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@solidjs/testing-library";
+import { render, screen, cleanup } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { MobileSheet } from "~/components/shell/MobileSheet";
 import { must } from "./helpers/must";
 

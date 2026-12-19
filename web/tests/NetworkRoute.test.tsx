@@ -5,7 +5,8 @@
 // drilldown fetched without rejected rows, and Back rebuilt `#/network` from
 // the same four fields, so the toggle was off on return.
 
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fetchNetworkSummary } from "~/api/networkApi";
 import { MobileShellProvider } from "~/components/shell/MobileShellContext";

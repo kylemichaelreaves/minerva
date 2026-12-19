@@ -17,6 +17,8 @@ export default tseslint.config(
     ignores: [
       "dist/**",
       "coverage/**",
+      // Built by `make test-storybook`, which `make check` runs.
+      "storybook-static/**",
       "node_modules/**",
       "vite.config.ts.*",
       "eslint.config.js",
@@ -134,6 +136,29 @@ export default tseslint.config(
     plugins: { minerva: minervaPlugin },
     rules: {
       "minerva/no-mouse-only-click": "error",
+    },
+  },
+  // Tests take `fireEvent` from tests/helpers/settledFireEvent (#987).
+  // testing-library's own does not flush Solid 2's batched writes, so a
+  // synchronous assertion straight after it reads the UI from before the
+  // event, and a negative one passes whether or not the code is right.
+  {
+    files: ["tests/**/*.{ts,tsx}"],
+    ignores: ["tests/helpers/settledFireEvent.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@solidjs/testing-library",
+              importNames: ["fireEvent"],
+              message:
+                'Import fireEvent from "./helpers/settledFireEvent": the raw one does not flush Solid 2 writes (#987).',
+            },
+          ],
+        },
+      ],
     },
   },
   // Prettier config disables ESLint rules that would conflict with

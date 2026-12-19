@@ -8,7 +8,8 @@
  *  UTC throughout, matching the rest of the surface: mixing a local date with
  *  a UTC clock would be worse than either.
  */
-import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequestLedger } from "../src/Metrics/RequestLedger";

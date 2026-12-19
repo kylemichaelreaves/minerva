@@ -1,5 +1,5 @@
 import { render, waitFor } from "@solidjs/testing-library";
-import { fireEvent } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockedFunction } from "vitest";
 import App from "~/App";
 import { invalidateReads } from "~/api/readCache";

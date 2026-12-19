@@ -1,4 +1,5 @@
-import { fireEvent, render } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { describe, expect, it, vi } from "vitest";
 import type { MetricsSummaryRow } from "~/api/metricsApi";
 import { RouteDetail } from "~/Metrics/RouteDetail";

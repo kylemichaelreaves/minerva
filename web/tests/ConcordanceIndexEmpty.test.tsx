@@ -7,7 +7,8 @@
 // Mistaking one for the other would tell a reader to run a batch job over a
 // perfectly healthy index.
 
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as concordanceApi from "~/api/concordanceApi";
 import type { LemmaIndexResponse } from "~/api/concordanceApi";

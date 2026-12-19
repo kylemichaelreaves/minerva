@@ -30,7 +30,8 @@
 // where a future provider lands. Its popover caller folds the flag into the
 // `isActive` accessor the hook already takes instead — `useTermCard` did until
 // #356 moved the listener to the shell both cards share, and
-// `components/PopoverCard.tsx` does now, by reading this context directly.
+// `hooks/createDisclosure.ts` does now (#981), for PopoverCard and every other
+// popup on it.
 
 import { createContext, useContext, type Accessor } from "solid-js";
 import type { JSX } from "@solidjs/web";

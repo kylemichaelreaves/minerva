@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent, cleanup } from "@solidjs/testing-library";
+import { render, screen, cleanup } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { createSignal, flush } from "solid-js";
 import ConfirmDialog from "~/components/primitives/ConfirmDialog";
 import { must } from "./helpers/must";

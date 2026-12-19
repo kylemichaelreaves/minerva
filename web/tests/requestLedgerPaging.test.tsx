@@ -6,7 +6,8 @@
  *  the ordering instead, and the server hands it back rather than making the
  *  client rebuild it from the last row.
  */
-import { render, screen, fireEvent, waitFor } from "@solidjs/testing-library";
+import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 

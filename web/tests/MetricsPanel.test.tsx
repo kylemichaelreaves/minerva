@@ -1,4 +1,5 @@
-import { render, waitFor, fireEvent } from "@solidjs/testing-library";
+import { render, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MetricsPanel } from "~/Metrics/MetricsPanel";

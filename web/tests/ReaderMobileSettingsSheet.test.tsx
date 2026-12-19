@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { flush } from "solid-js";
 import { ReaderMobileSettingsSheet } from "~/Reader/components/ReaderMobileSettingsSheet";
 

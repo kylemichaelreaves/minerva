@@ -8,6 +8,7 @@ import { createSignal, flush } from "solid-js";
 import { Select, type SelectOption } from "~/components/primitives/Select";
 import { must } from "./helpers/must";
 import { fireEvent } from "./helpers/settledFireEvent";
+import { SuspendedSubtreeProvider } from "~/hooks/suspendedSubtree";
 
 const OPTS: SelectOption[] = [
   { value: "a", label: "Alpha" },
@@ -594,5 +595,44 @@ describe("<Select />", () => {
       type("gam");
       expect(optionLabels()).toEqual(["Gamma"]);
     });
+  });
+});
+
+// #981 moved Select's outside click onto `createDisclosure`, which gates it on
+// the suspended subtree. Before, `useClickOutside` ignored suspension, so a
+// Select outside the Reader was unaffected by construction (#352). Now it
+// rests on provider placement, as Escape always has: these pin both sides.
+describe("<Select /> outside click and a suspended subtree (#981, #352)", () => {
+  function mountBeside(insideSuspended: boolean) {
+    const onChange = vi.fn();
+    const select = () => (
+      <Select options={OPTS} value={undefined} onChange={onChange} ariaLabel="Test select" />
+    );
+    const { container, unmount } = render(() => (
+      <div>
+        <SuspendedSubtreeProvider suspended={() => true}>
+          <div class="reader">{insideSuspended ? select() : null}</div>
+        </SuspendedSubtreeProvider>
+        {insideSuspended ? null : select()}
+      </div>
+    ));
+    const trigger = must(container.querySelector<HTMLElement>('[aria-label="Test select"]'));
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    return { trigger, unmount };
+  }
+
+  it("still closes on an outside click when it sits beside a suspended Reader", () => {
+    const { trigger, unmount } = mountBeside(false);
+    fireEvent.pointerDown(document.body);
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    unmount();
+  });
+
+  it("does not answer an outside click from inside a suspended Reader", () => {
+    const { trigger, unmount } = mountBeside(true);
+    fireEvent.pointerDown(document.body);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    unmount();
   });
 });

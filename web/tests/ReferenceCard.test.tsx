@@ -4,7 +4,8 @@
 // a hand-built `Reference` fixture.
 
 import { describe, it, expect, vi } from "vitest";
-import { render, fireEvent } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import ReferenceCard from "~/components/cards/ReferenceCard";
 import type { Reference, ReferenceTarget } from "~/utils/types";
 import { must } from "./helpers/must";

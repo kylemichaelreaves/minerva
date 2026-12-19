@@ -2,7 +2,8 @@
 // the owner, which keeps the draft and saves it with approve/reject.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { ReviewCard } from "~/features/Refs/components/ReviewCard";
 import type { ReviewQueueRow } from "~/api/refsApi";
 

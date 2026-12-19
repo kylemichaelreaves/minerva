@@ -24,9 +24,10 @@ export function useEscape(
   const suspended = useSuspendedSubtree();
   createEffect(
     // A stepped-out subtree registers nothing (#352). Callers that pass
-    // `active` may already gate on their own suspension; callers that pass
-    // none — `PopoverCard`, and so every TermCard / ReferenceCard — had no
-    // gate at all, and answered Escape from behind the route on screen.
+    // `active` may already gate on their own suspension; callers that passed
+    // none — `PopoverCard`, and so every TermCard / ReferenceCard, before it
+    // moved onto `createDisclosure` (#981) — had no gate at all, and answered
+    // Escape from behind the route on screen.
     () => !suspended() && (active === undefined || active()),
     (live) => {
       if (!live) return;

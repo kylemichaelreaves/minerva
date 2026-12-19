@@ -5,7 +5,8 @@
  *  SQL. A test that only checked the rendered output would pass just as
  *  happily against a client-side filter over a full table dump.
  */
-import { render, screen, waitFor, fireEvent } from "@solidjs/testing-library";
+import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequestLedger } from "../src/Metrics/RequestLedger";

@@ -3,7 +3,8 @@
 // flagged as having no test coverage.
 
 import { describe, it, expect, beforeEach, afterEach, vi, type MockedFunction } from "vitest";
-import { render, fireEvent, waitFor } from "@solidjs/testing-library";
+import { render, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import Refs, { type RefsProps } from "~/features/Refs";
 import { MobileShellProvider } from "~/components/shell/MobileShellContext";
 import type { ReferencesListResponse, ReferencesListRow } from "~/api/refsApi";

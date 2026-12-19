@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ESLint } from "eslint";
+import { ESLint, Linter } from "eslint";
+import tsParser from "@typescript-eslint/parser";
 import { execFileSync } from "node:child_process";
 
 // The SFC-migration guard in `web/eslint.config.js` forbids new
@@ -137,6 +138,9 @@ describe("every tracked TypeScript file gets the type information its rules need
     // runs — so a bare `eslint .` met it before `ignores` covered it.
     expect(await eslint.isPathIgnored("coverage/lcov-report/block-navigation.js")).toBe(true);
     expect(await eslint.isPathIgnored("dist/assets/index.js")).toBe(true);
+    // `make test-storybook` builds here, so a second `make check` met it
+    // and crashed on typed rules for bundled JS.
+    expect(await eslint.isPathIgnored("storybook-static/assets/x.stories-abc.js")).toBe(true);
   });
 
   it("really lints .storybook — a dot-dir needs an explicit tsconfig glob", async () => {
@@ -159,4 +163,58 @@ describe("every tracked TypeScript file gets the type information its rules need
     // alongside it — it timed out at the 5s default on a loaded machine and
     // passed on the next run, which is the worst way for a test to behave.
   }, 60_000);
+});
+
+describe("tests import fireEvent from the settled helper, not testing-library (#987)", () => {
+  // testing-library's raw `fireEvent` does not flush Solid 2's batched
+  // writes, so a synchronous assertion straight after it sees the UI from
+  // before the event — and a negative one (`toBeNull()`) passes whether or
+  // not the code is right. 51 files had drifted onto it. Linting a snippet
+  // with the real config pins the rule where the files live.
+  // The rule's options come from the resolved real config, and only that rule
+  // runs, through a plain Linter. Linting the probe with the whole config
+  // instead dragged in the typed rules, which need the text to match a file
+  // in the TS project. In CI one of them crashed inside TypeScript.
+  const lintTest = async (code: string, configPath = "tests/AnyNew.test.tsx") => {
+    const cfg = (await eslint.calculateConfigForFile(configPath)) as ResolvedConfig;
+    const rule = cfg.rules?.["no-restricted-imports"] as Linter.RuleEntry | undefined;
+    expect(rule).toBeDefined();
+    const messages = new Linter({ configType: "flat" }).verify(
+      code,
+      [
+        {
+          files: ["**/*.tsx"],
+          languageOptions: { parser: tsParser },
+          rules: { "no-restricted-imports": rule ?? "off" },
+        },
+      ],
+      "probe.tsx",
+    );
+    // A probe that fails to parse reports no rule messages at all, which
+    // would let the negative case below pass without linting anything.
+    expect(messages.filter((m) => m.fatal === true)).toEqual([]);
+    return messages.map((m) => m.message);
+  };
+
+  it("flags a raw fireEvent import in a test file", async () => {
+    const out = await lintTest(
+      'import { fireEvent, render } from "@solidjs/testing-library";\nvoid fireEvent; void render;\n',
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]).toContain("settledFireEvent");
+  });
+
+  it("leaves the rest of testing-library alone", async () => {
+    const out = await lintTest(
+      'import { render, screen } from "@solidjs/testing-library";\nvoid render; void screen;\n',
+    );
+    expect(out).toEqual([]);
+  });
+
+  it("exempts the helper that wraps it", async () => {
+    const cfg = (await eslint.calculateConfigForFile(
+      "tests/helpers/settledFireEvent.ts",
+    )) as ResolvedConfig;
+    expect(cfg.rules?.["no-restricted-imports"]).toBeUndefined();
+  });
 });

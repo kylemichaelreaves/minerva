@@ -1,4 +1,4 @@
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createUniqueId } from "solid-js";
 import { createDisclosure } from "~/hooks/createDisclosure";
 
 export function FilterMenuChip(props: {
@@ -18,14 +18,15 @@ export function FilterMenuChip(props: {
   });
 
   const selectedSet = createMemo(() => new Set(props.selected));
+  const popupId = createUniqueId();
 
   return (
     <div class="net-chip-wrap" ref={wrapEl}>
       <button
         ref={triggerEl}
         class={["net-chip", { active: props.active }]}
-        aria-haspopup="menu"
         aria-expanded={open() ? "true" : "false"}
+        aria-controls={popupId}
         onClick={toggle}
         title={`${props.label} filter`}
       >
@@ -34,14 +35,19 @@ export function FilterMenuChip(props: {
         <span class="caret">▾</span>
       </button>
       <Show when={open()}>
-        <div class="net-menu">
+        <div class="net-menu" id={popupId}>
           <div class="net-menu-head">
             <span>{props.label}</span>
             <Show when={props.selected.length > 0}>
               <button onClick={() => props.onClear()}>Clear</button>
             </Show>
           </div>
-          <div class="net-menu-list" role="menu" aria-label={`${props.label} filter`}>
+          {/* Toggle buttons in a labelled group (#982). The list was a
+              role="menu" of menuitemcheckboxes (#897), which promises arrow
+              keys, Home/End and focus-on-open that this popup never had. A
+              group of aria-pressed buttons promises only Tab, which works,
+              and keeps Clear in the same tab sequence. */}
+          <div class="net-menu-list" role="group" aria-label={`${props.label} filter`}>
             <For
               each={props.options}
               fallback={
@@ -60,8 +66,8 @@ export function FilterMenuChip(props: {
                 const on = () => selectedSet().has(opt.key);
                 return (
                   <button
-                    role="menuitemcheckbox"
-                    aria-checked={on() ? "true" : "false"}
+                    type="button"
+                    aria-pressed={on() ? "true" : "false"}
                     class={["net-menu-item", { on: on() }]}
                     onClick={() => props.onToggle(opt.key)}
                   >

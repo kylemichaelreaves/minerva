@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { createSignal } from "solid-js";
-import { render, fireEvent, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { useDialogFocus } from "~/hooks/useDialogFocus";
 
 function Dialog(props: { withButtons: boolean }) {

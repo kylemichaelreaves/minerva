@@ -2,7 +2,8 @@
 // sidebar once it has been collapsed.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import Sidebar from "~/features/Sidebar";
 
 describe("<Sidebar /> collapsed", () => {

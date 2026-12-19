@@ -4986,3 +4986,44 @@ One PR closes #928, #945, #949 and #926. #918 and #948 were already closed.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14e-bis Hermetic stories | #993 | 1 | stub the landing-stats and refs-sources fetches so stories don't depend on a backend |
+
+### 14h outcome (2026-12-19)
+
+One PR closes #987, #982 and #981. Two owner decisions came first: #981
+converts PopoverCard and only Select's outside click, and #982 takes the
+group pattern.
+
+- **#987, corrected on the issue:** 51 files, not 52, and 252 raw
+  `fireEvent.<event>(` calls, not 114. Switching all 51 onto
+  `settledFireEvent` left vitest at 1,915 passed, the same as before the
+  switch, so no vacuous negative assertion was hiding a bug. A
+  `no-restricted-imports` rule now keeps the raw import out of `tests/`.
+  The rule's own "leaves the rest alone" test first passed vacuously: its
+  probe path was outside the TS project and parse-failed. The probe now
+  asserts there are no fatal messages.
+- **#982, corrected on the issue:** `useListKeyboardNav` does not fit a menu.
+  It is a window listener that moves no DOM focus. The options are now
+  `aria-pressed` buttons in a labelled `role="group"`. The trigger drops
+  `aria-haspopup="menu"` and gains `aria-controls`.
+- **#981, corrected on the issue: its fix was not enough.** PopoverCard's
+  open state belongs to its caller, and Select answers Escape in its own
+  keydown. `createDisclosure` gained a caller-owned shape: `open`,
+  `onClose`, `ignore`, an optional `trigger`, and `escape: false`. Its
+  click-outside is now gated on the suspended subtree, like its Escape.
+  PopoverCard moved onto it whole, and Select took only the outside click.
+  A Select inside a suspended Reader no longer answers an outside click,
+  and one beside it still does; tests pin both. Nothing of #981 is left
+  over: Select keeping its own Escape and open state is the decision, not
+  a remainder.
+- **Fixed in the same PR, found along the way:**
+  - `eslint .` crashed on `storybook-static/`, which `make test-storybook`
+    builds. So a second `make check` in one checkout failed at lint.
+  - The bare `npm test` still ran both e2e files in parallel, which trips
+    vite's command lock. #947 had fixed only `test:e2e`.
+- **Finding:** #997. `make check` leaves an untracked
+  `web/.storybook/storybook.lock`, which Storybook says to commit. It
+  needs a decision: commit it, or ignore it.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14h-bis Storybook lock file | #997 | 1 | commit or ignore it; check whether a committed copy stays byte-stable across runs |

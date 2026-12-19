@@ -11,7 +11,8 @@
  * The `rail` variant never had the problem — it is labelled `Target`. So what
  * is under test is that the chrome variant says what it does too.
  */
-import { render, screen, cleanup, fireEvent } from "@solidjs/testing-library";
+import { render, screen, cleanup } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TargetLangToggle, disabledLangFor } from "~/Reader/components/TargetLangToggle";
 import { must } from "./helpers/must";
