@@ -91,6 +91,12 @@ export function useConversations(routing: RoutingApi): ConversationsApi {
     );
   }
 
+  // The id of the conversation on screen, or null when there is none. A first
+  // question asked from the landing is a conversation whose id the server has
+  // not sent yet: the route is still `landing`, so it is marked with
+  // UNROUTED rather than null, which is what lets the route effect below
+  // clear it when the user leaves before the stream's `meta` arrives (#852).
+  const UNROUTED = "\u0000unrouted";
   let lastHydratedId: string | null = null;
   let hydrateController: AbortController | undefined;
   function abortHydrate(): void {
@@ -220,6 +226,7 @@ export function useConversations(routing: RoutingApi): ConversationsApi {
     // `chatScope()` is set, so this carries a visible filter, never a
     // silent one.
     const turn: UserTurn = { role: "user", text, time: nowTime() };
+    lastHydratedId = UNROUTED;
     setMessages([turn]);
     ask(text, [turn]);
   }

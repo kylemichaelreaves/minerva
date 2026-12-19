@@ -98,6 +98,10 @@
   padding-left: 18px;
   border-left: 2px solid var(--ink);
   font-style: italic;
+  /* The asker's line breaks: both composers invite Shift+Enter, and the
+     landing flight flies the question `pre-wrap`, so collapsing them here
+     reflowed it as it landed (#853). The phone bubble inherits this. */
+  white-space: pre-wrap;
 }
 .turn-user .turn-meta {
   color: var(--ink-mute);

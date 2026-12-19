@@ -30,9 +30,12 @@ async function cardLook(page: Page, selector: string) {
   });
 }
 
+/** One mechanism, the app's own: the theme it restores on load. Setting
+ *  `data-theme` directly was overwritten by the app's theme init, which is
+ *  why a second `page.evaluate` used to follow every navigation (#871). */
 async function setTheme(page: Page, theme: "light" | "dark") {
   await page.addInitScript((t) => {
-    document.documentElement.setAttribute("data-theme", t);
+    localStorage.setItem("minerva:theme", t);
   }, theme);
 }
 
@@ -42,7 +45,6 @@ for (const theme of ["light", "dark"] as const) {
       await setTheme(page, theme);
       await holdChat(page);
       await page.goto("/");
-      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
     });
 
     async function beginQuestion(page: Page) {
@@ -76,6 +78,25 @@ for (const theme of ["light", "dark"] as const) {
       expect((await send.boundingBox())?.height).toBeCloseTo(30, 1);
     });
 
+    test("an empty card's send is disabled and greyed, not accent (#871)", async ({ page }) => {
+      const tokens = await page.evaluate(() => {
+        const probe = document.createElement("i");
+        probe.style.backgroundColor = "var(--rule)";
+        probe.style.color = "var(--ink-mute)";
+        document.body.append(probe);
+        const cs = getComputedStyle(probe);
+        const out = { background: cs.backgroundColor, color: cs.color };
+        probe.remove();
+        return out;
+      });
+      // Empty is the `.disabled` class; the attribute is for awaiting a reply.
+      const send = page.locator(".compose-send");
+      await expect(page.getByPlaceholder(LANDING_PROMPT_RE)).toHaveValue("");
+      await expect(send).toHaveClass(/\bdisabled\b/);
+      await expect(send).toHaveCSS("background-color", tokens.background);
+      await expect(send).toHaveCSS("color", tokens.color);
+    });
+
     test("rests at three lines on the landing and two in the chat", async ({ page }) => {
       const landingH = await page.locator(".landing-input").evaluate((el) => el.clientHeight);
       expect(landingH).toBeGreaterThanOrEqual(104);
@@ -85,6 +106,19 @@ for (const theme of ["light", "dark"] as const) {
     });
   });
 }
+
+// Parity alone would pass with both cards wrong the same way: pin the dark
+// card's own values, which were contrast-measured for it (#871).
+test("dark: the card is --paper-raised #1b1713 with a hairline-only shadow", async ({ page }) => {
+  await setTheme(page, "dark");
+  await page.goto("/");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  const card = page.locator(".landing-input-wrap");
+  await expect(card).toHaveCSS("background-color", "rgb(27, 23, 19)");
+  const shadow = await card.evaluate((el) => getComputedStyle(el).boxShadow);
+  // One layer, `0 1px 0`: no blurred drop shadow on a dark page.
+  expect(shadow).toMatch(/^rgb\([^)]*\) 0px 1px 0px 0px$/);
+});
 
 // One focus indication: the card's ring. The global `:focus-visible` rule
 // would otherwise paint a square accent outline over the card's rounded border.
@@ -163,6 +197,22 @@ test.describe("on a narrow desktop", () => {
     expect(card.x).toBeGreaterThanOrEqual(landing.left);
     expect(card.x + card.width).toBeLessThanOrEqual(landing.right);
   });
+
+  test("nothing on the landing pushes the page sideways beside the sidebar", async ({ page }) => {
+    // `vw` measures the viewport, not `.main`: the landing's old mode row was
+    // `min(960px, 92vw)` and scrolled the page 241px sideways here, despite
+    // `html { overflow-x: clip }` (#869, gone with the row in #875).
+    await page.goto("/");
+    await expect(page.locator(".sidebar")).toBeVisible();
+    await expect(page.getByPlaceholder(LANDING_PROMPT_RE)).toBeVisible();
+    const sideways = await page.evaluate(() => {
+      const d = document.documentElement;
+      window.scrollTo(500, 0);
+      return { overflow: d.scrollWidth - d.clientWidth, scrollX: window.scrollX };
+    });
+    expect(sideways.scrollX).toBe(0);
+    expect(sideways.overflow).toBeLessThanOrEqual(0);
+  });
 });
 
 // ---- Phones ---------------------------------------------------------------
@@ -201,24 +251,36 @@ test.describe("on a phone", () => {
     const look = await cardLook(page, ".landing-input-wrap");
     expect(look.radius).toBe("10px");
     expect(look.border).not.toBe("rgba(0, 0, 0, 0)");
-    const box = await page.locator(".landing-input-wrap").boundingBox();
-    expect(box?.x).toBe(12);
-    // `html` reserves a scrollbar gutter, so the right edge is measured
-    // against the landing's own box, not the 390px viewport.
-    const landing = await page.locator(".landing").boundingBox();
-    expect((box?.x ?? 0) + (box?.width ?? 0)).toBe((landing?.x ?? 0) + (landing?.width ?? 0) - 12);
-
     await phoneChat(page);
     const chat = await cardLook(page, ".composer");
     expect(chat).toEqual(look);
   });
 
+  // 12px from both edges at every phone width. The landing's own gutter is
+  // 12px at ≤390 and 16px above it, where the card bleeds 4px into it
+  // (`--card-bleed`) — the range 390 and 320 alone never measured (#871).
+  // `toBeCloseTo`: box edges are fractional under non-integer scaling.
+  for (const width of [320, 390, 600]) {
+    test(`phone: the landing card sits 12px from both edges at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await holdChat(page);
+      await page.goto("/");
+      const box = await page.locator(".landing-input-wrap").boundingBox();
+      // `html` reserves a scrollbar gutter, so the right edge is measured
+      // against the landing's own box, not the viewport.
+      const landing = await page.locator(".landing").boundingBox();
+      if (!box || !landing) throw new Error("card or landing has no box");
+      expect(box.x).toBeCloseTo(landing.x + 12, 1);
+      expect(box.x + box.width).toBeCloseTo(landing.x + landing.width - 12, 1);
+    });
+  }
+
   test("phone: send is a 44px circle named by its label", async ({ page }) => {
     await phoneChat(page);
     const send = page.getByRole("button", { name: "Send" });
     const box = await send.boundingBox();
-    expect(box?.width).toBe(44);
-    expect(box?.height).toBe(44);
+    expect(box?.width).toBeCloseTo(44, 1);
+    expect(box?.height).toBeCloseTo(44, 1);
   });
 
   test("phone: a long work title truncates and send stays inside the card", async ({ page }) => {
@@ -255,21 +317,26 @@ test.describe("on a phone", () => {
       expect(pop.x + pop.width).toBeLessThanOrEqual(card.x + card.width);
     });
   }
-  test("phone: the landing hint does not overlap the scope pill", async ({ page }) => {
-    await holdChat(page);
-    await page.goto("/");
-    const pill = await page.locator(".landing-input-foot .chat-scope-control").boundingBox();
-    const hint = page.locator(".landing-mobile-hint");
-    const h = await hint.boundingBox();
-    if (!pill || !h) throw new Error("pill or hint has no box");
-    const overlaps =
-      pill.x < h.x + h.width &&
-      h.x < pill.x + pill.width &&
-      pill.y < h.y + h.height &&
-      h.y < pill.y + pill.height;
-    expect(overlaps).toBe(false);
-    expect(h.x).toBeGreaterThanOrEqual(pill.x + pill.width);
-    // One line: truncated, not wrapped.
-    expect(h.height).toBeLessThan(20);
-  });
+  // The landing footer used to carry a hint ("ask about a passage, a work, an
+  // author") that needed 240px and got at most 212 at any phone width, so it
+  // never read in full; the placeholder already asks the question (#874).
+  for (const width of [390, 320]) {
+    test(`phone: no text in the landing card's footer is cut off at ${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 844 });
+      await holdChat(page);
+      await page.goto("/");
+      await expect(page.locator(".landing-input-foot")).toBeVisible();
+      const clipped = await page.locator(".landing-input-foot").evaluate((foot) =>
+        [...foot.querySelectorAll<HTMLElement>("*")]
+          .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent?.trim()))
+          .filter((el) => el.scrollWidth > el.clientWidth + 1)
+          .filter((el) => !el.closest(".chat-scope__work")) // a long title truncates by design
+          .filter((el) => getComputedStyle(el).clipPath !== "inset(50%)") // visually hidden: send's label
+          .map((el) => el.textContent),
+      );
+      expect(clipped).toEqual([]);
+    });
+  }
 });

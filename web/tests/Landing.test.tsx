@@ -77,10 +77,11 @@ describe("<Landing />", () => {
     expect(container.querySelector(".landing-pill")).toBeNull();
   });
 
-  it("does not tell a mobile user to tap a prompt (#258)", () => {
+  it("gives a mobile user no footer hint, and no prompt to tap (#258, #874)", () => {
     // The mobile hint read "tap a prompt · or type" and would have outlived
-    // the prompts it referred to — an instruction pointing at nothing, on the
-    // one viewport where the pills were the primary affordance.
+    // the prompts it referred to (#258). Its rewording then never fit beside
+    // the pill and send at any phone width (#874), so phones have no hint at
+    // all: the key hints have no keyboard to teach, and the placeholder asks.
     window.matchMedia = vi.fn().mockImplementation((query: string) => ({
       matches: query.includes("max-width: 768px"),
       media: query,
@@ -93,10 +94,11 @@ describe("<Landing />", () => {
     }));
 
     const { container } = renderLanding();
-    const hint = container.querySelector(".landing-mobile-hint");
+    const foot = container.querySelector(".landing-input-foot");
 
-    expect(hint).not.toBeNull();
-    expect(hint?.textContent).not.toMatch(/prompt/i);
+    expect(foot).not.toBeNull();
+    expect(foot?.querySelector(".kbd")).toBeNull();
+    expect(foot?.textContent).not.toMatch(/prompt|ask about/i);
   });
 
   it("names none of the removed prompts", () => {

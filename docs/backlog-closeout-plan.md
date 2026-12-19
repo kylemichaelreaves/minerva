@@ -4812,3 +4812,38 @@ These can run to merge unattended.
 
 Suggested start: 14a, then 14f. Neither needs a destructive operation or
 a paid verify pass.
+
+### 14a outcome (2026-12-18)
+
+All nine issues landed in one PR. Four of them needed an owner decision before
+any code: #851's two fixes, #853's product question, #868's colours and #874's
+three options. All four took the recommended option: follow the window, keep
+line breaks, `--ink-mute` for both the hint words and the placeholder, and no
+hint on phones. Phase 1 changed two of the nine:
+
+- **#869 did not reproduce.** #875 removed the `92vw` mode row after the issue
+  was filed. A 769–1280px sweep found zero sideways overflow. It closes with a
+  guard assertion at 1024×768, and that guard was shown to fail on a
+  reintroduced `92vw` row (105px).
+- **#864 was measured on the wrong element, twice.** The 37px desktop case is
+  gone. The visible ring is no longer the textarea's outline but the card's
+  `:focus-within` border, so the first re-measurement (textarea, 6px) was also
+  off. Measured on the card, two defects remained. On phones the chat card sat
+  6px inside the landing card, because the legacy `≤760px` block in
+  `styles.css` outranked `mobile.css`'s 12px gutter (#898's territory; only
+  `.composer-wrap` was removed from it). On both widths the card's ring faded
+  in over 160ms on frame 0. Neither fix hides a focus indicator.
+
+**The fix for #851 broke a transition test the bug had been protecting.**
+Autoscroll had never run, so the landing flight was built and tested against
+a page that never scrolled under it. Once it scrolled, frame 0 jumped 108px. The chat
+route now tells the shell when the thread may be followed: mounted, and no
+flight running in either direction.
+
+One #871 item was left out: vitest coverage of `ChatRoute`'s `shownScope`
+returning branch. jsdom cuts the return before it can be observed, so it
+needs an injected return env, which is a harness of its own.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14a-bis Transition test harness | #974 | 1 | `ChatRoute` vitest with an injectable `ReturnEnv`; split out of #871 |

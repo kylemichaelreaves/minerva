@@ -31,7 +31,7 @@ export interface AppRoutesProps {
 }
 
 export function AppRoutes(props: AppRoutesProps) {
-  let scrollEl: HTMLDivElement | undefined;
+  const [canFollowThread, setCanFollowThread] = createSignal<(() => boolean) | null>(null);
   const [stickToBottom, setStickToBottom] = createSignal(true);
   const NEAR_BOTTOM_PX = 80;
 
@@ -42,33 +42,44 @@ export function AppRoutes(props: AppRoutesProps) {
     return "";
   });
 
-  // Compute subscribes to everything that grows the thread; apply pins the
-  // scroll to the bottom unless the user has scrolled away from it.
+  // The DOCUMENT is the thread's scroller, not `.scroll` (#851): nothing in
+  // the shell bounds `.scroll`'s height (`.app` is `min-height: 100vh` on
+  // desktop, `100dvh` on phones), so it grows to its content and never emits
+  // `scroll`. Both the autoscroll and the listeners therefore follow the
+  // window, and act only while the chat route says its thread may be
+  // followed — the window also scrolls under the Reader, the side routes and
+  // a landing flight.
+  const threadShown = () => canFollowThread()?.() === true;
+
+  // Compute subscribes to everything that grows the thread, and to whether
+  // it may be followed — so a reply that arrived during a landing flight is
+  // caught up on when the flight lands. Apply pins the page to the bottom
+  // unless the user has scrolled away from it.
   createEffect(
     () => {
       props.conversations.messages();
       props.conversations.thinking();
       streamTail();
-      return stickToBottom();
+      return stickToBottom() && threadShown();
     },
-    (stick) => {
-      if (!stick || !scrollEl) return;
-      const el = scrollEl;
+    (follow) => {
+      if (!follow) return;
       queueMicrotask(() => {
-        el.scrollTop = el.scrollHeight;
+        if (threadShown()) window.scrollTo(0, document.documentElement.scrollHeight);
       });
     },
   );
 
   onSettled(() => {
-    const el = scrollEl;
-    if (!el) return;
     const onScroll = () => {
-      const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+      if (!threadShown()) return;
+      const doc = document.documentElement;
+      const dist = doc.scrollHeight - window.scrollY - doc.clientHeight;
       setStickToBottom(dist < NEAR_BOTTOM_PX);
+      props.onScrollChange(window.scrollY > 4);
     };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => el.removeEventListener("scroll", onScroll);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
   });
 
   // `ctx` copies stable controller bundles + functions (created once in
@@ -93,10 +104,7 @@ export function AppRoutes(props: AppRoutesProps) {
     openSourceInReader: props.openSourceInReader,
     onScrollChange: props.onScrollChange,
     marginNotes: props.marginNotes,
-    scrollRef: (el) => {
-      scrollEl = el;
-    },
-    onScroll: (e) => props.onScrollChange(e.currentTarget.scrollTop > 4),
+    followThread: (canFollow) => setCanFollowThread(() => canFollow),
   };
   /* eslint-enable solid/reactivity */
 

@@ -393,9 +393,10 @@ body::before {
   .scroll {
     padding: 18px 24px 200px;
   }
-  .composer-wrap {
-    padding: 0 18px 18px;
-  }
+  /* No `.composer-wrap` padding here: mobile.css gives the chat card the
+     landing card's 12px gutters, and an 18px rule here outranked it — the
+     chat card sat 6px inside the landing card it flies from (#864). The rest
+     of this legacy block is #898. */
   /* Touch: no hover, so always show the delete affordance, dimmed. */
   .history-delete {
     opacity: 0.55;

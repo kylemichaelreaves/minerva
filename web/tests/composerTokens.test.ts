@@ -4,11 +4,20 @@ import { contrastRatio } from "./helpers/contrast";
 import { must } from "./helpers/must";
 
 const css = readFileSync("src/styles/styles.css", "utf8");
+const cardCss = readFileSync("src/components/cards/composeCard.css", "utf8");
+
+/** Body of the first top-level block opened by `selector` in `source`. A
+ *  renamed selector fails here, as itself, rather than later as a "missing
+ *  token" (#871). */
+function block(source: string, selector: string): string {
+  const start = source.indexOf(`${selector} {`);
+  if (start < 0) throw new Error(`block not found: ${selector}`);
+  return source.slice(start, source.indexOf("\n}", start));
+}
 
 /** Declarations of the first top-level block opened by `selector`. */
 function themeVars(selector: string): Map<string, string> {
-  const start = css.indexOf(`${selector} {`);
-  const body = css.slice(start, css.indexOf("\n}", start));
+  const body = block(css, selector);
   const vars = new Map<string, string>();
   for (const m of body.matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
     vars.set(must(m[1]), must(m[2]).trim());
@@ -38,9 +47,24 @@ describe.each([
   it("--ink is legible on --paper-raised", () => {
     expect(pair("--ink", "--paper-raised")).toBeGreaterThanOrEqual(4.5);
   });
-  // `--ink-mute` colours the `.kbd` key caps only; the hint words and the
-  // placeholder are `--ink-faint`, which this does not measure.
   it("--ink-mute (key caps) is legible on --paper-raised", () => {
     expect(pair("--ink-mute", "--paper-raised")).toBeGreaterThanOrEqual(4.5);
+  });
+  // Whatever token the card's hint words and placeholder are drawn in, measured
+  // on the card. Both were `--ink-faint`: 3.09:1 light, 2.50:1 dark (#868). The
+  // placeholder is held to the text bar on purpose: it is the only prompt the
+  // empty composer shows.
+  it.each([
+    ["the placeholder", ".compose-input::placeholder"],
+    ["the hint words", ".compose-foot__left"],
+  ])("%s is legible on --paper-raised", (_what, selector) => {
+    const token = must(/color:\s*var\((--[\w-]+)\)/.exec(block(cardCss, selector))?.[1], selector);
+    expect(pair(token, "--paper-raised")).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("block()", () => {
+  it("names a selector it cannot find", () => {
+    expect(() => themeVars(".no-such-block")).toThrow("block not found: .no-such-block");
   });
 });

@@ -288,8 +288,10 @@ describe("composerKeyframes", () => {
     // Even handed the pill's rects on both ends — what the old chip leg
     // keyed on — there is nothing for it to animate: it rides in the box.
     const pill = { top: 360, left: 316, width: 120, height: 28 };
-    const withPill = { ...o, chip: pill } as FlightOrigin;
-    const toPill = { ...t, chip: { ...pill, top: 752 } } as FlightTarget;
+    // Added without a cast: the types no longer declare a chip (#871), and
+    // an extra property is still what an old caller would pass.
+    const withPill = Object.assign({}, o, { chip: pill });
+    const toPill = Object.assign({}, t, { chip: { ...pill, top: 752 } });
     expect(Object.keys(composerKeyframes(withPill, toPill))).toEqual(["wrap", "box"]);
   });
 });
