@@ -101,15 +101,15 @@ An older `uv` may not know the pinned patch release (uv 0.11.7 stops at
 ```bash
 # 1. Create a venv on 3.13 and install
 uv venv -p 3.13                             # uv (recommended)
-uv pip install -e '.[embed,hegel,lemma]'    # everything; see pyproject.toml
-make install-lemma-models                   # model wheels; pinned in lemma-models.txt
+uv sync --locked --all-extras               # everything, at the versions uv.lock pins
+make install-lemma-models                   # model wheels; re-run after every uv sync (#776)
 
 npm install -g npm@11.12.1                  # npm pinned in web/package.json (#605)
 npm ci --prefix web                         # frontend (make check / make run)
 
 cp .envrc.example .envrc                    # optional — LLM keys; then: direnv allow
 
-# …or with stdlib venv:
+# …or with stdlib venv (resolves fresh: it ignores uv.lock, so CI may run other versions):
 ~/.pyenv/versions/3.13.18/bin/python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -e '.[embed,hegel,lemma]'

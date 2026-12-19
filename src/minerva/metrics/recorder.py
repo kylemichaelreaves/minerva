@@ -59,8 +59,18 @@ class Span:
     """One in-flight request. Mutable; the dispatch site sets `status`."""
 
     __slots__ = (
-        "_clock", "_cpu0", "_subs", "_subs_cpu", "_t0", "_ttfe_ms",
-        "id", "label", "method", "sql_prefix", "sqlite_ms", "sqlite_queries",
+        "_clock",
+        "_cpu0",
+        "_subs",
+        "_subs_cpu",
+        "_t0",
+        "_ttfe_ms",
+        "id",
+        "label",
+        "method",
+        "sql_prefix",
+        "sqlite_ms",
+        "sqlite_queries",
         "status",
     )
 
@@ -230,9 +240,7 @@ class Recorder:
         total_ms = span.elapsed_ms()
         at = self._now()
         status_class = span.status // 100
-        samples = [
-            Sample(at, span.label, span.method, "total", "", status_class, total_ms)
-        ]
+        samples = [Sample(at, span.label, span.method, "total", "", status_class, total_ms)]
         if span._ttfe_ms is not None:
             samples.append(
                 Sample(at, span.label, span.method, "ttfe", "", status_class, span._ttfe_ms)
@@ -251,9 +259,7 @@ class Recorder:
         # there is no measurement, and a 0 ms row would assert one.
         cpu_ms = span.cpu_ms
         if cpu_ms is not None:
-            samples.append(
-                Sample(at, span.label, span.method, "cpu", "", status_class, cpu_ms)
-            )
+            samples.append(Sample(at, span.label, span.method, "cpu", "", status_class, cpu_ms))
             samples.extend(
                 Sample(at, span.label, span.method, "cpu", name, status_class, ms)
                 for name, ms in span._subs_cpu.items()
@@ -268,8 +274,13 @@ class Recorder:
         if span.sqlite_queries:
             samples.append(
                 Sample(
-                    at, span.label, span.method, "total", "sqlite",
-                    status_class, span.sqlite_ms,
+                    at,
+                    span.label,
+                    span.method,
+                    "total",
+                    "sqlite",
+                    status_class,
+                    span.sqlite_ms,
                 )
             )
         self._ring.append(

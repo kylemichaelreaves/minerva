@@ -31,13 +31,10 @@ class IngestRun:
     at: float
     run_id: str
     source_id: str
-    status: str            # ok | skipped | failed
+    status: str  # ok | skipped | failed
     elapsed_ms: float
     chunks: int
     error: str | None = None
-
-
-
 
 
 class IngestRunLog:

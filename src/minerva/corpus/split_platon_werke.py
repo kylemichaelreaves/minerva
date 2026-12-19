@@ -67,7 +67,7 @@ class Attribution:
 
     translator: str
     year: str
-    #: PDF page (0-based, as `fitz` numbers them) carrying the formula.
+    #: PDF page (0-based, as PyMuPDF numbers them) carrying the formula.
     source_page: int = 0
 
 
@@ -346,14 +346,14 @@ def _emit_sections(body: str, *, work_title: str, source_file: str) -> Iterator[
 
 def split_platon_werke(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     try:
-        import fitz  # type: ignore[import-untyped]
+        import pymupdf
     except ImportError as exc:  # pragma: no cover
         raise IngestDepsMissing(
             "PDF ingest requires `pymupdf`. Install with `pip install -e '.[hegel]'`."
         ) from exc
 
     source_file = path.name
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         page_texts = [doc[i].get_text() for i in range(doc.page_count)]
 
     # 1) Find each work's start page.

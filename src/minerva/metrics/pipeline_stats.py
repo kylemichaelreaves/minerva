@@ -90,18 +90,14 @@ class PipelineStats:
         self._tok: dict[tuple[str, str, str], _Acc] = {}
         self._items: dict[tuple[str, str, str], int] = {}
 
-    def record_batch(
-        self, *, lang: str, backend: str, model: str, ms: float, size: int
-    ) -> None:
+    def record_batch(self, *, lang: str, backend: str, model: str, ms: float, size: int) -> None:
         """One batch's wall time, and how many chunks it covered."""
 
         key = (lang, backend, model)
         self._dur.setdefault(key, _Acc()).add(ms)
         self._items[key] = self._items.get(key, 0) + size
 
-    def record_tokens(
-        self, *, lang: str, backend: str, model: str, tokens: int
-    ) -> None:
+    def record_tokens(self, *, lang: str, backend: str, model: str, tokens: int) -> None:
         """One chunk's token count. Exact — batching does not affect it."""
 
         self._tok.setdefault((lang, backend, model), _Acc()).add(float(tokens))

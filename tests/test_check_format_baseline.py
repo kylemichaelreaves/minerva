@@ -192,3 +192,40 @@ def test_the_baseline_is_exactly_what_the_formatter_reports(name):
     # `termcard.css` ended mid-comment from the initial commit until #483.
     fmt = mod.FORMATTERS[name]
     assert mod.unformatted_files(fmt) == mod.read_baseline(fmt.baseline)
+
+
+# #776: the gate runs the venv's ruff, and a venv synced before the lock last
+# moved formats with a different ruff from CI's. A failure must say so, or a
+# local/CI disagreement reads as a formatter bug.
+
+
+def test_locked_version_reads_a_package_from_uv_lock(tmp_path):
+    lock = tmp_path / "uv.lock"
+    lock.write_text(
+        '[[package]]\nname = "rich"\nversion = "14.0.0"\n\n'
+        '[[package]]\nname = "ruff"\nversion = "0.17.7"\nsource = { registry = "x" }\n'
+    )
+    assert mod.locked_version("ruff", lock) == "0.17.7"
+    assert mod.locked_version("absent", lock) is None
+
+
+def test_the_committed_lock_pins_ruff():
+    assert re.fullmatch(r"\d+\.\d+\.\d+", mod.locked_version("ruff") or "")
+
+
+def test_a_failing_ruff_gate_names_a_venv_that_drifted_from_the_lock(monkeypatch, capsys):
+    _stub(monkeypatch, unformatted={"src/x.py"}, baseline=set())
+    monkeypatch.setattr(mod, "installed_version", lambda _fmt: "0.17.6")
+    monkeypatch.setattr(mod, "locked_version", lambda _name, _lock=None: "0.17.7")
+    assert mod.main(["ruff"]) == 1
+    out = capsys.readouterr().out
+    assert "0.17.6" in out and "0.17.7" in out
+    assert "uv sync --locked" in out
+
+
+def test_a_failing_ruff_gate_on_the_locked_version_says_nothing_of_versions(monkeypatch, capsys):
+    _stub(monkeypatch, unformatted={"src/x.py"}, baseline=set())
+    monkeypatch.setattr(mod, "installed_version", lambda _fmt: "0.17.7")
+    monkeypatch.setattr(mod, "locked_version", lambda _name, _lock=None: "0.17.7")
+    assert mod.main(["ruff"]) == 1
+    assert "uv sync" not in capsys.readouterr().out
