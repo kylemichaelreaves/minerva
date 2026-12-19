@@ -449,6 +449,15 @@ describe("toolbarKeyAction", () => {
     expect(toolbarKeyAction(ev("t", editable), opts())).toBeNull();
   });
 
+  it("leaves browser chords alone: ⌘T, ⌃L and ⌥S are not toolbar keys (#885)", () => {
+    const chord = (k: string, mod: "metaKey" | "ctrlKey" | "altKey") =>
+      new KeyboardEvent("keydown", { key: k, [mod]: true });
+    const all = opts({ singleWord: true, syntaxEnabled: true });
+    expect(toolbarKeyAction(chord("t", "metaKey"), all)).toBeNull();
+    expect(toolbarKeyAction(chord("l", "ctrlKey"), all)).toBeNull();
+    expect(toolbarKeyAction(chord("s", "altKey"), all)).toBeNull();
+  });
+
   it("ignores unrelated keys", () => {
     expect(toolbarKeyAction(ev("x"), opts({ singleWord: true, syntaxEnabled: true }))).toBeNull();
   });

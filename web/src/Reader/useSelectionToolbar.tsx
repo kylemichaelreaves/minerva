@@ -26,6 +26,7 @@ import {
   selectionSummary,
   type PinnedHighlight,
 } from "~/Reader/utils";
+import { hasModifier, isEditableTarget } from "~/utils/keys";
 
 export interface SelToolbar {
   rect: DOMRect;
@@ -103,13 +104,8 @@ export function toolbarKeyAction(
   opts: { singleWord: boolean; syntaxEnabled: boolean },
 ): ToolbarKeyAction | null {
   // Don't hijack keys while the user is typing in a form field or an
-  // editable region — let those widgets keep their keystrokes.
-  // (instanceof, not a cast: e.target can be the Document itself, which
-  // has no tagName.)
-  const el = e.target instanceof HTMLElement ? e.target : null;
-  const tag = el?.tagName.toLowerCase();
-  if (tag === "textarea" || tag === "input" || tag === "select") return null;
-  if (el?.isContentEditable) return null;
+  // editable region, or a browser chord (⌘T, ⌃L) aimed past the page (#885).
+  if (isEditableTarget(e.target) || hasModifier(e)) return null;
 
   if (e.key === "Escape") return "dismiss";
   if (e.key === "t" || e.key === "T") return "translate";

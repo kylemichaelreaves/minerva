@@ -47,7 +47,20 @@ const short: ChunkSyntax = {
   corrections: [],
 };
 
-const chunks: Record<string, ChunkSyntax> = { long, short };
+/** "Gott lebt hier": token 1 may hang from 2 or 3, never from the root (2
+ *  holds it). Enough tree for a lift to have somewhere to go. */
+const pair: ChunkSyntax = {
+  chunk_id: "pair",
+  sentences: [
+    {
+      sent_ord: 0,
+      tokens: [tok(1, "Gott", 2, "nsubj"), tok(2, "lebt", 0, "root"), tok(3, "hier", 2, "advmod")],
+    },
+  ],
+  corrections: [],
+};
+
+const chunks: Record<string, ChunkSyntax> = { long, short, pair };
 
 vi.mock("~/api/syntaxApi", async (importOriginal) => ({
   ...(await importOriginal<typeof import("~/api/syntaxApi")>()),
@@ -246,5 +259,114 @@ describe("<SyntaxOverlay /> across a chunk change", () => {
 
     expect(await screen.findByText("Could not load syntax for this passage.")).toBeTruthy();
     expect(screen.queryByText("Parsing…")).toBeNull();
+  });
+});
+
+describe("<SyntaxOverlay /> global keys (#885)", () => {
+  const fieldsToggle = () =>
+    screen.getByTitle("Topological fields — Vorfeld, Klammern, Mittelfeld, Nachfeld");
+
+  it("toggles the fields on a plain F", async () => {
+    mount();
+    await screen.findAllByText("erste");
+    const before = fieldsToggle().getAttribute("aria-pressed");
+    fireEvent.keyDown(window, { key: "f" });
+    expect(fieldsToggle().getAttribute("aria-pressed")).not.toBe(before);
+  });
+
+  it("leaves ⌘F and ⌃F to the browser", async () => {
+    mount();
+    await screen.findAllByText("erste");
+    const before = fieldsToggle().getAttribute("aria-pressed");
+    // `fireEvent` returns false when the handler called preventDefault.
+    expect(fireEvent.keyDown(window, { key: "f", metaKey: true })).toBe(true);
+    expect(fireEvent.keyDown(window, { key: "f", ctrlKey: true })).toBe(true);
+    expect(fieldsToggle().getAttribute("aria-pressed")).toBe(before);
+  });
+
+  it("does not take letters typed into a field", async () => {
+    mount();
+    await screen.findAllByText("erste");
+    const before = fieldsToggle().getAttribute("aria-pressed");
+    const input = document.createElement("input");
+    document.body.append(input);
+    try {
+      expect(fireEvent.keyDown(input, { key: "f" })).toBe(true);
+      expect(fieldsToggle().getAttribute("aria-pressed")).toBe(before);
+    } finally {
+      input.remove();
+    }
+  });
+});
+
+describe("<SyntaxOverlay /> reattach and Escape keys (#885)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function mountPair() {
+    const onClose = vi.fn();
+    render(() => <SyntaxOverlay chunkId="pair" onClose={onClose} />);
+    return onClose;
+  }
+  const reattaching = () =>
+    document.querySelector(".syn-hint")?.textContent.includes("Reattaching");
+
+  it("R lifts the focused token, the arrows aim it and Enter commits", async () => {
+    mountPair();
+    await screen.findAllByText("Gott");
+    fireEvent.keyDown(window, { key: "ArrowRight" }); // focus Gott
+    fireEvent.keyDown(window, { key: "r" });
+    expect(reattaching()).toBe(true);
+    // Aimed at its current head (lebt): → hier, ← back to lebt, then ↓, which
+    // aims forward like → while a token is lifted, lands on hier again.
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowDown" });
+    fireEvent.keyDown(window, { key: "Enter" });
+
+    const { postCorrection } = await import("~/api/syntaxApi");
+    await vi.waitFor(() => {
+      expect(postCorrection).toHaveBeenCalledWith("pair", {
+        sentOrd: 0,
+        tokId: 1,
+        kind: "head",
+        toVal: "3",
+      });
+    });
+  });
+
+  it("⌥R aims at the root, and says why the root is taken", async () => {
+    mountPair();
+    await screen.findAllByText("Gott");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "r" });
+    fireEvent.keyDown(window, { key: "r", altKey: true });
+    await vi.waitFor(() => {
+      expect(document.body.textContent).toContain("is already the root of this sentence");
+    });
+    const { postCorrection } = await import("~/api/syntaxApi");
+    expect(postCorrection).not.toHaveBeenCalled();
+  });
+
+  it("Escape backs out one layer at a time: the lift first, then the overlay", async () => {
+    const onClose = mountPair();
+    await screen.findAllByText("Gott");
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "r" });
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(reattaching()).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves L, R and P to the browser when no token is focused", async () => {
+    mountPair();
+    await screen.findAllByText("Gott");
+    for (const key of ["l", "r", "p"]) {
+      expect(fireEvent.keyDown(window, { key })).toBe(true);
+    }
+    expect(reattaching()).toBe(false);
   });
 });

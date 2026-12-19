@@ -26,9 +26,8 @@ import {
 } from "~/api/metricsApi";
 import { RouteDetail, type SpanKind } from "~/Metrics/RouteDetail";
 import { RouteList } from "~/Metrics/RouteList";
-import { createAsyncState, type AsyncState } from "~/hooks/createAsyncState";
+import { createAsyncState, errorText } from "~/hooks/createAsyncState";
 import { summarise } from "~/Metrics/severity";
-import { errorMessage } from "~/utils/util";
 import "./metrics.css";
 
 export interface MetricsPanelProps {
@@ -63,17 +62,6 @@ const WINDOW_PROSE: Record<MetricWindow, string> = {
   "30d": "last 30 days",
   all: "all time",
 };
-
-/** The rendered message for a failed fetch, or `undefined` while it has
- *  not failed. The panel shows its OWN inline message instead of handing
- *  the error up to the surface boundary and blanking the whole page, which
- *  is why `createAsyncState` reports failure as a value at all; this
- *  narrows that `unknown` to the `string | undefined` the JSX props take. */
-function errorTextOf(res: AsyncState<unknown>): string | undefined {
-  const err = res.error();
-  if (err === undefined) return undefined;
-  return errorMessage(err);
-}
 
 export function MetricsPanel(props: MetricsPanelProps) {
   const win = (): MetricWindow => props.window ?? "24h";
@@ -230,7 +218,7 @@ export function MetricsPanel(props: MetricsPanelProps) {
           signal (#618). */}
       <MetricsHealthBanner health={summary.value()?.health} />
 
-      <Show when={!summary.firstLoad() && errorTextOf(summary) === undefined}>
+      <Show when={!summary.firstLoad() && errorText(summary) === undefined}>
         <p class={{ "metrics-verdict": true, "metrics-stale": summary.refreshing() }}>
           <span class={`metrics-dot ${graded().verdict.severity}`} aria-hidden="true" />
           <span>
@@ -269,7 +257,7 @@ export function MetricsPanel(props: MetricsPanelProps) {
             entries={entries()}
             loading={summary.firstLoad()}
             stale={summary.refreshing()}
-            errorText={errorTextOf(summary)}
+            errorText={errorText(summary)}
             selectedLabel={selectedLabel()}
             onSelect={selectLabel}
           />
@@ -290,10 +278,10 @@ export function MetricsPanel(props: MetricsPanelProps) {
                 seriesPoints={seriesPoints()}
                 seriesBucketSeconds={seriesBucketSeconds()}
                 seriesLoading={series.firstLoad()}
-                seriesErrorText={errorTextOf(series)}
+                seriesErrorText={errorText(series)}
                 detailRows={detailRows()}
                 detailLoading={detail.firstLoad()}
-                detailErrorText={errorTextOf(detail)}
+                detailErrorText={errorText(detail)}
               />
             )}
           </Show>

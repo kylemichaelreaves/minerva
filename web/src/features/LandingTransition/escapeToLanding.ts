@@ -9,6 +9,7 @@
 
 import { onSettled } from "solid-js";
 import type { Turn } from "~/utils/uiTypes";
+import { isEditableTarget, isPlainKey } from "~/utils/keys";
 
 export interface ChatState {
   onLanding: boolean;
@@ -28,24 +29,7 @@ export function chatIsSettled(s: ChatState): boolean {
 }
 
 export function isPlainEscape(e: KeyboardEvent): boolean {
-  return (
-    e.key === "Escape" &&
-    !e.isComposing &&
-    !e.repeat &&
-    !e.altKey &&
-    !e.ctrlKey &&
-    !e.metaKey &&
-    !e.shiftKey
-  );
-}
-
-function isEditable(el: Element): boolean {
-  return (
-    el instanceof HTMLInputElement ||
-    el instanceof HTMLTextAreaElement ||
-    el instanceof HTMLSelectElement ||
-    (el instanceof HTMLElement && el.isContentEditable)
-  );
+  return isPlainKey(e, "Escape");
 }
 
 /** Whether leaving now would throw away something being typed: a draft in
@@ -56,7 +40,7 @@ export function wouldDropInput(doc: Document = document): boolean {
   const composer = doc.querySelector<HTMLTextAreaElement>(".composer .composer-input");
   if (composer && composer.value.trim() !== "") return true;
   const active = doc.activeElement;
-  return active !== null && active !== composer && isEditable(active);
+  return active !== null && active !== composer && isEditableTarget(active);
 }
 
 /** Calls `onEscape` for a plain Escape no other handler claimed. */

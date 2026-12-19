@@ -2,20 +2,49 @@ import { createMemo } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import type { useConversations } from "~/features/conversations/conversationsCtrl";
 import type { useReader } from "~/Reader/readerCtrl";
-import type { useRouting } from "~/routing";
-import { useMobileShell } from "~/components/shell/MobileShellContext";
+import { surfaceOf, type Route, type Surface, type useRouting } from "~/routing";
+import { useMobileShell, type MobilePanel } from "~/components/shell/MobileShellContext";
 
 export interface MobileTopBarConfigInput {
   routing: ReturnType<typeof useRouting>;
   reader: ReturnType<typeof useReader>;
   conversations: ReturnType<typeof useConversations>;
   conversationTitle: () => string | null;
-  onRefs: () => boolean;
-  onNetwork: () => boolean;
-  onConcordance: () => boolean;
-  onMetrics: () => boolean;
   readerWorkInfo: () => { author: string; title: string } | null;
 }
+
+interface Bar {
+  title: JSX.Element;
+  action?: JSX.Element;
+  /** The sheet the action opens. */
+  panel?: MobilePanel;
+}
+
+/** The full-page surfaces: each owns its bar outright, even over a Reader
+ *  retained underneath it (#348). Typed over every surface but the three
+ *  decided below, so a new surface fails tsc here rather than falling
+ *  through to the chat bar — which is what `#/metrics` did before it had a
+ *  branch (#883). */
+type PageSurface = Exclude<Surface, "landing" | "chat" | "reader">;
+
+const PAGE_BARS: Record<PageSurface, (route: Route) => Bar> = {
+  concordance: (r) => ({
+    title:
+      r.kind === "concordance-lemma" ? (
+        <>
+          <em>{r.lemma}</em> · concordance
+        </>
+      ) : (
+        "Concordance"
+      ),
+  }),
+  network: () => ({ title: "Network", action: <>Filters</>, panel: "filters" }),
+  refs: () => ({ title: "Cross-references", action: <>Filters</>, panel: "filters" }),
+  // No action: metrics has no filter sheet and no conversation to search.
+  metrics: () => ({ title: "Observability" }),
+};
+
+const isPageSurface = (s: Surface): s is PageSurface => s in PAGE_BARS;
 
 export function useMobileTopBarConfig(input: MobileTopBarConfigInput): {
   title: JSX.Element;
@@ -24,74 +53,53 @@ export function useMobileTopBarConfig(input: MobileTopBarConfigInput): {
 } {
   const shell = useMobileShell();
 
-  const title = createMemo<JSX.Element>(() => {
-    if (input.onConcordance()) {
-      const r = input.routing.route();
-      if (r.kind === "concordance-lemma") {
-        return (
-          <>
-            <em>{r.lemma}</em> · concordance
-          </>
-        );
-      }
-      return "Concordance";
-    }
-    if (input.onNetwork()) return "Network";
-    if (input.onRefs()) return "Cross-references";
-    // Without this, `#/metrics` fell through to the chat branch below and
-    // showed the active conversation's title (or "Chat") over the metrics
-    // page — every other full-page surface (Network, Refs, Concordance)
-    // has a title branch here; this one was missing (caught in review).
-    if (input.onMetrics()) return "Observability";
-    if (input.reader.mode() === "reader") {
-      const info = input.readerWorkInfo();
-      if (info) {
-        return (
-          <>
-            {info.author} · <em>{info.title}</em>
-          </>
-        );
-      }
-      return <em>Reader</em>;
-    }
-    const chatTitle = input.conversationTitle();
-    return chatTitle ?? <em>Chat</em>;
+  // Landing, chat and the Reader are decided by the Reader's mode rather
+  // than the route kind: a Reader can be showing over a chat route.
+  const readerBar = (): Bar => {
+    const info = input.readerWorkInfo();
+    const title = info ? (
+      <>
+        {info.author} · <em>{info.title}</em>
+      </>
+    ) : (
+      <em>Reader</em>
+    );
+    return { title, action: <>Aa</>, panel: "reader-settings" };
+  };
+
+  const chatBar = (): Bar => {
+    const title = input.conversationTitle() ?? <em>Chat</em>;
+    if (input.conversations.showLanding()) return { title };
+    return {
+      title,
+      action: <span aria-label="Search within conversation">⌕</span>,
+      panel: "thread-search",
+    };
+  };
+
+  const bar = createMemo<Bar>(() => {
+    const route = input.routing.route();
+    const surface = surfaceOf(route);
+    if (isPageSurface(surface)) return PAGE_BARS[surface](route);
+    return input.reader.mode() === "reader" ? readerBar() : chatBar();
   });
 
-  const action = createMemo<JSX.Element | undefined>(() => {
-    if (input.onRefs() || input.onNetwork()) return <>Filters</>;
-    // No action at all — reviewed explicitly: metrics has no filter sheet
-    // and no conversation to search, so it gets neither "Filters" nor the
-    // chat-search icon the fallthrough below would otherwise hand it.
-    if (input.onMetrics()) return undefined;
-    if (input.reader.mode() === "reader") return <>Aa</>;
-    if (input.conversations.showLanding()) return undefined;
-    return <span aria-label="Search within conversation">⌕</span>;
-  });
-
-  const onAction = createMemo(() => {
-    if (input.onRefs() || input.onNetwork()) {
-      return () => shell.openMobilePanel("filters");
-    }
-    if (input.onMetrics()) return undefined;
-    if (input.reader.mode() === "reader") {
-      return () => shell.openMobilePanel("reader-settings");
-    }
-    if (!input.conversations.showLanding()) {
-      return () => shell.openMobilePanel("thread-search");
-    }
-    return undefined;
-  });
+  // One handler that reads the panel when it is called, so it never holds a
+  // stale one; `onAction` is undefined exactly when the bar has no action.
+  const openPanel = () => {
+    const { panel } = bar();
+    if (panel !== undefined) shell.openMobilePanel(panel);
+  };
 
   return {
     get title() {
-      return title();
+      return bar().title;
     },
     get action() {
-      return action();
+      return bar().action;
     },
     get onAction() {
-      return onAction();
+      return bar().panel === undefined ? undefined : openPanel;
     },
   };
 }

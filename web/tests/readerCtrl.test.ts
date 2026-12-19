@@ -197,6 +197,41 @@ describe("useReader()", () => {
     dispose();
   });
 
+  it("switchMode survives storage that throws (#884)", async () => {
+    const spy = vi.spyOn(localStorage, "getItem").mockImplementation(() => {
+      throw new DOMException("blocked", "SecurityError");
+    });
+    const routing = createTestRouting({
+      kind: "reader",
+      workSlug: "republic",
+      sourceLang: "grc",
+    });
+    const { api, routing: r, dispose } = runReader(routing);
+    try {
+      await api.switchMode("chat");
+      expect(r.navigateSpy).toHaveBeenCalledWith({ kind: "landing" });
+    } finally {
+      dispose();
+      spy.mockRestore();
+    }
+  });
+
+  it("switchMode to reader ignores a remembered blob of the wrong shape (#884)", async () => {
+    localStorage.setItem("minerva:last-reader", JSON.stringify({ workSlug: 42 }));
+    const { api, routing: r, dispose } = runReader();
+    await api.switchMode("reader");
+    // Falls through to the default pick (the first Greek work) rather than
+    // navigating to `42`.
+    expect(r.navigateSpy).toHaveBeenCalledTimes(1);
+    expect(r.navigateSpy).toHaveBeenCalledWith({
+      kind: "reader",
+      workSlug: "republic",
+      sourceLang: "grc",
+      authorSlug: "plato",
+    });
+    dispose();
+  });
+
   it("switchMode to chat falls back to landing without a saved conversation", async () => {
     const routing = createTestRouting({
       kind: "reader",

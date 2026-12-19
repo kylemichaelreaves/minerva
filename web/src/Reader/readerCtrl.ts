@@ -11,6 +11,7 @@ import { listWorks } from "~/api/readerApi";
 import { keepsReaderAlive } from "~/routes/routeUtils";
 import { slugify } from "~/slug";
 import { apiError } from "~/utils/apiError";
+import { STORAGE_KEYS, readJson, readString, writeJson, writeString } from "~/utils/storage";
 import type { RoutingApi } from "~/routing";
 import type { AppMode } from "~/features/Sidebar";
 import type { Work } from "~/utils/types";
@@ -28,12 +29,27 @@ interface ReaderLocation {
   openTermId?: number;
 }
 
-const STORAGE_KEY = "minerva:last-reader";
+const STORAGE_KEY = STORAGE_KEYS.lastReader;
 // Remember the most recently active chat conversation so `switchMode("chat")`
 // from Reader can drop the user back into the thread they were in. Without
 // this, every Reader → Chat round-trip would dump the user onto the
 // landing screen even though they came from a specific conversation.
-const CONV_STORAGE_KEY = "minerva:last-conversation";
+const CONV_STORAGE_KEY = STORAGE_KEYS.lastConversation;
+
+/** A remembered Reader location: slugs since #602, raw titles under
+ *  `workId`/`author` before it. Every field present must be a string. */
+type StoredReader = Partial<
+  Record<"workSlug" | "workId" | "authorSlug" | "author" | "sourceLang", string>
+>;
+
+function isStoredReader(v: unknown): v is StoredReader {
+  if (typeof v !== "object" || v === null) return false;
+  const fields = ["workSlug", "workId", "authorSlug", "author", "sourceLang"] as const;
+  return fields.every((f) => {
+    const value: unknown = (v as Record<string, unknown>)[f];
+    return value === undefined || typeof value === "string";
+  });
+}
 
 export interface ReaderApi {
   /** Current reader location from the route, or null when in chat. */
@@ -223,7 +239,7 @@ export function useReader(routing: RoutingApi, abortChat: () => void): ReaderApi
       // Restore the last conversation if we have one. If the stored id
       // points at a deleted conversation, the hydration path in
       // `conversationsCtrl` falls back gracefully (404 → landing).
-      const lastConv = localStorage.getItem(CONV_STORAGE_KEY);
+      const lastConv = readString(CONV_STORAGE_KEY);
       if (lastConv) {
         routing.navigate({ kind: "conversation", id: lastConv });
         return;
@@ -234,31 +250,23 @@ export function useReader(routing: RoutingApi, abortChat: () => void): ReaderApi
     // target === 'reader': open the most recently visited work, or
     // pick a sensible default (first Greek-language work; fall back to
     // the first listed work; fail loudly only if there are no works).
-    const remembered = localStorage.getItem(STORAGE_KEY);
-    if (remembered) {
-      try {
-        // Blobs written before #602 hold RAW TITLES under `workId`/`author`;
-        // newer ones hold slugs. `slugify` is idempotent, so reading both
-        // fields and folding whatever is there covers both without a
-        // migration — and without stranding a returning user on the fallback
-        // work because their bookmark predates the URL change.
-        const stored = JSON.parse(remembered) as Partial<
-          ReaderLocation & { workId: string; author: string }
-        >;
-        const workSlug = stored.workSlug ?? stored.workId;
-        const rawAuthor = stored.authorSlug ?? stored.author;
-        if (workSlug) {
-          routing.navigate({
-            kind: "reader",
-            workSlug: slugify(workSlug),
-            sourceLang: stored.sourceLang,
-            authorSlug: rawAuthor ? slugify(rawAuthor) : undefined,
-          });
-          return;
-        }
-      } catch (_) {
-        // bad JSON in localStorage — ignore and fall through
-      }
+    // Blobs written before #602 hold RAW TITLES under `workId`/`author`;
+    // newer ones hold slugs. `slugify` is idempotent, so reading both
+    // fields and folding whatever is there covers both without a
+    // migration — and without stranding a returning user on the fallback
+    // work because their bookmark predates the URL change. A blob that is
+    // not JSON, or not this shape, reads as nothing remembered.
+    const stored = readJson(STORAGE_KEY, isStoredReader);
+    const workSlug = stored?.workSlug ?? stored?.workId;
+    if (stored && workSlug) {
+      const rawAuthor = stored.authorSlug ?? stored.author;
+      routing.navigate({
+        kind: "reader",
+        workSlug: slugify(workSlug),
+        sourceLang: stored.sourceLang,
+        authorSlug: rawAuthor ? slugify(rawAuthor) : undefined,
+      });
+      return;
     }
     try {
       await ensureWorks();
@@ -286,26 +294,14 @@ export function useReader(routing: RoutingApi, abortChat: () => void): ReaderApi
   // Remember the last reader location so Read → Chat → Read returns
   // to the same passage. Cleared only by explicit user navigation.
   createEffect(readerWork, (r) => {
-    if (r) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(r));
-      } catch (_) {
-        // localStorage quota — non-fatal
-      }
-    }
+    if (r) writeJson(STORAGE_KEY, r);
   });
 
   // Mirror the last-conversation id whenever the route lands on one,
   // so Reader → Chat can return to it. Deletions in `conversationsCtrl`
   // also clear this key (see `deleteConversation` handler there).
   createEffect(routing.route, (r) => {
-    if (r.kind === "conversation") {
-      try {
-        localStorage.setItem(CONV_STORAGE_KEY, r.id);
-      } catch (_) {
-        // localStorage quota — non-fatal
-      }
-    }
+    if (r.kind === "conversation") writeString(CONV_STORAGE_KEY, r.id);
   });
 
   function setOpenTermId(id: number | null) {

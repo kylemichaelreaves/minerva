@@ -3,9 +3,9 @@ import { render } from "@solidjs/testing-library";
 import { MobileShellProvider } from "~/components/shell/MobileShellContext";
 import { useMobileTopBarConfig } from "~/hooks/useMobileTopBarConfig";
 
-function mockRouting(kind: string) {
+function mockRouting(kind: string, extra: Record<string, unknown> = {}) {
   return {
-    route: () => ({ kind }),
+    route: () => ({ kind, ...extra }),
   } as ReturnType<typeof import("~/routing").useRouting>;
 }
 
@@ -46,10 +46,6 @@ describe("useMobileTopBarConfig", () => {
       reader: mockReader("chat"),
       conversations: mockConversations(false),
       conversationTitle: () => null,
-      onRefs: () => true,
-      onNetwork: () => false,
-      onConcordance: () => false,
-      onMetrics: () => false,
       readerWorkInfo: () => null,
     });
 
@@ -60,14 +56,10 @@ describe("useMobileTopBarConfig", () => {
 
   it("returns conversation title and search action on chat route", () => {
     const { config, dispose } = runConfig({
-      routing: mockRouting("chat"),
+      routing: mockRouting("conversation"),
       reader: mockReader("chat"),
       conversations: mockConversations(false),
       conversationTitle: () => "Virtue and habit",
-      onRefs: () => false,
-      onNetwork: () => false,
-      onConcordance: () => false,
-      onMetrics: () => false,
       readerWorkInfo: () => null,
     });
 
@@ -87,10 +79,6 @@ describe("useMobileTopBarConfig", () => {
       reader: mockReader("chat"),
       conversations: mockConversations(false, "Virtue and habit"),
       conversationTitle: () => "Virtue and habit",
-      onRefs: () => false,
-      onNetwork: () => false,
-      onConcordance: () => false,
-      onMetrics: () => true,
       readerWorkInfo: () => null,
     });
 
@@ -106,15 +94,57 @@ describe("useMobileTopBarConfig", () => {
       reader: mockReader("chat"),
       conversations: mockConversations(true),
       conversationTitle: () => null,
-      onRefs: () => false,
-      onNetwork: () => false,
-      onConcordance: () => false,
-      onMetrics: () => false,
       readerWorkInfo: () => null,
     });
 
     expect(config.action).toBeUndefined();
     expect(config.onAction).toBeUndefined();
+    dispose();
+  });
+
+  // #883: the surface is derived from the route inside the hook, so these
+  // need no predicate threaded in from App.
+  it.each([
+    ["network", "Network"],
+    ["network-arc", "Network"],
+    ["refs-review", "Cross-references"],
+    ["concordance", "Concordance"],
+  ])("titles the %s route %s", (kind, title) => {
+    const { config, dispose } = runConfig({
+      routing: mockRouting(kind),
+      reader: mockReader("chat"),
+      conversations: mockConversations(false),
+      conversationTitle: () => "Virtue and habit",
+      readerWorkInfo: () => null,
+    });
+    expect(config.title).toBe(title);
+    dispose();
+  });
+
+  it("puts the lemma in the title of a lemma concordance", () => {
+    const { config, dispose } = runConfig({
+      routing: mockRouting("concordance-lemma", { lemma: "ἀρετή" }),
+      reader: mockReader("chat"),
+      conversations: mockConversations(false),
+      conversationTitle: () => null,
+      readerWorkInfo: () => null,
+    });
+    const { container, unmount } = render(() => <>{config.title}</>);
+    expect(container.querySelector("em")?.textContent).toBe("ἀρετή");
+    expect(container.textContent).toBe("ἀρετή · concordance");
+    unmount();
+    dispose();
+  });
+
+  it("keeps a concordance title over a Reader retained underneath it (#348)", () => {
+    const { config, dispose } = runConfig({
+      routing: mockRouting("concordance"),
+      reader: mockReader("reader"),
+      conversations: mockConversations(false),
+      conversationTitle: () => null,
+      readerWorkInfo: () => ({ author: "Plato", title: "Republic" }),
+    });
+    expect(config.title).toBe("Concordance");
     dispose();
   });
 });

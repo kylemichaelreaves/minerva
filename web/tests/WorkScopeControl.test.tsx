@@ -57,3 +57,22 @@ describe("<WorkScopeControl /> pill", () => {
     expect(screen.getByPlaceholderText(/filter works/i)).toBeInTheDocument();
   });
 });
+
+describe("<WorkScopeControl /> disclosure (#897)", () => {
+  it("announces whether the picker is open", () => {
+    mount(null);
+    const pill = screen.getByRole("button", { name: "Scope: All works" });
+    expect(pill).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(pill);
+    expect(pill).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("returns focus to the pill when Escape closes the picker", () => {
+    mount(null);
+    const pill = screen.getByRole("button", { name: "Scope: All works" });
+    fireEvent.click(pill);
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByPlaceholderText(/filter works/i)).toBeNull();
+    expect(document.activeElement).toBe(pill);
+  });
+});

@@ -57,6 +57,35 @@ describe("useTheme()", () => {
     });
   });
 
+  it("falls back to the OS preference when storage throws (#884)", async () => {
+    // Blocked site data makes getItem throw; `readInitialTheme` runs inside
+    // `createSignal(...)`, so an unguarded read took the whole theme down.
+    const blocked = () => {
+      throw new DOMException("blocked", "SecurityError");
+    };
+    const spies = [
+      vi.spyOn(localStorage, "getItem").mockImplementation(blocked),
+      vi.spyOn(localStorage, "setItem").mockImplementation(blocked),
+    ];
+    mockMatchMedia(true);
+    try {
+      await createRoot(async (dispose) => {
+        try {
+          const api = useTheme("oxblood");
+          await flush();
+          expect(api.theme()).toBe("dark");
+          api.toggleTheme();
+          await flush();
+          expect(api.theme()).toBe("light");
+        } finally {
+          dispose();
+        }
+      });
+    } finally {
+      for (const spy of spies) spy.mockRestore();
+    }
+  });
+
   it("falls back to OS dark preference when nothing is saved", async () => {
     mockMatchMedia(true);
     await createRoot(async (dispose) => {

@@ -1,6 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
-import { useClickOutside } from "~/hooks/useClickOutside";
-import { useEscape } from "~/hooks/useEscape";
+import { createDisclosure } from "~/hooks/createDisclosure";
 import type { ChatScope } from "~/features/conversations/conversationsCtrl";
 import type { Work } from "~/utils/types";
 
@@ -21,21 +20,18 @@ interface WorkScopeControlProps {
 const _MAX_ROWS = 60; // cap rendered rows — 964 works, filter to narrow
 
 export default function WorkScopeControl(props: WorkScopeControlProps) {
-  const [open, setOpen] = createSignal(false);
   const [filter, setFilter] = createSignal("");
   const [withinAuthor, setWithinAuthor] = createSignal(false);
   let rootRef: HTMLDivElement | undefined;
+  let pillRef: HTMLButtonElement | undefined;
   let filterInput: HTMLInputElement | undefined;
 
-  useClickOutside(
-    () => rootRef,
-    open,
-    () => setOpen(false),
-  );
-  // Gated, not checked inside: ungated, the listener claimed every Escape
-  // (`preventDefault`) with the menu closed, so nothing after it — the chat's
-  // Escape-to-landing — could tell a free Escape from one this had used.
-  useEscape(() => setOpen(false), open);
+  // Escape is gated on `open` inside the hook, which is what lets the chat's
+  // Escape-to-landing see a free Escape.
+  const { open, setOpen, close } = createDisclosure({
+    root: () => rootRef,
+    trigger: () => pillRef,
+  });
   createEffect(
     () => open(),
     (isOpen) => {
@@ -86,7 +82,7 @@ export default function WorkScopeControl(props: WorkScopeControlProps) {
 
   function pick(w: Work) {
     props.onSet({ workId: w.work_id, title: w.display_title });
-    setOpen(false);
+    close();
   }
 
   return (
@@ -95,13 +91,18 @@ export default function WorkScopeControl(props: WorkScopeControlProps) {
         when={props.scope()}
         fallback={
           <button
+            ref={pillRef}
             type="button"
             class="chat-scope__pill"
             aria-haspopup="dialog"
+            aria-expanded={open() ? "true" : "false"}
             aria-label="Scope: All works"
             onClick={openPicker}
           >
-            All works
+            {/* An expression, not bare text: no whitespace between the label
+                and the chevron either way (the gap is CSS), but bare text
+                before a line break reads as if there might be (S6772). */}
+            {"All works"}
             <span class="chat-scope__chevron" aria-hidden="true">
               ▾
             </span>
@@ -111,9 +112,11 @@ export default function WorkScopeControl(props: WorkScopeControlProps) {
         {(scope) => (
           <div class="chat-scope">
             <button
+              ref={pillRef}
               type="button"
               class="chat-scope__pill chat-scope__work"
               aria-haspopup="dialog"
+              aria-expanded={open() ? "true" : "false"}
               aria-label={`Scope: ${scope().title}`}
               title={scope().title}
               onClick={openPicker}

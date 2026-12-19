@@ -24,7 +24,9 @@
 // the localStorage entries small and lets us load only the relevant
 // highlights on Reader mount.
 
-const KEY_PREFIX = "minerva:highlights:";
+import { STORAGE_KEYS, readJson, removeKey, writeJson } from "~/utils/storage";
+
+const KEY_PREFIX = STORAGE_KEYS.highlightsPrefix;
 
 /** One persisted highlight. `chunkId / start / end` locate the
  *  underline span on the page; `source / ref` are passed to
@@ -47,27 +49,21 @@ function storageKey(workId: string): string {
  *  from an older format shouldn't break the reader; the user can
  *  re-create highlights). */
 export function loadHighlights(workId: string): SavedHighlight[] {
-  try {
-    const raw = localStorage.getItem(storageKey(workId));
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    // Defensive validation — drop entries that don't have the
-    // shape we expect. Don't try to "repair" them; a bad entry is
-    // forgotten silently.
-    return parsed.filter(
-      (x): x is SavedHighlight =>
-        typeof x === "object" &&
-        x !== null &&
-        typeof (x as SavedHighlight).chunkId === "string" &&
-        typeof (x as SavedHighlight).start === "number" &&
-        typeof (x as SavedHighlight).end === "number" &&
-        typeof (x as SavedHighlight).source === "string" &&
-        typeof (x as SavedHighlight).ref === "string",
-    );
-  } catch {
-    return [];
-  }
+  const parsed = readJson(storageKey(workId), (v): v is unknown[] => Array.isArray(v));
+  if (parsed === null) return [];
+  // Defensive validation — drop entries that don't have the
+  // shape we expect. Don't try to "repair" them; a bad entry is
+  // forgotten silently.
+  return parsed.filter(
+    (x): x is SavedHighlight =>
+      typeof x === "object" &&
+      x !== null &&
+      typeof (x as SavedHighlight).chunkId === "string" &&
+      typeof (x as SavedHighlight).start === "number" &&
+      typeof (x as SavedHighlight).end === "number" &&
+      typeof (x as SavedHighlight).source === "string" &&
+      typeof (x as SavedHighlight).ref === "string",
+  );
 }
 
 /** Replace the full saved-highlight list for one work. Idempotent;
@@ -76,17 +72,13 @@ export function saveHighlights(
   workId: string,
   highlights: SavedHighlight[],
 ): void {
-  try {
-    if (highlights.length === 0) {
-      // Drop the key entirely when the list is empty — keeps the
-      // localStorage namespace tidy across many works.
-      localStorage.removeItem(storageKey(workId));
-      return;
-    }
-    localStorage.setItem(storageKey(workId), JSON.stringify(highlights));
-  } catch {
-    // localStorage quota / private-mode failures are non-fatal:
-    // the user just won't get persistence this session. The runtime
-    // state continues to work.
+  // Storage failures are non-fatal (`utils/storage` drops them): the user
+  // just won't get persistence this session.
+  if (highlights.length === 0) {
+    // Drop the key entirely when the list is empty — keeps the
+    // localStorage namespace tidy across many works.
+    removeKey(storageKey(workId));
+    return;
   }
+  writeJson(storageKey(workId), highlights);
 }

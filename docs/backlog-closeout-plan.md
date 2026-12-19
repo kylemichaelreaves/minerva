@@ -4874,3 +4874,17 @@ deleted, and crash before writing. #957's cleaner dedup moved there.
 is the `src/` chunk-emit factory: 33 `_make_chunk_id(` calls in 26 files,
 tested by a byte-identical `chunks.jsonl`. It stays at row 22, behind batch 20,
 where #561 is still open.
+
+### 14b outcome (2026-12-19)
+
+One PR closes #884, #885, #883, #897 and #880, as #901 tranche 1.
+
+- **New shared modules:**
+  - `utils/storage.ts`: every `localStorage` key, with reads and writes that cannot throw.
+  - `utils/keys.ts`: `isEditableTarget`, `hasModifier` and `isPlainKey`.
+  - `hooks/createDisclosure.ts`.
+  - `surfaceOf` and `isDrilldown` in `routing.ts`.
+- **Correction:** #880 was mostly done already. #924's `createAsyncState` had replaced every copy it listed. Only RequestLedger's drifted error block was left. The correction is posted on #880.
+- **Scoped down:** #897's Select and PopoverCard conversions are now #981, which #897 itself had said could follow.
+- **Finding:** #982. The `role="menu"` this round gave FilterMenuChip has no arrow-key pattern.
+- **Next:** both #981 and #982 fit 14c's Network and primitives work.

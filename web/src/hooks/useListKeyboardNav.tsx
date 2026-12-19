@@ -25,17 +25,11 @@
 
 import { onSettled } from "solid-js";
 
-/** True when the keystroke belongs to a form control or editable
- *  region and must not be hijacked for list navigation. */
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  const tag = target.tagName.toLowerCase();
-  if (tag === "input" || tag === "textarea" || tag === "select") return true;
-  // The lib types say boolean, but jsdom leaves isContentEditable
-  // undefined at runtime — coerce so callers get a real boolean.
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion
-  return Boolean(target.isContentEditable);
-}
+import { hasModifier, isEditableTarget } from "~/utils/keys";
+
+// Re-exported for the callers that imported it from here before it moved to
+// `utils/keys` (#885).
+export { isEditableTarget };
 
 const ACTIVATABLE =
   'button, a[href], summary, [role="button"], [role="link"], [role="option"]';
@@ -77,7 +71,7 @@ export function useListKeyboardNav(opts: ListKeyboardNavOpts): void {
     if (isEditableTarget(e.target)) return;
     if (opts.onKey?.(e)) return;
     // Modified keystrokes (⌘C, alt-arrows, …) belong to the browser.
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (hasModifier(e)) return;
     if (e.key === "j" || e.key === "ArrowDown" || (opts.horizontal && e.key === "ArrowRight")) {
       e.preventDefault();
       opts.onNext();
