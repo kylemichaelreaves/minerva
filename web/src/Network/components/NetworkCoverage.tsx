@@ -14,6 +14,7 @@
 import { For, Show } from "solid-js";
 import type { NetworkFilterParams, VerificationRow } from "~/api/networkApi";
 import { NetworkDrilldownShell } from "~/Network/components/NetworkDrilldownShell";
+import { UNVERIFIED_METHODS, VERIFIED_METHODS, sumMethods } from "~/Network/constants";
 
 interface Props extends NetworkFilterParams {
   onBack: () => void;
@@ -33,9 +34,8 @@ function classifyRow(row: VerificationRow): Coverage {
   // still pending. Disputed is currently unmeasured on this endpoint
   // — surfaced as 0; will populate when the API exposes rejected
   // counts.
-  const verified =
-    row.parts.manual + row.parts.rule_strong + row.parts["rule+embed+llm"];
-  const unverified = row.parts["rule+embed"] + row.parts.rule_weak;
+  const verified = sumMethods(row.parts, VERIFIED_METHODS);
+  const unverified = sumMethods(row.parts, UNVERIFIED_METHODS);
   const disputed = 0;
   const total = row.total || 1;
   return { verified, unverified, disputed, total, pct: verified / total };

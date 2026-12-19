@@ -2,9 +2,8 @@
 //
 // Renders the top 5 author→author citation pairs as a stacked list
 // with a mini bar normalized to the leader's count. Tap a row →
-// /refs filtered to that pair. Card chrome (title + meta + slice +
-// "Show all 10 →") lives in `NetworkTopNCard`; this file just defines
-// the row.
+// /refs filtered to that pair. Card chrome (title + meta + slice)
+// lives in `NetworkTopNCard`; this file just defines the row.
 
 import type { AuthorPair } from "~/api/networkApi";
 import { NetworkTopNCard } from "~/Network/components/NetworkTopNCard";

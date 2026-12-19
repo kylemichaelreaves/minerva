@@ -2,6 +2,8 @@ import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import type { MatrixCell, NetworkAuthor } from "~/api/networkApi";
 import { CORPUS_YEAR_SPAN_LABEL } from "~/features/Landing/corpusFacts";
 import { useElementSize } from "~/hooks/useElementSize";
+import { FitSvg, NetPanel } from "~/Network/components/NetPanel";
+import { TIP_H, TIP_W, flipTooltip } from "~/Network/tooltipPlacement";
 import {
   MODE_BINS,
   MODE_HINT,
@@ -99,14 +101,11 @@ export function MatrixPanel(props: {
     author(i)?.corpus === "scrip" ? "var(--net-terra)" : "var(--ink)";
 
   return (
-    <section class="net-panel" data-panel="matrix">
-      <div class="net-panel-head">
-        <div>
-          <div class="net-panel-title">Author × Author citation matrix</div>
-          <div class="net-panel-q">
-            Who, across {CORPUS_YEAR_SPAN_LABEL} years, cited whom — and how heavily?
-          </div>
-        </div>
+    <NetPanel
+      panel="matrix"
+      title="Author × Author citation matrix"
+      question={<>Who, across {CORPUS_YEAR_SPAN_LABEL} years, cited whom — and how heavily?</>}
+      actions={
         <div class="net-segment" role="group" aria-label="Cell values">
           <For each={MODES}>
             {(m) => (
@@ -121,116 +120,110 @@ export function MatrixPanel(props: {
             )}
           </For>
         </div>
-      </div>
-      <div class="net-panel-body">
-        <div class="net-matrix-wrap">
-          <div class="net-matrix-legend">
-            <div class="net-matrix-steps" aria-label="Colour scale">
-              <For each={MODE_BINS[mode()].labels}>
-                {(label, k) => (
-                  <div>
-                    <i style={{ background: `var(--net-step-${k()})` }} />
-                    <span>{label}</span>
-                  </div>
-                )}
-              </For>
-            </div>
-            <div>{MODE_HINT[mode()]}</div>
+      }
+    >
+      <div class="net-matrix-wrap">
+        <div class="net-matrix-legend">
+          <div class="net-matrix-steps" aria-label="Colour scale">
+            <For each={MODE_BINS[mode()].labels}>
+              {(label, k) => (
+                <div>
+                  <i style={{ background: `var(--net-step-${k()})` }} />
+                  <span>{label}</span>
+                </div>
+              )}
+            </For>
           </div>
-          <div class="net-matrix-svg-wrap" ref={wrapEl}>
-            <svg
-              width={geo().w}
-              height={geo().h}
-              viewBox={`0 0 ${geo().w} ${geo().h}`}
-              style={{ display: "block" }}
-            >
-              <rect
-                x={PAD.l}
-                y={PAD.t}
-                width={geo().gridW}
-                height={geo().gridH}
-                fill="var(--net-matrix-field)"
-              />
-              <Show when={hover()}>{(g) => <Crosshair g={g()} geo={geo()} />}</Show>
-              <Bands axes={axes()} geo={geo()} />
-              <For each={axes().rows}>
-                {(i, pos) => (
+          <div>{MODE_HINT[mode()]}</div>
+        </div>
+        <div class="net-matrix-svg-wrap" ref={wrapEl}>
+          <FitSvg w={geo().w} h={geo().h}>
+            <rect
+              x={PAD.l}
+              y={PAD.t}
+              width={geo().gridW}
+              height={geo().gridH}
+              fill="var(--net-matrix-field)"
+            />
+            <Show when={hover()}>{(g) => <Crosshair g={g()} geo={geo()} />}</Show>
+            <Bands axes={axes()} geo={geo()} />
+            <For each={axes().rows}>
+              {(i, pos) => (
+                <text
+                  x={PAD.l - 6}
+                  y={PAD.t + pos() * geo().ch + geo().ch / 2 + 3.5}
+                  text-anchor="end"
+                  font-size="10.5"
+                  font-family="var(--sans)"
+                  fill={labelFill(i)}
+                  {...labelEmphasis(hover()?.cell.r, i)}
+                >
+                  {author(i)?.short}
+                </text>
+              )}
+            </For>
+            <For each={axes().cols}>
+              {(i, pos) => {
+                const x = () => PAD.l + pos() * geo().cw + geo().cw / 2 + 3.5;
+                const y = PAD.t - 6;
+                return (
                   <text
-                    x={PAD.l - 6}
-                    y={PAD.t + pos() * geo().ch + geo().ch / 2 + 3.5}
-                    text-anchor="end"
+                    x={x()}
+                    y={y}
+                    transform={`rotate(-90 ${x()} ${y})`}
                     font-size="10.5"
                     font-family="var(--sans)"
                     fill={labelFill(i)}
-                    {...labelEmphasis(hover()?.cell.r, i)}
+                    {...labelEmphasis(hover()?.cell.c, i)}
                   >
                     {author(i)?.short}
                   </text>
+                );
+              }}
+            </For>
+            <g
+              role="grid"
+              aria-label="Citation matrix: each row cites each column"
+              aria-rowcount={axes().rows.length}
+              aria-colcount={axes().cols.length}
+            >
+              <For each={gridRows(placed())}>
+                {(row) => (
+                  <g role="row" aria-rowindex={row.pos + 1}>
+                    <For each={row.cells}>
+                      {(g) => (
+                        <MatrixCellRect
+                          g={g}
+                          geo={geo()}
+                          fill={`var(--net-step-${stepFor(cellValue(g.cell, mode(), axes()), mode())})`}
+                          tabbable={tabStop() === g}
+                          focusNow={pending() === cellKey(g)}
+                          onHover={setHover}
+                          onFocus={() => {
+                            setCurrent(cellKey(g));
+                            setPending(null);
+                            setHover(g);
+                          }}
+                          onKeyDown={(e) => onCellKey(e, g)}
+                          onOpen={() => open(g)}
+                        />
+                      )}
+                    </For>
+                  </g>
                 )}
               </For>
-              <For each={axes().cols}>
-                {(i, pos) => {
-                  const x = () => PAD.l + pos() * geo().cw + geo().cw / 2 + 3.5;
-                  const y = PAD.t - 6;
-                  return (
-                    <text
-                      x={x()}
-                      y={y}
-                      transform={`rotate(-90 ${x()} ${y})`}
-                      font-size="10.5"
-                      font-family="var(--sans)"
-                      fill={labelFill(i)}
-                      {...labelEmphasis(hover()?.cell.c, i)}
-                    >
-                      {author(i)?.short}
-                    </text>
-                  );
-                }}
-              </For>
-              <g
-                role="grid"
-                aria-label="Citation matrix: each row cites each column"
-                aria-rowcount={axes().rows.length}
-                aria-colcount={axes().cols.length}
-              >
-                <For each={gridRows(placed())}>
-                  {(row) => (
-                    <g role="row" aria-rowindex={row.pos + 1}>
-                      <For each={row.cells}>
-                        {(g) => (
-                          <MatrixCellRect
-                            g={g}
-                            geo={geo()}
-                            fill={`var(--net-step-${stepFor(cellValue(g.cell, mode(), axes()), mode())})`}
-                            tabbable={tabStop() === g}
-                            focusNow={pending() === cellKey(g)}
-                            onHover={setHover}
-                            onFocus={() => {
-                              setCurrent(cellKey(g));
-                              setPending(null);
-                              setHover(g);
-                            }}
-                            onKeyDown={(e) => onCellKey(e, g)}
-                            onOpen={() => open(g)}
-                          />
-                        )}
-                      </For>
-                    </g>
-                  )}
-                </For>
-              </g>
-            </svg>
-            <Show when={hover()}>{(g) => <MatrixTooltip g={g()} axes={axes()} geo={geo()} />}</Show>
-          </div>
-          <div class="net-matrix-strip">
-            <span class="label">drill-down</span>
-            <span>
-              Click any cell to open <em>/refs</em> filtered to that source → target pair.
-            </span>
-          </div>
+            </g>
+          </FitSvg>
+          <Show when={hover()}>{(g) => <MatrixTooltip g={g()} axes={axes()} geo={geo()} />}</Show>
+        </div>
+        <div class="net-matrix-strip">
+          <span class="label">drill-down</span>
+          <span>
+            Click any cell to open <em>/refs</em> filtered to that source → target pair.
+          </span>
         </div>
       </div>
-    </section>
+    </NetPanel>
   );
 }
 
@@ -371,25 +364,26 @@ function Bands(props: { axes: MatrixAxes; geo: Geometry }) {
   );
 }
 
-const TIP_W = 240;
-const TIP_H = 110;
-
 function MatrixTooltip(props: { g: GridCell; axes: MatrixAxes; geo: Geometry }) {
   const cell = () => props.g.cell;
   const src = () => props.g.src;
   const tgt = () => props.g.tgt;
   // Right of the cell, flipping to the left when it would overflow.
-  const left = () => {
+  const place = () => {
     const cellX = PAD.l + props.g.col * props.geo.cw;
-    const right = cellX + props.geo.cw + 10;
-    return right + TIP_W > props.geo.w ? Math.max(0, cellX - TIP_W - 10) : right;
-  };
-  const top = () => {
-    const raw = PAD.t + props.g.row * props.geo.ch - 6;
-    return Math.max(0, Math.min(raw, props.geo.h - TIP_H));
+    return flipTooltip({
+      x0: cellX,
+      x1: cellX + props.geo.cw,
+      y: PAD.t + props.g.row * props.geo.ch - 6,
+      w: props.geo.w,
+      h: props.geo.h,
+      tipW: TIP_W,
+      tipH: TIP_H,
+      gap: 10,
+    });
   };
   return (
-    <div class="net-tooltip" style={{ left: `${left()}px`, top: `${top()}px` }}>
+    <div class="net-tooltip" style={{ left: `${place().left}px`, top: `${place().top}px` }}>
       <div class="pair">
         {src().name} <span class="arr">→</span> {tgt().name}
       </div>

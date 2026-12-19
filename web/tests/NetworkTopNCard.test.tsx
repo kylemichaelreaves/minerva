@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { NetworkTopNCard } from "~/Network/components/NetworkTopNCard";
 
 interface Row {
@@ -17,7 +17,6 @@ function rowTexts(): string[] {
 
 describe("<NetworkTopNCard />", () => {
   it("renders title, meta, and only the first `limit` rows with their index", () => {
-    const onShowAll = vi.fn();
     render(() => (
       <NetworkTopNCard
         title="Top author pairs"
@@ -25,16 +24,15 @@ describe("<NetworkTopNCard />", () => {
         items={[a, b, c]}
         limit={2}
         dataPanel="toppairs"
-        onShowAll={onShowAll}
         renderRow={(item, i) => <div data-testid="row">{`${i}:${item.name}`}</div>}
       />
     ));
     expect(screen.getByText("Top author pairs")).toBeTruthy();
     expect(screen.getByText("2 of 3")).toBeTruthy();
     expect(rowTexts()).toEqual(["0:Plato", "1:Kant"]);
-    fireEvent.click(screen.getByRole("button", { name: "Show all 3 →" }));
-    flush();
-    expect(onShowAll).toHaveBeenCalledTimes(1);
+    // No "Show all" control, even with rows past the limit: nothing exists
+    // for it to open, and no caller ever wired it (#896).
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
   // Regression: the row body used to call `renderRow(item, i())` directly
@@ -57,7 +55,5 @@ describe("<NetworkTopNCard />", () => {
     setItems([c, a, b]);
     flush();
     expect(rowTexts()).toEqual(["0:Hegel", "1:Plato", "2:Kant"]);
-    // No "Show all" affordance without an onShowAll handler.
-    expect(screen.queryByRole("button")).toBeNull();
   });
 });
