@@ -19,23 +19,32 @@
 #   * Security updates are NOT auto-merged either, even at patch level — a
 #     security bump is exactly the change worth a human read.
 #
-# SECURITY — `pull_request_target` runs with write permissions against the
-# base repo. This workflow MUST NOT check out the pull request's code. Doing
-# so would execute PR-authored code with those permissions, which is a
-# privilege-escalation hole. It only calls the API, which is the safe use.
-# If you add a step here, keep it that way.
+# Trigger: `pull_request`, not `pull_request_target` (#946). GitHub began
+# blocking `pull_request_target` on public repositories by default, and
+# every run from 2026-12-05 on ended in
+# `startup_failure` with no jobs, human PRs included, because the policy is
+# checked before the job-level `if`. The run page's annotation reads:
+# "GitHub restricts `pull_request_target` on public repositories by
+# default."
 #
-# `pull_request_target` is required rather than preferred: a `pull_request`
-# event raised by Dependabot gets a read-only GITHUB_TOKEN, so it cannot
-# enable auto-merge at all. Same class of trap as #197, where the Dependabot
-# secrets store was the thing nobody expected to differ.
+# `pull_request` is enough. A Dependabot-raised `pull_request` run starts
+# with a read-only GITHUB_TOKEN, but the `permissions:` block below raises
+# it, which is the pattern GitHub's own "Automating Dependabot with GitHub
+# Actions" docs use. This file used to say a `pull_request` run "cannot
+# enable auto-merge at all"; that was wrong, and trusting it is what kept
+# the workflow on the riskier trigger. Fork PRs still get a read-only
+# token whatever this file asks for, and the `if` skips them anyway.
+#
+# SECURITY: this job runs with write permissions. It MUST NOT check out or
+# run the pull request's code. It only calls the API. If you add a step
+# here, keep it that way.
 #
 # Actions are pinned to commit SHAs, not tags — `@v3` is mutable and a
 # compromised action repo can move it (#123).
 
 name: dependabot auto-merge
 
-on: pull_request_target
+on: pull_request
 
 # Least privilege. `contents: write` is what `gh pr merge --auto` needs to
 # arm the merge; `pull-requests: write` is what it needs to set the flag.
