@@ -21,7 +21,9 @@ pool busy without the per-process memory cost.
 
 from __future__ import annotations
 
+import argparse
 import http.client
+import sys
 import time
 import urllib.error
 import urllib.parse
@@ -29,6 +31,7 @@ import urllib.request
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
+from pathlib import Path
 from threading import Lock
 
 USER_AGENT = "minerva-research/1.0 (local research; one-shot bulk fetch with delays)"
@@ -292,6 +295,47 @@ def make_fetcher(
         )
 
     return _fetch
+
+
+def run_single_download(
+    *,
+    description: str | None,
+    banner: str,
+    url: str,
+    out: Path,
+    filename: str,
+    fetch: Callable[..., bytes],
+) -> int:
+    """The whole ``main()`` of a downloader that fetches one file (#957).
+
+    Parses ``--url`` / ``--out`` / ``--skip-existing``, fetches with
+    ``fetch``, and writes ``<out>/<filename>``. Returns the exit code: 1 on
+    an HTTP error, with nothing written. ``fetch`` is the calling script's own
+    module-level ``_fetch``, so a test can monkeypatch it there.
+    """
+
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument("--url", default=url)
+    ap.add_argument("--out", type=Path, default=out)
+    ap.add_argument("--skip-existing", action="store_true")
+    args = ap.parse_args()
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    dest = args.out / filename
+    if args.skip_existing and dest.is_file() and dest.stat().st_size > 0:
+        print(f"skip (already exists): {dest}")
+        return 0
+
+    print(f"=== {banner} ===")
+    print(f"GET {args.url}")
+    try:
+        data = fetch(args.url)
+    except urllib.error.HTTPError as e:
+        print(f"FAILED: HTTP {e.code} {e.reason}", file=sys.stderr)
+        return 1
+    dest.write_bytes(data)
+    print(f"  wrote {dest.resolve()} ({len(data):,} bytes)")
+    return 0
 
 
 # HTML void elements: they have no end tag, so they must never move the

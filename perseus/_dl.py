@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import argparse
 import time
 import urllib.error
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from urllib.parse import quote
 
@@ -12,6 +13,10 @@ from _download import USER_AGENT, FailureAccumulator, fetch_bytes_with_retry
 
 
 def doc_id(num_suffix: str) -> str:
+    """``"0045"`` → ``Perseus:text:1999.01.0045``. A full id (other series
+    than ``1999.01``, e.g. Lucretius's ``1999.02``) passes through."""
+    if num_suffix.startswith("Perseus:"):
+        return num_suffix
     return f"Perseus:text:1999.01.{num_suffix}"
 
 
@@ -124,3 +129,69 @@ def run_dltext_batches(
 
 # Default identity for scripts that don't override USER_AGENT.
 DEFAULT_USER_AGENT = USER_AGENT
+
+PERSEUS_DLTEXT = "https://www.perseus.tufts.edu/hopper/dltext"
+PERSEUS_USER_AGENT = (
+    "perseus-corpus-fetch/1.0 (+personal research; respects Perseus terms; contact: local user)"
+)
+
+Bundle = tuple[str, list[tuple[str, str]]]
+
+
+def dltext_main(
+    *,
+    description: str | None,
+    bundles: Mapping[str, Bundle],
+    default_lang: str,
+    default_out: Path,
+    filename: Callable[[str], str],
+    download_one_fn: Callable[..., None],
+    user_agent: str = PERSEUS_USER_AGENT,
+    delay: float = 1.5,
+    unit: str = "works",
+) -> int:
+    """The whole ``main()`` of a Perseus dltext downloader (#957).
+
+    ``bundles`` maps each ``--lang`` choice to ``(label, [(id, stem), ...])``;
+    ``--lang both`` takes every bundle, in the order given. ``id`` is a
+    ``1999.01`` suffix or a full ``Perseus:text:`` id. ``download_one_fn`` is
+    the calling script's own ``download_one``, passed through so a test can
+    monkeypatch it there. Returns the process exit code.
+    """
+
+    ap = argparse.ArgumentParser(description=description)
+    ap.add_argument(
+        "--lang",
+        choices=(*bundles, "both"),
+        default=default_lang,
+        help=f"Which texts to download (default: {default_lang}).",
+    )
+    ap.add_argument("--out", type=Path, default=default_out, help="Output directory for XML files.")
+    ap.add_argument(
+        "--delay",
+        type=float,
+        default=delay,
+        help=f"Seconds to sleep between HTTP requests (default: {delay}).",
+    )
+    ap.add_argument(
+        "--user-agent", default=user_agent, help="User-Agent header sent with each request."
+    )
+    ap.add_argument(
+        "--skip-existing",
+        action="store_true",
+        help="Skip download if destination file already exists and is non-empty.",
+    )
+    args = ap.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    chosen = list(bundles) if args.lang == "both" else [args.lang]
+    return run_dltext_batches(
+        base_url=PERSEUS_DLTEXT,
+        batches=[bundles[lang] for lang in chosen],
+        out=args.out,
+        filename=filename,
+        delay=args.delay,
+        user_agent=args.user_agent,
+        skip_existing=args.skip_existing,
+        download_one_fn=download_one_fn,
+        unit=unit,
+    )

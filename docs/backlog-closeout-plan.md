@@ -4863,3 +4863,14 @@ PR #978. Closes #911, #867, #776 and #860; references #136, which stays open.
 - **Correction:** #860's count of four call sites was two. The correction is
   posted on that issue.
 - **Findings:** no new issues were filed.
+
+### 14g outcome (2026-12-19)
+
+PR #980 closes #787 and #957 (downloader half). Filed #979: the Gobineau and
+Renan cleaners, and `extract_descartes_principes.py`, call helpers that #795
+deleted, and crash before writing. #957's cleaner dedup moved there.
+
+**#501 is not in 14g.** The plan grouped it here from its title. Its open half
+is the `src/` chunk-emit factory: 33 `_make_chunk_id(` calls in 26 files,
+tested by a byte-identical `chunks.jsonl`. It stays at row 22, behind batch 20,
+where #561 is still open.

@@ -20,54 +20,31 @@ Run: uv run python perseus/download_perseus_epictetus.py
 
 from __future__ import annotations
 
-import argparse
 import sys
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _dl import download_one
+from _dl import Bundle, dltext_main, download_one
 
-BASE = "https://www.perseus.tufts.edu/hopper/dltext"
+BUNDLES: dict[str, Bundle] = {
+    "grc": ("Greek", [("Perseus:text:1999.01.0235", "discourses_grc")]),
+    "en": ("English", [("Perseus:text:1999.01.0237", "discourses_en")]),
+}
 
-WORKS: list[tuple[str, str]] = [
-    ("Perseus:text:1999.01.0235", "discourses_grc.xml"),
-    ("Perseus:text:1999.01.0237", "discourses_en.xml"),
-]
-
-USER_AGENT = (
-    "minerva-corpus-fetch/1.0 (+local research; respects Perseus terms)"
-)
+USER_AGENT = "minerva-corpus-fetch/1.0 (+local research; respects Perseus terms)"
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument(
-        "--out",
-        type=Path,
-        default=Path(__file__).resolve().parents[1] / "data" / "epictetus" / "raw",
-        help="Output directory for XML files.",
+def main() -> int:
+    return dltext_main(
+        description=__doc__,
+        bundles=BUNDLES,
+        default_lang="both",
+        default_out=Path(__file__).resolve().parents[1] / "data" / "epictetus" / "raw",
+        filename=lambda stem: f"{stem}.xml",
+        download_one_fn=download_one,
+        user_agent=USER_AGENT,
     )
-    ap.add_argument(
-        "--delay",
-        type=float,
-        default=2.0,
-        help="Seconds to sleep between requests.",
-    )
-    args = ap.parse_args()
-    args.out.mkdir(parents=True, exist_ok=True)
-    for doc, filename in WORKS:
-        dest = args.out / filename
-        print(f"GET {BASE}?doc={doc} → {dest}")
-        download_one(
-            base_url=BASE,
-            doc=doc,
-            dest=dest,
-            user_agent=USER_AGENT,
-        )
-        print(f"  → {dest.stat().st_size:,} bytes")
-        time.sleep(args.delay)
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
