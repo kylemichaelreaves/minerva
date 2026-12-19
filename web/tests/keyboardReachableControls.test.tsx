@@ -21,6 +21,7 @@ import { fetchNetworkSummary, type AuthorPair } from "~/api/networkApi";
 import { ActiveFilterStrip } from "~/Concordance/components/ActiveFilterStrip";
 import { FilterBar } from "~/Concordance/components/FilterBar";
 import { FilterRail } from "~/Concordance/components/FilterRail";
+import { DETAIL_FILTERS, chipsOf } from "~/Concordance/activeFilters";
 import { ScopePill } from "~/Concordance/components/ScopePill";
 import { ATLAS_AUTHORS } from "~/data/atlasData";
 import { Atlas } from "~/Network/components/Atlas";
@@ -138,6 +139,9 @@ describe("Concordance filter rail", () => {
         scopeAuthors={["Cicero"]}
         scopeWorks={["Work 0"]}
         surface="form1"
+        pills={chipsOf(DETAIL_FILTERS, { lang: "lat", surface: "form1" }, (p) => {
+          handlers.onSetSurface(p.surface);
+        })}
         {...handlers}
       />
     ));

@@ -17,13 +17,7 @@ function mount(current: string | null = "ADV") {
   const onCommit = vi.fn();
   const onCancel = vi.fn();
   render(() => (
-    <PosPicker
-      form="hinweg"
-      tokenId={20}
-      current={current}
-      onCommit={onCommit}
-      onCancel={onCancel}
-    />
+    <PosPicker form="hinweg" current={current} onCommit={onCommit} onCancel={onCancel} />
   ));
   return { onCommit, onCancel, input: () => screen.getByLabelText("Filter parts of speech") };
 }

@@ -38,7 +38,7 @@ describe("<ActiveFilterStrip />", () => {
         onReset={vi.fn()}
       />
     ));
-    const closers = document.querySelectorAll(".afs .afs-pill .x");
+    const closers = document.querySelectorAll(".afs .conc-chip .x");
     expect(closers).toHaveLength(2);
     fireEvent.click(must(closers[0]));
     expect(removeA).toHaveBeenCalledTimes(1);

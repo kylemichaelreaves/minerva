@@ -33,7 +33,6 @@ src/components/primitives/Select.css
 src/components/primitives/Select.stories.tsx
 src/components/primitives/Select.tsx
 src/components/primitives/Toasts.tsx
-src/components/shell/FilterSheet.tsx
 src/Concordance/components/IndexPage.tsx
 src/Concordance/components/LemmaDetail.tsx
 src/features/conversations/conversationsCtrl.ts
@@ -78,7 +77,6 @@ src/Syntax/components/ArcDiagram.tsx
 src/Syntax/components/PosPicker.tsx
 src/Syntax/components/RefusalPanel.tsx
 src/Syntax/components/RelationPicker.tsx
-src/Syntax/corrections/pos.ts
 src/Syntax/corrections/store.ts
 src/Syntax/corrections/validate.ts
 src/Syntax/syntax.css

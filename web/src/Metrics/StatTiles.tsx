@@ -3,6 +3,8 @@
 
 import { For, Show } from "solid-js";
 import type { MetricsSummaryRow } from "~/api/metricsApi";
+import { formatMs, formatPct } from "~/Metrics/format";
+import { delta, errorCount } from "~/Metrics/severity";
 
 /** `""` when there is no direction to show - no baseline, or no change. */
 export type DeltaDirection = "up" | "down" | "";
@@ -69,18 +71,9 @@ const PERCENTILES: Percentile[] = [
   { key: "p99", of: (r) => r.p99_ms },
 ];
 
-/** Requests that returned a 5xx, reconstructed from the ratio - the
- *  response carries `error_rate`, not a count, so this rounds. */
-function errorCount(row: MetricsSummaryRow): number {
-  return Math.round(row.error_rate * row.count);
-}
-
 export function StatTiles(props: StatTilesProps) {
-  const deltaFor = (p: Percentile): FormattedDelta => {
-    const prior = props.prior;
-    if (prior === undefined || p.of(prior) === 0) return formatDelta(undefined, props.windowLabel);
-    return formatDelta((p.of(props.row) - p.of(prior)) / p.of(prior), props.windowLabel);
-  };
+  const deltaFor = (p: Percentile): FormattedDelta =>
+    formatDelta(delta(props.row, props.prior, p.of), props.windowLabel);
 
   return (
     <div class="metrics-tiles">
@@ -89,8 +82,8 @@ export function StatTiles(props: StatTilesProps) {
           <div class="metrics-tile" title={PERCENTILE_TITLE}>
             <span class="metrics-tile-label">{p.key}</span>
             <span class="metrics-tile-value">
-              {Math.round(p.of(props.row))}
-              <small>ms</small>
+              {formatMs(p.of(props.row)).value}
+              <small>{formatMs(p.of(props.row)).unit}</small>
             </span>
             <span class={deltaClass(deltaFor(p))}>{deltaFor(p).text}</span>
           </div>
@@ -99,7 +92,7 @@ export function StatTiles(props: StatTilesProps) {
       <div class="metrics-tile">
         <span class="metrics-tile-label">errors</span>
         <span class="metrics-tile-value">
-          {(props.row.error_rate * 100).toFixed(1)}
+          {formatPct(props.row.error_rate)}
           <small>%</small>
         </span>
         <span class="metrics-tile-delta">

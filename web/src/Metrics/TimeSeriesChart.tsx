@@ -1,6 +1,7 @@
 import { For, Show, createMemo } from "solid-js";
 import type { MetricsSeriesPoint } from "~/api/metricsApi";
 import { useElementSize } from "~/hooks/useElementSize";
+import { formatMs, utcStamp } from "~/Metrics/format";
 import "./metrics.css";
 
 /** Chart interior padding, in SVG (pixel) units. */
@@ -80,9 +81,7 @@ export function formatTimeLabel(t: number, bucketSeconds = 0): string {
   if (bucketSeconds >= DAILY_BUCKET_SECONDS) {
     return d.toISOString().slice(0, 10);
   }
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${hh}:${mm}`;
+  return utcStamp(t);
 }
 
 export function TimeSeriesChart(props: {
@@ -128,6 +127,8 @@ export function TimeSeriesChart(props: {
     props.points.map((p) => `${xAt(p.t)},${yAt(p[key])}`).join(" ");
 
   const levels = createMemo(() => gridLevels(vDomain(), GRID_LINE_COUNT));
+  // Every tick reads in the top tick's unit, so the axis never mixes ms and s.
+  const topLevel = () => Math.max(...levels());
 
   const first = () => props.points[0];
   const last = () => props.points[props.points.length - 1];
@@ -152,15 +153,15 @@ export function TimeSeriesChart(props: {
             viewBox={`0 0 ${width()} ${height()}`}
             style={{ display: "block" }}
             role="img"
-            aria-label="Latency over time, p50 and p95, in milliseconds"
+            aria-label={`Latency over time, p50 and p95, in ${formatMs(topLevel()).unit === "s" ? "seconds" : "milliseconds"}`}
           >
             <For each={levels()}>
               {(v, i) => (
                 <>
                   <line x1={plotX0} x2={plotX1()} y1={yAt(v)} y2={yAt(v)} class="mchart-grid" />
                   <text x={plotX0 - 6} y={yAt(v) + 3} text-anchor="end" class="mchart-tick">
-                    {Math.round(v)}
-                    {i() === GRID_LINE_COUNT - 1 ? " ms" : ""}
+                    {formatMs(v, topLevel()).value}
+                    {i() === GRID_LINE_COUNT - 1 ? ` ${formatMs(v, topLevel()).unit}` : ""}
                   </text>
                 </>
               )}

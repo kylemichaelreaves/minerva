@@ -28,7 +28,7 @@ vi.mock("~/api/concordanceApi", async (importOriginal) => {
   };
 });
 
-import { POS_OPTIONS } from "~/Concordance/components/FilterBar";
+import { POS_OPTIONS } from "~/Concordance/constants";
 import { ConcordanceIndexPage } from "~/Concordance/components/IndexPage";
 
 const RESPONSE: LemmaIndexResponse = {
@@ -47,7 +47,7 @@ const RESPONSE: LemmaIndexResponse = {
 };
 
 const posChip = () =>
-  Array.from(document.querySelectorAll(".afs .afs-pill"))
+  Array.from(document.querySelectorAll(".afs .conc-chip"))
     .map((e) => e.textContent.replace(/\s+/g, " ").trim())
     .find((t) => t.startsWith("POS"));
 

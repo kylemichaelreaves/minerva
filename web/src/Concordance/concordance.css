@@ -267,14 +267,19 @@
   font-family: var(--sans);
   font-size: 12px;
 }
-.fbar-search:focus-within {
-  border-color: var(--ink-mute);
-}
 .fbar-search .ico {
-  color: var(--ink-faint);
   font-size: 12px;
 }
-.fbar-search input {
+
+/* The search box's shared parts, in the filter bar and the filter rail
+   (#893). Each container class above and below sets its own size. */
+.conc-search:focus-within {
+  border-color: var(--ink-mute);
+}
+.conc-search .ico {
+  color: var(--ink-faint);
+}
+.conc-search input {
   flex: 1;
   border: 0;
   outline: 0;
@@ -283,7 +288,7 @@
   color: var(--ink);
   padding: 1px 0;
 }
-.fbar-search input::placeholder {
+.conc-search input::placeholder {
   color: var(--ink-faint);
   font-style: italic;
 }
@@ -308,40 +313,6 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
-}
-.afs .afs-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-pill);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 11px;
-}
-.afs .afs-pill .k {
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-.afs .afs-pill .x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--rule-soft);
-  color: var(--ink-mute);
-  font-size: 10px;
-  cursor: pointer;
-  margin-left: 1px;
-}
-.afs .afs-pill .x:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
 }
 .afs .afs-ct {
   font-family: var(--mono);
@@ -975,54 +946,18 @@
   flex-wrap: wrap;
   gap: 5px;
 }
-.applied-filters .pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 4px 2px 8px;
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-pill);
-  background: var(--paper);
-  color: var(--ink);
-  font-size: 10.5px;
-}
-.applied-filters .pill .k {
-  font-size: 9.5px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-faint);
-}
-.applied-filters .pill .v {
-  font-family: var(--serif);
-  font-style: italic;
-}
-.applied-filters .pill .x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--rule-soft);
-  color: var(--ink-mute);
-  font-size: 10px;
-  cursor: pointer;
-}
-.applied-filters .pill .x:hover {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-
-/* Selected-work chips next to the F1 desktop "add a work" Select.
-   Mirrors the applied-filters pill look so the two filter UIs read as
-   one family. */
+/* The row of selected author/work chips beside the F1 desktop "add" Selects. */
 .fbar-work-chips {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px;
 }
-.fbar-work-chip {
+/* The removable chip, in the strip, the applied-filters card and the scope
+   chips above (#893). One block: the three copies had drifted on the close
+   button's size, and the card set every value italic while its `italic` flag
+   went unread. Only a flagged value (a word form) is italic now. */
+.conc-chip {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1032,16 +967,18 @@
   background: var(--paper);
   color: var(--ink);
   font-size: 10.5px;
-  max-width: 220px;
 }
-.fbar-work-chip .v {
+.conc-chip .k {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.conc-chip .v.italic {
   font-family: var(--serif);
   font-style: italic;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.fbar-work-chip .x {
+.conc-chip .x {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1054,9 +991,27 @@
   cursor: pointer;
   flex: 0 0 auto;
 }
-.fbar-work-chip .x:hover {
+.conc-chip .x:hover {
   background: var(--accent-soft);
   color: var(--accent);
+}
+/* The strip above the leaderboard sets its chips a little larger. */
+.afs .conc-chip {
+  font-size: 11px;
+}
+.afs .conc-chip .x {
+  width: 15px;
+  height: 15px;
+  margin-left: 1px;
+}
+/* Scope chips cap their width; a long work title ellipsises. */
+.conc-chip--clip {
+  max-width: 220px;
+}
+.conc-chip--clip .v {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Search field inside a filter-rail group (Work / Surface). */
@@ -1072,25 +1027,6 @@
   color: var(--ink-mute);
   border-radius: 3px;
   background: var(--paper);
-}
-.filter-rail .fr-search:focus-within {
-  border-color: var(--ink-mute);
-}
-.filter-rail .fr-search .ico {
-  color: var(--ink-faint);
-}
-.filter-rail .fr-search input {
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font: inherit;
-  color: var(--ink);
-  padding: 1px 0;
-}
-.filter-rail .fr-search input::placeholder {
-  color: var(--ink-faint);
-  font-style: italic;
 }
 
 /* "+ N more" expand toggle for capped lists (Work, Surface). */

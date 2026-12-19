@@ -45,12 +45,12 @@ describe("SpanWaterfall", () => {
     ));
     expect(view.getByText("range_scan")).toBeTruthy();
     expect(view.getByText("hydrate")).toBeTruthy();
-    expect(view.getByText(/8900.*91%/)).toBeTruthy();
+    expect(view.getByText(/8\.90s · 91%/)).toBeTruthy();
   });
 
   it("reports the total it measured shares against", () => {
     const view = render(() => <SpanWaterfall rows={[span("q", 10)]} totalP95={9800} />);
-    expect(view.getByText(/9800 ms total/)).toBeTruthy();
+    expect(view.getByText(/9\.80s total/)).toBeTruthy();
   });
 
   it("says so when a route recorded no sub-spans", () => {
@@ -71,7 +71,7 @@ describe("SpanWaterfall", () => {
   it("clamps only the bar width when a span outlasts the request", () => {
     const view = render(() => <SpanWaterfall rows={[span("llm_call", 200)]} totalP95={100} />);
     // The printed figure keeps the truth...
-    expect(view.getByText(/200 · 200%/)).toBeTruthy();
+    expect(view.getByText(/200ms · 200%/)).toBeTruthy();
     // ...while the bar stops at the track's edge.
     const bar = view.container.querySelector<HTMLElement>(".metrics-wf-bar i");
     expect(bar?.style.width).toBe("100%");

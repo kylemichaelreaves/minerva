@@ -11,6 +11,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import type * as concordanceApi from "~/api/concordanceApi";
 import type { LemmaDetailResponse } from "~/api/concordanceApi";
 import { render, screen, waitFor } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { createSignal } from "solid-js";
 
 const fetchLemmaDetail = vi.fn<typeof concordanceApi.fetchLemmaDetail>();
@@ -140,6 +141,19 @@ describe("<ConcordanceLemmaDetail />", () => {
 
     expect(await screen.findByText("Couldn't load occurrences")).toBeInTheDocument();
     expect(screen.getByText("upstream exploded")).toBeInTheDocument();
+  });
+
+  it("offers a retry when the fetch fails, as the index page does (#894)", async () => {
+    fetchLemmaDetail
+      .mockRejectedValueOnce(new Error("upstream exploded"))
+      .mockResolvedValue(detail("Begriff", "Begriffe"));
+
+    renderDetail(() => "Begriff");
+
+    fireEvent.click(await screen.findByRole("button", { name: "retry" }));
+    expect((await screen.findAllByText("Begriffe")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("upstream exploded")).toBeNull();
+    expect(fetchLemmaDetail).toHaveBeenCalledTimes(2);
   });
 
   it("leaves Enter on a focused filter chip to the chip, not the KWIC cursor (#702)", async () => {
