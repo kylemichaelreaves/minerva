@@ -4,16 +4,15 @@
 //   │ row 1 (caller-supplied)          │
 //   │ row 2                            │
 //   │ …                                │
-//   │ Show all N → (when total > limit)│
 //   └──────────────────────────────────┘
 //
 // Used by `MobileTopPairsCard` (author→author citation pairs) and
 // `MobileMostCitedCard` (works leaderboard). Both differ only in
-// row content + the labels they show; the head, slicing, and
-// "Show all N →" affordance live here so the per-card files stay
-// focused on row rendering.
+// row content + the labels they show; the head and slicing live here
+// so the per-card files stay focused on row rendering. There is no
+// "Show all" affordance: no full-list view exists to open (#896).
 
-import { For, Show } from "solid-js";
+import { For } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
 interface Props<T> {
@@ -34,18 +33,10 @@ interface Props<T> {
    *  overrides (matches existing `data-panel` convention used by the
    *  desktop net-panel grid). */
   dataPanel: string;
-  /** Tapped when the user wants the full list. Optional — when
-   *  omitted, the "Show all N →" affordance is hidden. */
-  onShowAll?: () => void;
 }
 
 export function NetworkTopNCard<T>(props: Props<T>) {
   const visible = () => props.items.slice(0, props.limit);
-  const total = () => props.items.length;
-  // "Show all 10 →" is design-canonical even when the dataset has
-  // fewer than 10 rows (it indicates the full set). Use `min(10, N)`
-  // to avoid claiming more rows than exist.
-  const showAllLabel = () => `Show all ${Math.min(10, total())} →`;
 
   return (
     <section class="net-panel" data-panel={props.dataPanel}>
@@ -59,11 +50,6 @@ export function NetworkTopNCard<T>(props: Props<T>) {
             index instead of keeping the one it was first built with. */}
         {(item, i) => <>{props.renderRow(item, i())}</>}
       </For>
-      <Show when={props.onShowAll && total() > props.limit}>
-        <button type="button" class="nw-more" onClick={() => props.onShowAll?.()}>
-          {showAllLabel()}
-        </button>
-      </Show>
     </section>
   );
 }

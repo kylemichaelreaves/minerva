@@ -1,30 +1,30 @@
-import { For, createMemo } from "solid-js";
+import { For } from "solid-js";
 import type { VerificationRow } from "~/api/networkApi";
+import { NetPanel } from "~/Network/components/NetPanel";
 import { VERIFICATION_METHODS } from "~/Network/constants";
 
+/** One shade per method, in `VERIFICATION_METHODS` order. */
+const COLORS = [
+  "var(--net-navy)",
+  "color-mix(in oklab, var(--net-navy) 70%, var(--paper))",
+  "color-mix(in oklab, var(--net-navy) 45%, var(--paper))",
+  "color-mix(in oklab, var(--net-navy) 22%, var(--paper))",
+  "var(--paper-edge)",
+];
+
 export function VerificationPanel(props: { rows: VerificationRow[] }) {
-  const colors = createMemo(() => [
-    "var(--net-navy)",
-    "color-mix(in oklab, var(--net-navy) 70%, var(--paper))",
-    "color-mix(in oklab, var(--net-navy) 45%, var(--paper))",
-    "color-mix(in oklab, var(--net-navy) 22%, var(--paper))",
-    "var(--paper-edge)",
-  ]);
   return (
-    <div class="net-panel">
-      <div class="net-panel-head">
-        <div>
-          <div class="net-panel-title">Verification coverage</div>
-          <div class="net-panel-q">How sure are we — per author?</div>
-        </div>
-      </div>
-      <div class="net-panel-body">
+    <NetPanel
+      panel="verification"
+      title="Verification coverage"
+      question="How sure are we — per author?"
+    >
         <div class="net-verif-wrap">
           <div class="net-verif-legend">
             <For each={VERIFICATION_METHODS}>
               {(k, i) => (
                 <span>
-                  <i style={{ background: colors()[i()] }} />
+                  <i style={{ background: COLORS[i()] }} />
                   {k}
                 </span>
               )}
@@ -42,22 +42,17 @@ export function VerificationPanel(props: { rows: VerificationRow[] }) {
                     <div class="net-verif-bar">
                       <For each={VERIFICATION_METHODS}>
                         {(k, i) => {
-                          // row.parts is typed as Record<Method, number> but
-                          // a method missing from the verification mix isn't
-                          // a key at all — TS thinks the access is always
-                          // defined, runtime returns undefined.
-                          // (Record<Method, number> has literal keys, so
-                          // noUncheckedIndexedAccess doesn't apply here.)
-                          // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-                          const v = (row.parts[k] ?? 0) / total;
+                          // Every method is a key: the backend fills all five
+                          // with `.get(m, 0)` (network_queries.py), so no
+                          // guard is needed here (#896).
+                          const v = row.parts[k] / total;
                           return (
                             <span
                               style={{
                                 width: `${(v * 100).toFixed(2)}%`,
-                                background: colors()[i()],
+                                background: COLORS[i()],
                               }}
-                              // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-                              title={`${k}: ${row.parts[k]?.toLocaleString() ?? 0}`}
+                              title={`${k}: ${row.parts[k].toLocaleString()}`}
                             />
                           );
                         }}
@@ -70,8 +65,7 @@ export function VerificationPanel(props: { rows: VerificationRow[] }) {
             </For>
           </div>
         </div>
-      </div>
-    </div>
+    </NetPanel>
   );
 }
 

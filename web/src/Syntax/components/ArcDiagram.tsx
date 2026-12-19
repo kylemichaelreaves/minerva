@@ -11,6 +11,7 @@ import {
 import { FIELD_NAMES, type FieldName, fieldRuns, topologicalFields } from "~/Syntax/layout/fields";
 import { minimapTicks, visibleSpan } from "~/Syntax/layout/minimap";
 import { TOKEN_GAP, TOKEN_PAD_X, probeWidths } from "~/Syntax/layout/measure";
+import { useElementSize } from "~/hooks/useElementSize";
 import { type ArcSegment, breakRows, segmentArcs } from "~/Syntax/layout/rows";
 
 // The diagram: a wrapped row of tokens with dependency arcs bracketing above,
@@ -73,10 +74,16 @@ function subtreeOf(arcs: readonly Arc[], root: number): Set<number> {
 }
 
 export function ArcDiagram(props: ArcDiagramProps) {
-  const [measure, setMeasure] = createSignal(1200);
   const [widths, setWidths] = createSignal<Map<number, number>>(new Map());
 
   let host: HTMLDivElement | undefined;
+
+  // The host's width, through the shared hook (#890): a 0×0 reading (a
+  // `display:none` ancestor, a pre-layout paint) keeps the last good width
+  // instead of resetting to a 1200px that does not exist. Only `w` is read;
+  // the height is content-sized and nothing here derives from it (#599).
+  const size = useElementSize(() => host, { w: 1200, h: 1 });
+  const measure = createMemo(() => size().w);
 
   // Measure each token's width ONCE, from a hidden probe. A token's width does
   // not depend on which row it lands on, which is what breaks the circularity:
@@ -87,23 +94,19 @@ export function ArcDiagram(props: ArcDiagramProps) {
   //
   // Re-run when fonts resolve: measuring against fallback metrics places every
   // arc wrong on first paint and then snaps, which reads as broken.
-  const remeasure = () => {
-    if (!host) return;
-    setMeasure(host.clientWidth || 1200);
-    const probe = host.querySelector<HTMLElement>(".syn-probe");
+  const reprobe = () => {
+    const probe = host?.querySelector<HTMLElement>(".syn-probe");
     if (!probe) return;
     setWidths(probeWidths(probe));
   };
 
   onSettled(() => {
-    remeasure();
-    void document.fonts.ready.then(remeasure);
-    const ro = new ResizeObserver(remeasure);
-    if (host) ro.observe(host);
-    return () => {
-      ro.disconnect();
-    };
+    reprobe();
+    void document.fonts.ready.then(reprobe);
   });
+  // A new width can come with a breakpoint's new font size, so the token
+  // widths are re-read whenever the measured width changes.
+  createEffect(measure, reprobe);
 
   const arcs = createMemo(() => arcsOf(props.tokens));
 

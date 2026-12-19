@@ -1,24 +1,24 @@
 import { For, createMemo } from "solid-js";
 import type { TopWorkRow } from "~/api/networkApi";
+import { logWeight } from "~/Network/components/arcLayout";
+import { NetPanel } from "~/Network/components/NetPanel";
 
 export function LeaderboardPanel(props: {
   rows: TopWorkRow[];
   onOpen: (author: string, work: string) => void;
 }) {
   return (
-    <div class="net-panel">
-      <div class="net-panel-head">
-        <div>
-          <div class="net-panel-title">Top-cited works</div>
-          <div class="net-panel-q">What does everyone keep coming back to?</div>
-        </div>
-      </div>
-      <div class="net-panel-body">
+    <NetPanel
+      panel="leaderboard"
+      title="Top-cited works"
+      question="What does everyone keep coming back to?"
+    >
         <div class="net-leader-wrap">
           <div class="net-leader-rows">
             <For each={props.rows}>
               {(row, i) => (
                 <button
+                  type="button"
                   class="net-leader-row"
                   onClick={() => props.onOpen(row.author, row.work)}
                 >
@@ -36,8 +36,7 @@ export function LeaderboardPanel(props: {
             </For>
           </div>
         </div>
-      </div>
-    </div>
+    </NetPanel>
   );
 }
 
@@ -50,7 +49,9 @@ function LeaderboardSparkline(props: { n: number; max: number }) {
   const w = createMemo(() =>
     Math.max(
       2,
-      (Math.log10(props.n + 1) / Math.log10(Math.max(2, props.max) + 1)) * sw,
+      // The shared weight (#895). Its own guard here, `max(2, max)`, left a
+      // one-citation leader's bar 63% full.
+      logWeight(props.n, props.max) * sw,
     ),
   );
   return (
