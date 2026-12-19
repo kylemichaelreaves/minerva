@@ -11,7 +11,7 @@ import { SentenceList } from "~/Syntax/components/SentenceList";
 import { TokenInspector } from "~/Syntax/components/TokenInspector";
 import { exportConllu, exportFilename, exportPatch } from "~/Syntax/corrections/export";
 import { fromApi } from "~/Syntax/corrections/apply";
-import { createCorrectionStore, httpTransport } from "~/Syntax/corrections/store";
+import { createCorrectionStore, httpTransport, type LabelKind } from "~/Syntax/corrections/store";
 import { legalHeads } from "~/Syntax/corrections/validate";
 import "~/Syntax/syntax.css";
 import { hasModifier, isEditableTarget } from "~/utils/keys";
@@ -27,7 +27,7 @@ import { hasModifier, isEditableTarget } from "~/utils/keys";
 // (validation, the optimistic queue, undo) is already here and under test.
 
 /** Which modal picker is open over the selected token, if any. */
-type PickerMode = null | "relation" | "pos";
+type PickerMode = null | LabelKind;
 
 /** A bracket in the legend, drawn the same way the arcs are. */
 function Swatch(props: { kind: "corr" | "mach" | "oxide" }) {
@@ -142,35 +142,27 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
     return tokens().find((x) => x.id === t.head);
   });
 
-  /** The correction on the selected token, if this session made one. */
-  const correctionOnSelected = createMemo(() => {
+  /** The latest edit of *kind* on the selected token, if this session made
+   *  one. Per kind because a relabel and a retag are independent edits and
+   *  the inspector shows both provenance lines (#253). */
+  const correctionOn = (kind: LabelKind) => {
     const id = selected();
     if (id === null) return undefined;
     return store
       .corrections()
-      .filter((c) => c.sentOrd === sentOrd() && c.tokId === id && c.kind === "deprel")
-      .at(-1);
-  });
-
-  /** The retag on the selected token, if this session made one. Separate from
-   *  `correctionOnSelected` because the two are independent edits and the
-   *  inspector shows both provenance lines (#253). */
-  const posCorrectionOnSelected = createMemo(() => {
-    const id = selected();
-    if (id === null) return undefined;
-    return store
-      .corrections()
-      .findLast((c) => c.sentOrd === sentOrd() && c.tokId === id && c.kind === "upos");
-  });
+      .findLast((c) => c.sentOrd === sentOrd() && c.tokId === id && c.kind === kind);
+  };
 
   const correctedCount = createMemo(() => tokens().filter((t) => t.corrected).length);
 
-  const openPicker = () => {
-    if (selected() !== null) setPicker("relation");
+  const openPicker = (kind: LabelKind) => {
+    if (selected() !== null) setPicker(kind);
   };
 
-  const openPosPicker = () => {
-    if (selected() !== null) setPicker("pos");
+  /** Close the picker and write the value it committed. */
+  const commitLabel = (kind: LabelKind, tokId: number, value: string) => {
+    setPicker(null);
+    void store.setField(kind, sentOrd(), tokId, value);
   };
 
   /** The heads the lifted token may take, root slot included. */
@@ -341,6 +333,14 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
 
     /** The token a token-level key acts on, or null when none is focused. */
     const target = () => selected() ?? focused();
+    /** Select the target token and open *kind*'s picker on it. */
+    const pickOnTarget = (kind: LabelKind) => {
+      const id = target();
+      if (id === null) return false;
+      setSelected(id);
+      setPicker(kind);
+      return true;
+    };
     // Each returns whether it used the key; only a used key is
     // preventDefault-ed, so L/R/P with no token focused stay the browser's.
     const browseKeys: Record<string, () => boolean> = {
@@ -360,26 +360,14 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
         setSentOrd((n) => Math.max(n - 1, 0));
         return true;
       },
-      l: () => {
-        const id = target();
-        if (id === null) return false;
-        setSelected(id);
-        setPicker("relation");
-        return true;
-      },
+      l: () => pickOnTarget("deprel"),
       r: () => {
         const id = target();
         if (id === null) return false;
         lift(id);
         return true;
       },
-      p: () => {
-        const id = target();
-        if (id === null) return false;
-        setSelected(id);
-        setPicker("pos");
-        return true;
-      },
+      p: () => pickOnTarget("upos"),
       // Needs no selection: the fields are a property of the sentence, not
       // of whatever token happens to be under the cursor.
       f: () => {
@@ -599,45 +587,36 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
               <TokenInspector
                 token={tok()}
                 head={headOfSelected()}
-                wasDeprel={correctionOnSelected()?.fromVal}
-                wasUpos={posCorrectionOnSelected()?.fromVal}
+                wasDeprel={correctionOn("deprel")?.fromVal}
+                wasUpos={correctionOn("upos")?.fromVal}
                 onClose={() => setSelected(null)}
-                onRelabel={openPicker}
-                onRetag={openPosPicker}
+                onRelabel={() => openPicker("deprel")}
+                onRetag={() => openPicker("upos")}
                 onReattach={() => {
                   lift(tok().id);
                 }}
                 onRevert={() => {
-                  const c = correctionOnSelected() ?? posCorrectionOnSelected();
+                  // The relabel first, as before: Revert undoes one edit.
+                  const c = correctionOn("deprel") ?? correctionOn("upos");
                   if (c !== undefined) void store.undo(c.id);
                 }}
               />
             }
           >
-            <Match when={picker() === "relation"}>
+            <Match when={picker() === "deprel"}>
               <RelationPicker
                 form={tok().form}
-                tokenId={tok().id}
-                headForm={headOfSelected()?.form}
-                headId={headOfSelected()?.id}
                 current={tok().deprel}
                 onCancel={() => setPicker(null)}
-                onCommit={(relation) => {
-                  setPicker(null);
-                  void store.relabel(sentOrd(), tok().id, relation);
-                }}
+                onCommit={(relation) => commitLabel("deprel", tok().id, relation)}
               />
             </Match>
-            <Match when={picker() === "pos"}>
+            <Match when={picker() === "upos"}>
               <PosPicker
                 form={tok().form}
-                tokenId={tok().id}
                 current={tok().upos}
                 onCancel={() => setPicker(null)}
-                onCommit={(upos) => {
-                  setPicker(null);
-                  void store.retag(sentOrd(), tok().id, upos);
-                }}
+                onCommit={(upos) => commitLabel("upos", tok().id, upos)}
               />
             </Match>
           </Switch>

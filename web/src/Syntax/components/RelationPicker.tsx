@@ -1,4 +1,4 @@
-import { filterRelations, RELATIONS, relationGloss } from "~/Syntax/corrections/relations";
+import { RELATIONS } from "~/Syntax/corrections/relations";
 import { PickerShell } from "~/Syntax/components/PickerShell";
 
 // Frame 07. Choosing the relation on an arc.
@@ -16,10 +16,6 @@ import { PickerShell } from "~/Syntax/components/PickerShell";
 export interface RelationPickerProps {
   /** The word being relabelled, for the heading. */
   form: string;
-  tokenId: number;
-  /** The word it attaches to; absent when it is the root. */
-  headForm?: string;
-  headId?: number;
   /** The relation as it currently stands. */
   current: string | null;
   onCommit: (relation: string) => void;
@@ -33,12 +29,10 @@ export function RelationPicker(props: RelationPickerProps) {
       dialogLabel={`Relabel ${props.form}`}
       filterLabel="Filter relations"
       listLabel="Relations"
-      groups={(query) =>
-        filterRelations(query).map((g) => ({ title: g.title, rows: g.relations }))
-      }
+      groups={RELATIONS.filter}
       current={props.current}
-      currentGloss={props.current ? relationGloss(props.current) : undefined}
-      total={RELATIONS.length}
+      currentGloss={props.current ? RELATIONS.gloss(props.current) : undefined}
+      total={RELATIONS.all.length}
       footNote="UD v2 · German-HDT profile"
       emptyHint={(query) => (
         <>

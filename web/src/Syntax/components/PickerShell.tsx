@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createMemo, createSignal, onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
+import type { InventoryEntry, InventoryGroup } from "~/Syntax/corrections/inventory";
 
 // The filter-and-commit picker both correction pickers are built from.
 //
@@ -16,17 +17,10 @@ import type { JSX } from "@solidjs/web";
 // other half of the reason: the row markup needed focusable options and a
 // keyboard path, and doing that twice would have meant doing it differently.
 
-export interface PickerRow {
-  /** The value written to storage. */
-  name: string;
-  /** One-line gloss, shown beside the name. */
-  gloss: string;
-}
-
-export interface PickerGroup {
-  title: string;
-  rows: PickerRow[];
-}
+// The row and group shapes are the closed inventory's own, so a picker hands
+// `inventory.filter` straight through instead of renaming fields (#886).
+export type PickerRow = InventoryEntry;
+export type PickerGroup = InventoryGroup;
 
 export interface PickerShellProps {
   /** Field label above the filter input — "Relation", "Part of speech". */
