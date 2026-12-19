@@ -535,25 +535,11 @@
   .composer-foot .compose-foot__left > :not(.chat-scope-control) {
     display: none;
   }
-  /* Landing composer: hint row stays, but its content swaps to one
-     quiet line (the kbd children are gone — they're replaced by
-     .landing-mobile-hint in Landing.tsx). The line used to read "tap a
-     prompt · or type", which outlived the prompts it referred to by the
-     length of one commit; #258 removed them and reworded it. */
+  /* Landing composer: no hint on phones (Landing/index.tsx, #874) — only the
+     scope pill and send. The quiet line that stood in for the key hints
+     never fit between them at any phone width. */
   .landing-input-foot {
     align-items: center;
-  }
-  .landing-mobile-hint {
-    font-family: var(--mono);
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--ink-faint);
-    /* One line, truncated: wrapped to two it started against the pill. */
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .landing-input-foot .chat-scope-control {
     flex: none;

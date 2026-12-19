@@ -38,6 +38,19 @@ describe("<WorkScopeControl /> pill", () => {
     ).toHaveAttribute("title", "Ethica ordine geometrico demonstrata");
   });
 
+  // The pill opens a dialog, and its chevron is decoration (#871).
+  it.each([
+    ["unscoped", null, "Scope: All works"],
+    ["scoped", { workId: 1, title: "Ethica" }, "Scope: Ethica"],
+  ] as const)("announces the picker it opens and hides its chevron (%s)", (_l, scope, name) => {
+    mount(scope);
+    const pill = screen.getByRole("button", { name });
+    expect(pill).toHaveAttribute("aria-haspopup", "dialog");
+    const chevron = pill.querySelector(".chat-scope__chevron");
+    if (chevron) expect(chevron).toHaveAttribute("aria-hidden", "true");
+    else expect(scope).not.toBeNull(); // the scoped pill carries no chevron
+  });
+
   it("opens the picker from the pill", () => {
     mount(null);
     fireEvent.click(screen.getByRole("button", { name: "Scope: All works" }));

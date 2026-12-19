@@ -44,6 +44,29 @@ test("user turn lines up with the composer", async ({ page }) => {
   await expectTurnAlignedWithComposer(page);
 });
 
+for (const [label, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`a user turn keeps the asker's line breaks on ${label} (#853)`, async ({ page }) => {
+    // Both composers invite Shift+Enter; the thread must not throw the
+    // breaks away (and the flight, which flies `pre-wrap`, must not reflow).
+    await page.setViewportSize(viewport);
+    await holdChat(page);
+    await askFromLanding(page, "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\nLine 6");
+    const body = page.locator(".turn-user .turn-body");
+    await expect(page.locator(".lift-ghost")).toHaveCount(0, { timeout: 1500 });
+    // Distinct line boxes of the text itself, so the phone bubble's padding
+    // does not count as a line.
+    const lines = await body.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    });
+    expect(lines).toBe(6);
+  });
+}
+
 test("user turn still lines up once the page scrolls", async ({ page }) => {
   // Long enough to overflow the viewport. The document is the scroller
   // (#851), and `html` reserves its gutter (`scrollbar-gutter: stable`), so a
@@ -156,8 +179,8 @@ test("typing straight after Enter lands in the chat composer", async ({ page }) 
 
 test("New conversation mid-flight cancels it cleanly", async ({ page }) => {
   // The server answers at once, so the route has moved to the conversation
-  // and "New conversation" has somewhere to leave from. (Before the stream's
-  // first event it is a no-op: #852.)
+  // and "New conversation" has somewhere to leave from. The case before the
+  // stream's first event, where the route never moved, is the next test.
   await answerChatAtOnce(page);
   await askFromLanding(page);
   await expect(page).toHaveURL(/c-e2e/);
@@ -177,6 +200,24 @@ test("New conversation mid-flight cancels it cleanly", async ({ page }) => {
   await expect(box).toHaveValue("");
   await expect(box).toBeFocused();
 });
+
+for (const exit of ["New conversation", "the brand"] as const) {
+  test(`${exit} before any server event brings the landing back (#852)`, async ({ page }) => {
+    // The server never answers, so the route is still the landing's own: a
+    // first question has no conversation id until `meta` arrives.
+    await holdChat(page);
+    await askFromLanding(page);
+    await expect(page.locator(".turn-user")).toHaveCount(1);
+    await expect(page).toHaveURL(/#\/$/);
+    if (exit === "New conversation") {
+      await page.getByRole("button", { name: "New conversation" }).click();
+    } else {
+      await page.locator(".sidebar button").first().click();
+    }
+    await expect(page.getByPlaceholder(LANDING_PROMPT_RE)).toBeVisible();
+    await expect(page.locator(".turn-user")).toHaveCount(0);
+  });
+}
 
 test("picking another conversation mid-flight cancels it", async ({ page }) => {
   // One earlier conversation in the sidebar, served by stubs.
@@ -786,5 +827,87 @@ test("a scoped chat returns to an 'All works' landing without a flip", async ({
   expect(await page.evaluate(pillNames, null)).toEqual({
     chat: "absent",
     landing: "Scope: All works",
+  });
+});
+
+// ---------- Frame 0 is the landing card, ring included (#864), and phones (#870) ----------
+
+/** The card's rect and its focus ring, read in the page. The ring is the
+ *  card's `:focus-within` border and halo; the textarea draws none. */
+const cardLook = (page: Page, selector: string) =>
+  page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) throw new Error(`${s} is not mounted`);
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    return {
+      box: { x: r.left, y: r.top, width: r.width, height: r.height },
+      ring: { border: cs.borderTopColor, shadow: cs.boxShadow },
+    };
+  }, selector);
+
+function expectSameBox(
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) {
+  expect(Math.abs(a.x - b.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(a.y - b.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(a.width - b.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(a.height - b.height)).toBeLessThanOrEqual(1);
+}
+
+for (const [label, viewport] of [
+  ["desktop", { width: 1440, height: 900 }],
+  ["phone", { width: 390, height: 844 }],
+] as const) {
+  test(`frame 0 is the focused landing card, ring and all, on ${label} (#864)`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await holdChat(page);
+    await fillLanding(page, QUESTION);
+    const landing = await cardLook(page, ".landing-input-wrap");
+    await pressFrozen(page);
+    await seekTo(page, 0);
+    const first = await cardLook(page, ".composer");
+    expectSameBox(first.box, landing.box);
+    // The chat card is focused from mount; its ring must not fade in from
+    // nothing while the landing's, hidden with its box, has already gone.
+    expect(first.ring).toEqual(landing.ring);
+  });
+}
+
+test.describe("on a phone (#870)", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the flight lands on a chat card the landing card's shape", async ({ page }) => {
+    await holdChat(page);
+    await fillLanding(page, QUESTION);
+    const landing = await boxOf(page, ".landing-input-wrap");
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".lift-ghost")).toHaveCount(0, { timeout: 1500 });
+    const chat = await boxOf(page, ".composer");
+    // Same 12px gutters, so the same width and centre; the chat card is
+    // shorter (one row, not three) and pinned to the bottom.
+    expect(Math.abs(chat.x - landing.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(chat.width - landing.width)).toBeLessThanOrEqual(1);
+    expect(chat.height).toBeLessThan(landing.height);
+    // The question lands in the thread, and the chat input is ready.
+    await expect(page.locator(".turn-user .turn-body")).toHaveText(QUESTION);
+    await expect(page.locator(".composer-input")).toBeFocused();
+  });
+
+  test("Escape returns the chat card onto the landing card", async ({ page }) => {
+    await settledChat(page);
+    await pressFrozen(page, "Escape", ".landing.is-arriving");
+    await seekTo(page, 649);
+    const composer = await boxOf(page, ".composer");
+    const target = await boxOf(page, ".landing-input-wrap");
+    expectSameBox(composer, target);
+    await page.evaluate(() => {
+      for (const a of document.getAnimations()) a.play();
+    });
+    await expect(page.locator(".thread")).toHaveCount(0, { timeout: 1500 });
+    expectSameBox(await boxOf(page, ".landing-input-wrap"), target);
   });
 });
