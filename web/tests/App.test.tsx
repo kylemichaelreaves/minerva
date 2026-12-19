@@ -96,6 +96,58 @@ describe("<App />", () => {
     });
   });
 
+  // #851: the document scrolls the thread, so the window's `scroll` drives the
+  // topbar and stick-to-bottom (the layout itself is in chatScroll.spec.ts).
+  describe("following the thread through the window (#851)", () => {
+    function scrollWindowTo(y: number, scrollHeight = 4000) {
+      Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+      Object.defineProperty(document.documentElement, "scrollHeight", {
+        value: scrollHeight,
+        configurable: true,
+      });
+      window.dispatchEvent(new Event("scroll"));
+    }
+    afterEach(() => {
+      Reflect.deleteProperty(window, "scrollY");
+      Reflect.deleteProperty(document.documentElement, "scrollHeight");
+    });
+
+    async function openThread() {
+      const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
+      withHash("#/c/thread-1", () => {
+        render(() => <App />);
+      });
+      await waitFor(() => {
+        expect(screen.getByText("What is virtue?")).toBeInTheDocument();
+      });
+      return scrollTo;
+    }
+
+    it("marks the topbar scrolled from the window, and clears it at the top", async () => {
+      await openThread();
+      const topbar = () => must(document.querySelector(".topbar"));
+      scrollWindowTo(400);
+      await waitFor(() => expect(topbar()).toHaveClass("scrolled"));
+      scrollWindowTo(0);
+      await waitFor(() => expect(topbar()).not.toHaveClass("scrolled"));
+    });
+
+    it("pins the window to the bottom as the thread grows", async () => {
+      const scrollTo = await openThread();
+      await waitFor(() => expect(scrollTo).toHaveBeenCalledWith(0, expect.any(Number)));
+    });
+
+    it("ignores window scrolls while the thread is not on screen", async () => {
+      withHash("#/", () => {
+        render(() => <App />);
+      });
+      await screen.findByPlaceholderText(LANDING_PROMPT_RE);
+      scrollWindowTo(400);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(document.querySelector(".topbar.scrolled")).toBeNull();
+    });
+  });
+
   it("mounts the request-timing surface on #/metrics", async () => {
     withHash("#/metrics", () => {
       render(() => <App />);

@@ -1,4 +1,4 @@
-import { Show, createEffect, flush, onCleanup } from "solid-js";
+import { Show, createEffect, flush, onCleanup, onSettled } from "solid-js";
 import Landing from "~/features/Landing";
 import Composer from "~/features/Composer";
 import WorkScopeControl from "~/features/Composer/WorkScopeControl";
@@ -53,6 +53,14 @@ export function ChatRoute(props: RouteContextProps) {
     if (ok && !wouldDropInput()) back.begin(c.newConversation);
   });
   const returning = () => back.phase() !== "idle";
+  // Stick-to-bottom scrolls the window (#851); a flight in either direction
+  // positions the page itself, and scrolling under it is a 100px jump.
+  const canFollowThread = () =>
+    !props.conversations.showLanding() && transition.phase() === "idle" && !returning();
+  onSettled(() => {
+    props.followThread?.(canFollowThread);
+    return () => props.followThread?.(null);
+  });
   // The scope both pills show. Unscoped while returning: "New conversation"
   // clears the scope on arrival, so a scoped pill would ride into the landing
   // slot and flip to "All works" at the end. The chat composer's pill is the
@@ -98,7 +106,7 @@ export function ChatRoute(props: RouteContextProps) {
         />
       </Show>
       <Show when={!props.conversations.showLanding()}>
-        <div class="scroll" ref={props.scrollRef} onScroll={(e) => props.onScroll?.(e)}>
+        <div class="scroll">
           <Thread
             arriving={transition.phase()}
             messages={props.conversations.messages()}

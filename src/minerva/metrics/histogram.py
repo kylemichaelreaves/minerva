@@ -15,8 +15,19 @@ from collections.abc import Sequence
 # static-asset read through a ~10s Stanza cold start with roughly even
 # resolution in log space.
 BUCKET_UPPER_MS: tuple[float, ...] = (
-    1.0, 2.5, 5.0, 10.0, 25.0, 50.0, 100.0,
-    250.0, 500.0, 1000.0, 2500.0, 5000.0, 10000.0,
+    1.0,
+    2.5,
+    5.0,
+    10.0,
+    25.0,
+    50.0,
+    100.0,
+    250.0,
+    500.0,
+    1000.0,
+    2500.0,
+    5000.0,
+    10000.0,
 )
 
 # One more than the finite bounds: the last bucket is the overflow.

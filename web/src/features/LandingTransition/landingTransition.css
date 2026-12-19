@@ -133,6 +133,13 @@
 .composer-wrap.lt-entering {
   z-index: 45;
 }
+/* The chat card is focused from mount, and its `:focus-within` ring would
+   fade in over 160ms from none, while the landing card's ring, hidden with
+   its box, has already gone: the focus indication blinked out on frame 0
+   (#864). The ring arrives with the card instead. */
+.composer-wrap.lt-entering .compose-card {
+  transition: none;
+}
 /* No footer fade: the landing and chat footers have the same shape, scope
    pill included, so the footer stays visible and rides in the box. */
 /* The ghost leaves through this box; an empty-field placeholder under it

@@ -37,8 +37,11 @@
 .compose-input:focus-visible {
   outline: none;
 }
+/* `--ink-mute`, not `--ink-faint`: on `--paper-raised` faint measured 3.09:1
+   light and 2.50:1 dark, under the 4.5:1 text bar; mute is 5.58 / 4.63 (#868,
+   asserted in tests/composerTokens.test.ts). Same for the hint words below. */
 .compose-input::placeholder {
-  color: var(--ink-faint);
+  color: var(--ink-mute);
   font-style: normal;
 }
 
@@ -59,7 +62,7 @@
   font-size: 10px;
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--ink-faint);
+  color: var(--ink-mute);
 }
 
 .compose-send {

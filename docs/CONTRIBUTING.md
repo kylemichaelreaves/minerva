@@ -15,7 +15,8 @@
 git clone <repo-url> minerva && cd minerva
 
 uv venv -p 3.13
-uv pip install -e '.[embed,hegel,lemma,dev]'
+uv sync --locked --all-extras            # the versions uv.lock pins, as CI does
+make install-lemma-models                # after EVERY sync — see below
 
 nvm use                                  # Node from .nvmrc
 npm install -g npm@11.12.1               # the npm web/package.json pins
@@ -23,6 +24,20 @@ npm ci --prefix web
 
 cp .envrc.example .envrc   # optional — fill in LLM keys, then: direnv allow
 ```
+
+**Install from the lock, and re-sync when it moves (#776).** `uv pip install -e`
+never reads `uv.lock`: it resolves the newest versions `pyproject.toml` allows,
+so a local ruff could differ from CI's and the two disagree about formatting.
+`uv sync --locked` installs exactly what the lock pins and fails if the lock is
+stale. Re-run it after any pull that changes `uv.lock` (a Dependabot bump does);
+`scripts/check_format_baseline.py` names the version gap when its ruff check
+fails on a venv that has fallen behind.
+
+`uv sync` also **removes** every package the lock does not list unless given
+`--inexact`, and the lemma model wheels are deliberately kept out of the lock
+(`lemma-models.txt`, #282). So each sync deletes them, and
+`make install-lemma-models` has to follow it. The suite mocks the lemmatizers
+and does not notice; a real `minerva terms lemmatize` does.
 
 `.nvmrc`'s Node bundles its own npm, which need not be the one
 `web/package.json` pins. When the pin was Node 22 that bundled npm 10, and
@@ -340,12 +355,14 @@ E2E tests (`make test-e2e`) run on pushes to `main` only.
 |------|------|
 | First `minerva terms lemmatize --lang grc/lat` | LatinCy spaCy wheels (`grc_dep_web_sm`, `la_core_web_sm`) from HuggingFace. Stanza fallback only when LatinCy isn't installed. |
 | First `minerva embed` | `sentence-transformers` model download |
-| `[lemma]` extra install | All five spaCy model wheels — `de_core_news_sm`, `fr_core_news_sm`, `en_core_web_sm`, and the two LatinCy ones above (via `pyproject.toml`) |
+| `make install-lemma-models` | All five spaCy model wheels — `de_core_news_sm`, `fr_core_news_sm`, `en_core_web_sm`, and the two LatinCy ones above (from `lemma-models.txt`) |
 
-Install the models with `uv pip install -e '.[lemma]'`, **not** by pasting a
-wheel URL. `pyproject.toml` pins each one to an immutable URL (a commit SHA
-for the two HuggingFace wheels) plus a `#sha256=` fragment that uv verifies;
-a hand-written URL gets neither. HuggingFace `main` is a mutable branch and
+Install the models with `make install-lemma-models`, **not** by pasting a
+wheel URL, and again after every `uv sync`, which removes them. They moved out
+of `pyproject.toml` into `lemma-models.txt` in #282, so the `[lemma]` extra
+alone no longer installs them. `lemma-models.txt` pins each one to an
+immutable URL (a commit SHA for the two HuggingFace wheels) plus a `#sha256=`
+fragment that uv verifies; a hand-written URL gets neither. HuggingFace `main` is a mutable branch and
 does move — `la_core_web_sm-3.9.4` was pinned that way and has since been
 deleted upstream (#122).
 

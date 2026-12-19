@@ -477,7 +477,19 @@ jobs:
         # Deliberately unconditional on the cache step's outcome — this must
         # run even on a cache hit, because --with-deps installs OS packages
         # the cache doesn't cover.
-        run: npx playwright install --with-deps chromium
+        #
+        # Bounded, with a fallback (#911): an unreachable apt mirror once failed
+        # this step after ~10 minutes of timeouts, for over an hour, so a retry
+        # would not have helped. On a healthy run the image already has every
+        # shared library Chromium needs and apt adds only fonts and pango
+        # (~8s on a cache hit), so an apt failure installs the browser alone
+        # and says so. Pinned by tests/test_ci_install_chromium.py.
+        timeout-minutes: 8
+        run: |
+          if ! timeout 180 npx playwright install --with-deps chromium; then
+            echo "::warning title=Install Chromium::apt failed or timed out (#911); installed the browser without its system fonts"
+            npx playwright install chromium
+          fi
 
       - name: Browser tests (Playwright)
         run: |

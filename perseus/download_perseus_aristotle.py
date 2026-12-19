@@ -13,14 +13,11 @@ Per-work licensing may differ; read the TEI <publicationStmt> before redistribut
 
 from __future__ import annotations
 
-import argparse
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _dl import download_one, run_dltext_batches
-
-BASE = "https://www.perseus.tufts.edu/hopper/dltext"
+from _dl import dltext_main, download_one
 
 # One XML file per work. Greek suffix is always odd starting at 0045; English next id.
 ENGLISH_WORKS: list[tuple[str, str]] = [
@@ -49,56 +46,12 @@ GREEK_WORKS: list[tuple[str, str]] = [
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Fetch Aristotle TEI XML from Perseus dltext.")
-    ap.add_argument(
-        "--lang",
-        choices=("en", "gr", "both"),
-        default="en",
-        help="Which texts to download (default: en).",
-    )
-    ap.add_argument(
-        "--out",
-        type=Path,
-        default=Path(__file__).resolve().parent / "raw_xml_aristotle",
-        help="Output directory for XML files.",
-    )
-    ap.add_argument(
-        "--delay",
-        type=float,
-        default=1.5,
-        help="Seconds to sleep between HTTP requests (default: 1.5).",
-    )
-    ap.add_argument(
-        "--user-agent",
-        default=(
-            "perseus-corpus-fetch/1.0 (+personal research; respects Perseus terms; "
-            "contact: local user)"
-        ),
-        help="User-Agent header sent with each request.",
-    )
-    ap.add_argument(
-        "--skip-existing",
-        action="store_true",
-        help="Skip download if destination file already exists and is non-empty.",
-    )
-    args = ap.parse_args()
-    out: Path = args.out
-    out.mkdir(parents=True, exist_ok=True)
-
-    batches: list[tuple[str, list[tuple[str, str]]]] = []
-    if args.lang in ("en", "both"):
-        batches.append(("English", ENGLISH_WORKS))
-    if args.lang in ("gr", "both"):
-        batches.append(("Greek", GREEK_WORKS))
-
-    return run_dltext_batches(
-        base_url=BASE,
-        batches=batches,
-        out=out,
+    return dltext_main(
+        description=__doc__,
+        bundles={"en": ("English", ENGLISH_WORKS), "gr": ("Greek", GREEK_WORKS)},
+        default_lang="en",
+        default_out=Path(__file__).resolve().parent / "raw_xml_aristotle",
         filename=lambda stem: f"perseus_aristotle_{stem}.xml",
-        delay=args.delay,
-        user_agent=args.user_agent,
-        skip_existing=args.skip_existing,
         download_one_fn=download_one,
     )
 

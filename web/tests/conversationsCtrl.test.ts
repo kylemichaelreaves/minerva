@@ -204,6 +204,46 @@ describe("useConversations()", () => {
     dispose();
   });
 
+  // #852: a first question asked from the landing is a conversation with no
+  // route of its own until the stream's `meta` arrives. Leaving it before then
+  // must still bring the landing back and abort the request — through
+  // "New conversation" and through a plain navigate (the sidebar brand).
+  describe.each([
+    ["newConversation", (api: ReturnType<typeof useConversations>) => api.newConversation()],
+    [
+      "a plain navigate to the landing",
+      (_api: ReturnType<typeof useConversations>, r: ReturnType<typeof createTestRouting>) =>
+        r.navigate({ kind: "landing" }),
+    ],
+  ])("leaving a first question before its meta event via %s", (_label, leave) => {
+    it("shows the landing again and aborts the in-flight request", async () => {
+      let controller: AbortController | undefined;
+      askMinervaMock.mockImplementation(async (_text, deps) => {
+        controller = new AbortController();
+        deps.setInflightController(controller);
+        deps.setThinking(true);
+        await new Promise<never>(() => {
+          // No server event, ever: the stream's `meta` never arrives.
+        });
+      });
+      const routing = createTestRouting({ kind: "landing" });
+      const { api, dispose } = runConversations(routing);
+      await flush();
+      api.startFromLanding("What does Hegel mean by the owl of Minerva?");
+      commit();
+      expect(api.showLanding()).toBe(false);
+
+      leave(api, routing);
+      commit();
+
+      expect(api.showLanding()).toBe(true);
+      expect(api.messages()).toEqual([]);
+      expect(api.thinking()).toBe(false);
+      expect(must(controller).signal.aborted).toBe(true);
+      dispose();
+    });
+  });
+
   it("pickHistory clears chat scope and navigates to the thread", async () => {
     const routing = createTestRouting({ kind: "landing" });
     const { api, routing: r, dispose } = runConversations(routing);

@@ -17,8 +17,7 @@ def load_author_rules_from_yaml(spec_path: Path, *, prefix: str) -> tuple[Rule, 
         import yaml  # type: ignore[import-untyped]
     except ImportError as exc:
         raise RuntimeError(
-            "PyYAML not installed; install the lemma extras: "
-            "uv pip install -e '.[lemma]'"
+            "PyYAML not installed; install the lemma extras: uv pip install -e '.[lemma]'"
         ) from exc
 
     data: dict[str, Any] = yaml.safe_load(spec_path.read_text(encoding="utf-8"))

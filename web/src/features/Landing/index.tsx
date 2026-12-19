@@ -155,13 +155,10 @@ export default function Landing(props: LandingProps) {
             c={field}
             sendLabel="Begin"
             scopeChip={props.scopeChip}
-            hint={
-              isMobile() ? (
-                <span class="landing-mobile-hint">ask about a passage, a work, an author</span>
-              ) : (
-                <KeyHints hints={DESKTOP_HINTS} />
-              )
-            }
+            // No hint on phones: the key hints have no keyboard to teach, and
+            // the one line that replaced them never fit beside the pill and
+            // send at any phone width (#874). The placeholder asks the question.
+            hint={isMobile() ? undefined : <KeyHints hints={DESKTOP_HINTS} />}
           />
           <Show when={isMobile()}>
             <LandingNav {...props} />
