@@ -8,13 +8,7 @@
  * rejects, which is the failure mode `validateDeprel` already guards against.
  */
 import { describe, it, expect } from "vitest";
-import {
-  POS_TAGS,
-  POS_GROUPS,
-  filterPos,
-  isKnownPos,
-  posGloss,
-} from "~/Syntax/corrections/pos";
+import { POS } from "~/Syntax/corrections/pos";
 import { validateUpos } from "~/Syntax/corrections/validate";
 
 /** UD v2's closed inventory, spelled out so a drift shows as a diff. */
@@ -25,18 +19,18 @@ const UD_17 = [
 
 describe("the inventory", () => {
   it("is exactly UD's 17 tags", () => {
-    expect([...POS_TAGS].map((t) => t.name).sort()).toEqual([...UD_17].sort());
+    expect([...POS.all].map((t) => t.name).sort()).toEqual([...UD_17].sort());
   });
 
   it("groups every tag exactly once", () => {
-    const grouped = POS_GROUPS.flatMap((g) => g.tags.map((t) => t.name));
+    const grouped = POS.groups.flatMap((g) => g.rows.map((t) => t.name));
     expect(grouped.sort()).toEqual([...UD_17].sort());
     expect(new Set(grouped).size).toBe(grouped.length);
   });
 
   it("glosses every tag", () => {
     for (const tag of UD_17) {
-      expect(posGloss(tag), tag).toBeTruthy();
+      expect(POS.gloss(tag), tag).toBeTruthy();
     }
   });
 
@@ -44,41 +38,41 @@ describe("the inventory", () => {
     // PUNCT is the layout-critical tag: rows break after it and the field
     // bands split around it. Reusing `~/Reader/wordInfoMorph`'s 14-entry
     // display map would have silently made it unpickable.
-    expect(isKnownPos("PUNCT")).toBe(true);
-    expect(isKnownPos("SYM")).toBe(true);
-    expect(isKnownPos("X")).toBe(true);
+    expect(POS.has("PUNCT")).toBe(true);
+    expect(POS.has("SYM")).toBe(true);
+    expect(POS.has("X")).toBe(true);
   });
 
   it("rejects TIGER/STTS tags, which are shaped like UD tags", () => {
     for (const tiger of ["NN", "NE", "ADJA", "PRELS", "VVFIN", "ART", "APPR"]) {
-      expect(isKnownPos(tiger), tiger).toBe(false);
+      expect(POS.has(tiger), tiger).toBe(false);
     }
   });
 });
 
-describe("filterPos", () => {
+describe("POS.filter", () => {
   it("returns every group when the query is empty", () => {
-    expect(filterPos("")).toEqual(POS_GROUPS);
+    expect(POS.filter("")).toEqual(POS.groups);
   });
 
   it("matches on the tag name, case-insensitively", () => {
-    const names = filterPos("propn").flatMap((g) => g.tags.map((t) => t.name));
+    const names = POS.filter("propn").flatMap((g) => g.rows.map((t) => t.name));
     expect(names).toEqual(["PROPN"]);
   });
 
   it("matches on the gloss, so a corrector can type what they mean", () => {
-    const names = filterPos("proper").flatMap((g) => g.tags.map((t) => t.name));
+    const names = POS.filter("proper").flatMap((g) => g.rows.map((t) => t.name));
     expect(names).toContain("PROPN");
   });
 
   it("drops groups that filter down to nothing", () => {
-    for (const group of filterPos("verb")) {
-      expect(group.tags.length).toBeGreaterThan(0);
+    for (const group of POS.filter("verb")) {
+      expect(group.rows.length).toBeGreaterThan(0);
     }
   });
 
   it("returns nothing for a TIGER tag, so there is nothing to commit", () => {
-    expect(filterPos("PRELS").flatMap((g) => g.tags)).toEqual([]);
+    expect(POS.filter("PRELS").flatMap((g) => g.rows)).toEqual([]);
   });
 });
 

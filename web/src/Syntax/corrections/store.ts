@@ -11,6 +11,9 @@ import { createScopedSignal } from "~/Syntax/chunkScoped";
 import { applyCorrections, type Correction } from "./apply";
 import { validateDeprel, validateHead, validateUpos, type Refusal } from "./validate";
 
+/** The edits that set a token field from a closed inventory. */
+export type LabelKind = "deprel" | "upos";
+
 // The optimistic correction queue.
 //
 // Correcting a tree is hand labour done at speed — relabel, look, relabel —
@@ -165,6 +168,32 @@ export function createCorrectionStore(
     }
   }
 
+  /** The two label edits, which differ only in which inventory checks the
+   *  value (#887). `reattach` is not one of them: a head is checked against
+   *  the tree's structure, not a list. */
+  const VALIDATE: Record<LabelKind, (value: string) => Refusal | null> = {
+    deprel: validateDeprel,
+    upos: validateUpos,
+  };
+
+  /** Refuse before the round trip on a value outside the inventory, so the
+   *  realistic mistake (a TIGER tag from the adjacent column, #253) never
+   *  reaches the wire. */
+  function setField(
+    kind: LabelKind,
+    sentOrd: number,
+    tokId: number,
+    value: string,
+  ): Promise<boolean> {
+    const bad = VALIDATE[kind](value);
+    if (bad !== null) {
+      refuse({ ...bad, tokens: [tokId] });
+      return Promise.resolve(false);
+    }
+    const before = tokensOf(sentOrd).find((t) => t.id === tokId);
+    return commit({ sentOrd, tokId, kind, toVal: value, fromVal: before?.[kind] ?? null });
+  }
+
   return {
     /** The materialised tree. */
     sentences,
@@ -181,21 +210,13 @@ export function createCorrectionStore(
     /** How many tokens in a sentence carry a hand correction. */
     correctedTokens: (sentOrd: number) => tokensOf(sentOrd).filter((t) => t.corrected).length,
 
+    /** Set a label field from its closed inventory. Returns whether the
+     *  edit stuck. `relabel` and `retag` are this, named. */
+    setField,
+
     /** Relabel one token. Returns whether the edit stuck. */
-    async relabel(sentOrd: number, tokId: number, deprel: string): Promise<boolean> {
-      const bad = validateDeprel(deprel);
-      if (bad !== null) {
-        refuse({ ...bad, tokens: [tokId] });
-        return false;
-      }
-      const before = tokensOf(sentOrd).find((t) => t.id === tokId);
-      return commit({
-        sentOrd,
-        tokId,
-        kind: "deprel",
-        toVal: deprel,
-        fromVal: before?.deprel ?? null,
-      });
+    relabel(sentOrd: number, tokId: number, deprel: string): Promise<boolean> {
+      return setField("deprel", sentOrd, tokId, deprel);
     },
 
     /**
@@ -205,20 +226,8 @@ export function createCorrectionStore(
      * realistic mistake is a TIGER tag from the adjacent column and those are
      * shaped exactly like UD tags (#253).
      */
-    async retag(sentOrd: number, tokId: number, upos: string): Promise<boolean> {
-      const bad = validateUpos(upos);
-      if (bad !== null) {
-        refuse({ ...bad, tokens: [tokId] });
-        return false;
-      }
-      const before = tokensOf(sentOrd).find((t) => t.id === tokId);
-      return commit({
-        sentOrd,
-        tokId,
-        kind: "upos",
-        toVal: upos,
-        fromVal: before?.upos ?? null,
-      });
+    retag(sentOrd: number, tokId: number, upos: string): Promise<boolean> {
+      return setField("upos", sentOrd, tokId, upos);
     },
 
     /** Reattach one token to a new head. `0` makes it the sentence root. */
