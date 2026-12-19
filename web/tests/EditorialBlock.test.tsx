@@ -1,4 +1,5 @@
-import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { describe, expect, it } from "vitest";
 import { flush } from "solid-js";
 import { EditorialBlock } from "~/Reader/components/EditorialBlock";

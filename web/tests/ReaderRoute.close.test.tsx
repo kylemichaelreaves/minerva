@@ -3,7 +3,8 @@
 // covered end-to-end in readerEscape.test.tsx; this pins the other exit.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 
 interface StubReaderProps {
   workSlug: string;

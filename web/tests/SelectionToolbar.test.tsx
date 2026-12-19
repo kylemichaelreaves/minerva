@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, fireEvent } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { SelectionToolbar } from "~/Reader/components/SelectionToolbar";
 import { must } from "./helpers/must";
 

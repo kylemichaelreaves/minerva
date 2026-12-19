@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { describe, expect, it, vi } from "vitest";
 import { MobileFooterLinks } from "~/Network/components/MobileFooterLinks";
 

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { flush } from "solid-js";
 import { Atlas } from "~/Network/components/Atlas";
 import type { LandingStats } from "~/api/landingApi";

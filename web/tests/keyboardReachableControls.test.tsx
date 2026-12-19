@@ -13,7 +13,8 @@
 // and its tooltip), and WordRun, which needs a design of its own. Each carries
 // an eslint-disable naming its reason; eslint.mouseOnly.js is the gate.
 
-import { fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { render, screen, waitFor, within } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LemmaDetailResponse } from "~/api/concordanceApi";

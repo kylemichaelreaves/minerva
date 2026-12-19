@@ -12,7 +12,8 @@
 // because the point is that the *shell* answers the click — a card-level test
 // cannot distinguish "the shell dismisses" from "this card wired its own".
 
-import { render, fireEvent } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import type { JSX } from "@solidjs/web";
 import { describe, expect, it, vi } from "vitest";
 import PopoverCard from "~/components/primitives/PopoverCard";

@@ -9,7 +9,8 @@
  *  absent means NOT MEASURED, and must not render as "0ms, waiting" — that
  *  would state a measurement nobody took.
  */
-import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { RequestLedger } from "../src/Metrics/RequestLedger";

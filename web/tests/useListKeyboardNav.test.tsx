@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import {
   isActivatableTarget,
   isEditableTarget,

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { ActiveFilterStrip } from "~/Concordance/components/ActiveFilterStrip";
 import { must } from "./helpers/must";
 

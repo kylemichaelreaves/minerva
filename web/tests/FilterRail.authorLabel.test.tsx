@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { FilterRail } from "~/Concordance/components/FilterRail";
 import type { ConcScope, LemmaDetailResponse } from "~/api/concordanceApi";
 import { must } from "./helpers/must";

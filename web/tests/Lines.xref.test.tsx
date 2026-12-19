@@ -5,7 +5,8 @@
 // belongs to plus the marker's rect, which is what anchors the ReferenceCard.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@solidjs/testing-library";
+import { render } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { Lines } from "~/Reader/components/Lines";
 import type { SourceChunk } from "~/utils/types";
 import { must } from "./helpers/must";

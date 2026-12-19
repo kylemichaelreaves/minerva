@@ -5,7 +5,8 @@
 // translating German into German is a no-op.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@solidjs/testing-library";
+import { render, screen } from "@solidjs/testing-library";
+import { fireEvent } from "./helpers/settledFireEvent";
 import { RailContent } from "~/Reader/components/Rail";
 import type { RailState } from "~/Reader/types";
 
