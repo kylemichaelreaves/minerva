@@ -28,7 +28,7 @@
 
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
-import { useClickOutside } from "~/hooks/useClickOutside";
+import { createDisclosure } from "~/hooks/createDisclosure";
 import { useMobile } from "~/hooks/useMobile";
 import { matchesQuery } from "~/utils/searchFold";
 import "~/components/primitives/Select.css";
@@ -204,12 +204,17 @@ export function Select(props: SelectProps): JSX.Element {
     if (activeIdx() >= 0) commit(activeIdx());
   };
 
-  useClickOutside(
-    () => rootRef,
-    isOpen,
-    () => closePanel(false),
-    { event: "pointerdown", capture: true },
-  );
+  // Outside click through the shared disclosure (#981). Escape stays in the
+  // combobox keydown below, so only the focused control answers it, and the
+  // open state stays here, because opening seeds the highlight.
+  createDisclosure({
+    root: () => rootRef,
+    open: isOpen,
+    onClose: () => {
+      closePanel(false);
+    },
+    escape: false,
+  });
 
   // Keep the active option in view.
   // scrollIntoView so the *page* never scrolls when arrowing through

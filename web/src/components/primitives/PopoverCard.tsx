@@ -2,11 +2,9 @@ import { createSignal } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import "~/components/primitives/popovercard.css";
 import { POPOVER_CARD_WIDTH } from "~/utils/popoverPosition";
-import { useClickOutside } from "~/hooks/useClickOutside";
+import { createDisclosure } from "~/hooks/createDisclosure";
 import { useDialogFocus } from "~/hooks/useDialogFocus";
-import { useEscape } from "~/hooks/useEscape";
 import { usePopoverPosition } from "~/hooks/usePopoverPosition";
-import { useSuspendedSubtree } from "~/hooks/suspendedSubtree";
 
 export interface PopoverCardProps {
   anchor: DOMRect;
@@ -42,36 +40,27 @@ export default function PopoverCard(props: PopoverCardProps) {
     }),
   );
 
-  useEscape(() => {
-    props.onClose();
+  // Dismissal by Escape and by clicking away, owned by the shell rather than
+  // the caller (#356). It was wired per-caller until then, and only
+  // `useTermCard` ever wired the click — so `ReferenceCard`, whose header
+  // comment claimed the affordance and whose `XrefMarker` claimed to defend
+  // against it, never had it. Owning it here is what stops a third popover
+  // repeating that.
+  //
+  // Through `createDisclosure` since #981, in its caller-owned shape: the card
+  // is mounted only while open, so it is always open from in here, and a close
+  // is reported back through `onClose`. The hook gates both listeners on the
+  // Reader's suspension (#352). No `trigger`: focus is `useDialogFocus`'s job.
+  createDisclosure({
+    root: cardRef,
+    open: () => true,
+    onClose: () => {
+      props.onClose();
+    },
+    event: "mousedown",
+    ignore: (target) => (target as Element).closest(props.anchorSelector) != null,
   });
   useDialogFocus(cardRef, () => true);
-
-  // Dismissal by clicking away, owned by the shell rather than the caller
-  // (#356). It was wired per-caller until then, and only `useTermCard` ever
-  // wired it — so `ReferenceCard`, whose header comment claimed the
-  // affordance and whose `XrefMarker` claimed to defend against it, never had
-  // it. Owning it here is what stops a third popover repeating that.
-  //
-  // The suspension gate is folded into `isActive` rather than read inside
-  // `useClickOutside`, unlike `useEscape` and `useDialogFocus` which consult
-  // the context themselves. `useClickOutside` is shared with
-  // `components/Select.tsx`, which the concordance renders and which must stay
-  // live while the Reader behind it is suspended, so the hook stays
-  // context-free and `Select` stays provably unaffected (#352). The card is
-  // only mounted while open, so "mounted and not suspended" is the whole
-  // active condition.
-  const suspended = useSuspendedSubtree();
-  useClickOutside(
-    cardRef,
-    () => !suspended(),
-    () => props.onClose(),
-    {
-      event: "mousedown",
-      capture: true,
-      ignore: (target) => (target as Element).closest(props.anchorSelector) != null,
-    },
-  );
 
   const width = () => props.width ?? POPOVER_CARD_WIDTH;
   const shellClass = () =>
