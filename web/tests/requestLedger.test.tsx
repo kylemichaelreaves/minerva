@@ -106,3 +106,25 @@ describe("RequestLedger", () => {
     expect(await screen.findByText(/couldn't load/i)).toBeTruthy();
   });
 });
+
+describe("RequestLedger failure (#880)", () => {
+  it("reports a failed load as an alert that carries the reason", async () => {
+    // The other Metrics panels render `.metrics-error role="alert"` with the
+    // error text; the ledger's copy had drifted to a bare paragraph with
+    // neither, so a screen reader never heard it and nobody saw why.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: false,
+        status: 500,
+        statusText: "Internal Server Error",
+        json: () => Promise.resolve({ error: "database is locked" }),
+        text: () => Promise.resolve('{"error":"database is locked"}'),
+      }),
+    );
+    render(() => <RequestLedger window="24h" />);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't load requests");
+    expect(alert.textContent).toContain("database is locked");
+  });
+});

@@ -9,6 +9,7 @@
 // `App()`).
 
 import { createEffect, createSignal, onSettled } from "solid-js";
+import { STORAGE_KEYS, readString, writeString } from "~/utils/storage";
 import type { AccentDef, AccentKey, Theme } from "~/utils/types";
 
 // Accent palettes. The bronze/lapis alternatives that once lived
@@ -22,10 +23,8 @@ export const ACCENTS: Record<AccentKey, AccentDef> = {
   },
 };
 
-const STORAGE_KEY = "minerva:theme";
-
 function readInitialTheme(): Theme {
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved = readString(STORAGE_KEYS.theme);
   if (saved === "light" || saved === "dark") return saved;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
@@ -36,7 +35,7 @@ function readInitialOverride(): boolean {
   // initial `createEffect` writes a value to localStorage. Only the two
   // valid theme strings count as a real override; an empty / corrupted
   // entry is treated as "no preference" so OS-theme changes propagate.
-  const saved = localStorage.getItem(STORAGE_KEY);
+  const saved = readString(STORAGE_KEYS.theme);
   return saved === "light" || saved === "dark";
 }
 
@@ -64,7 +63,7 @@ export function useTheme(accentKey: AccentKey): ThemeApi {
     () => ({ t: theme(), persist: userOverrode() }),
     ({ t, persist }) => {
       document.documentElement.setAttribute("data-theme", t);
-      if (persist) localStorage.setItem(STORAGE_KEY, t);
+      if (persist) writeString(STORAGE_KEYS.theme, t);
       applyAccent(t, accentKey);
     },
   );

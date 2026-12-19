@@ -7,7 +7,7 @@ import {
   type MetricWindow,
 } from "../api/metricsApi";
 import { cpuVerdict } from "./cpu";
-import { createAsyncState } from "~/hooks/createAsyncState";
+import { createAsyncState, errorText } from "~/hooks/createAsyncState";
 import { onActivateKey } from "~/utils/activateKey";
 
 /** One row per request, from `request_spans` (#619).
@@ -154,8 +154,12 @@ export function RequestLedger(props: { window: MetricWindow }) {
         </Show>
       </div>
 
-      <Show when={failed()}>
-        <p class="mledger-msg">Couldn't load requests.</p>
+      <Show when={errorText(rows)}>
+        {(text) => (
+          <div class="metrics-error" role="alert">
+            Couldn't load requests: {text()}
+          </div>
+        )}
       </Show>
 
       <Show when={!failed() && !rows.firstLoad() && !rows.refreshing() && list().length === 0}>

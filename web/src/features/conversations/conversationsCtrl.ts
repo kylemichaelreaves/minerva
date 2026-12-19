@@ -26,6 +26,7 @@ import {
 } from "~/features/conversations/conversationsHydrate";
 import type { Route, RoutingApi } from "~/routing";
 import type { HistoryItem, Turn, UserTurn } from "~/utils/types";
+import { STORAGE_KEYS, readString, removeKey } from "~/utils/storage";
 
 /** Active chat retrieval scope — a single work the next turns are
  * restricted to. Seeded when leaving the Reader; shown as a dismissible
@@ -262,8 +263,8 @@ export function useConversations(routing: RoutingApi): ConversationsApi {
     const original = history();
     const originalIndex = original.findIndex((h) => h.id === target.id);
     setHistory((hs) => hs.filter((h) => h.id !== target.id));
-    if (localStorage.getItem("minerva:last-conversation") === target.id) {
-      localStorage.removeItem("minerva:last-conversation");
+    if (readString(STORAGE_KEYS.lastConversation) === target.id) {
+      removeKey(STORAGE_KEYS.lastConversation);
     }
     if (wasActive) {
       routing.navigate({ kind: "landing" });

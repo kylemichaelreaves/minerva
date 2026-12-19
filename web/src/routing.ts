@@ -218,6 +218,49 @@ interface RouteRule {
   build: (m: RegExpExecArray, qs: URLSearchParams) => Route;
 }
 
+/** The top-level surface a route renders on (#883). Several route kinds
+ *  share one — the network drilldowns render inside the network surface,
+ *  a lemma concordance inside the concordance. */
+export type Surface =
+  "landing" | "chat" | "reader" | "concordance" | "network" | "refs" | "metrics";
+
+/** The one classification of route kinds. Exhaustive: a new kind fails
+ *  tsc here instead of silently falling through to the chat surface, which
+ *  happened twice with per-surface predicates (`#/metrics` in both
+ *  `AppRoutes` and the mobile top bar). */
+export function surfaceOf(route: Route): Surface {
+  switch (route.kind) {
+    case "landing":
+      return "landing";
+    case "conversation":
+      return "chat";
+    case "reader":
+      return "reader";
+    case "refs":
+    case "refs-review":
+      return "refs";
+    case "network":
+    case "network-arc":
+    case "network-coverage":
+      return "network";
+    case "concordance":
+    case "concordance-lemma":
+      return "concordance";
+    case "metrics":
+      return "metrics";
+    default: {
+      const unhandled: never = route;
+      throw new Error(`surfaceOf: unhandled route ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/** A network drilldown: full bleed, with its own "← Network" back bar, so
+ *  the mobile top bar steps aside. */
+export function isDrilldown(route: Route): boolean {
+  return route.kind === "network-arc" || route.kind === "network-coverage";
+}
+
 const LANDING: Route = { kind: "landing" };
 
 /** A query parameter, with absence as `undefined` rather than `null`. */

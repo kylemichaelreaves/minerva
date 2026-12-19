@@ -184,11 +184,15 @@ describe("every route kind has a constructor outside the router", () => {
   };
 
   it("does not count a mere mention as a constructor", () => {
-    // Pins the distinction the first draft got wrong. `App.tsx` names these
-    // kinds without ever navigating to one.
-    const appTsx = appFiles.find((f) => f.rel === "App.tsx");
-    expect(appTsx?.text).toContain(`"network-arc"`);
-    expect(constructorsOf("network-arc").some((w) => w.startsWith("App.tsx"))).toBe(false);
+    // Pins the distinction the first draft got wrong. The mobile top bar
+    // compares against this kind without ever navigating to one. (The
+    // example was `App.tsx`'s network-drilldown checks until #883 folded
+    // those into `surfaceOf`.)
+    const topBar = appFiles.find((f) => f.rel === "hooks/useMobileTopBarConfig.tsx");
+    expect(topBar?.text).toContain(`"concordance-lemma"`);
+    expect(
+      constructorsOf("concordance-lemma").some((w) => w.startsWith("hooks/useMobileTopBarConfig")),
+    ).toBe(false);
   });
 
   for (const kind of kinds) {

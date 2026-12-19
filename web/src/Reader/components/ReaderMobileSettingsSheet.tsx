@@ -2,8 +2,8 @@ import { For, createSignal, onSettled } from "solid-js";
 import type { TargetLang } from "~/utils/types";
 import { MobileSheet } from "~/components/shell/MobileSheet";
 import { TargetLangToggle } from "~/Reader/components/TargetLangToggle";
+import { STORAGE_KEYS, readString, writeString } from "~/utils/storage";
 
-const STORAGE_KEY = "minerva-reader-text-scale";
 const SCALES = [
   { key: "s", label: "S", size: "16px" },
   { key: "m", label: "M", size: "18.5px" },
@@ -19,7 +19,7 @@ export function ReaderMobileSettingsSheet(props: {
   const [scale, setScale] = createSignal<(typeof SCALES)[number]["key"]>("m");
 
   onSettled(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
+    const saved = readString(STORAGE_KEYS.readerTextScale);
     const match = SCALES.find((s) => s.key === saved);
     if (match) {
       setScale(match.key);
@@ -29,7 +29,7 @@ export function ReaderMobileSettingsSheet(props: {
 
   function pickScale(item: (typeof SCALES)[number]) {
     setScale(item.key);
-    localStorage.setItem(STORAGE_KEY, item.key);
+    writeString(STORAGE_KEYS.readerTextScale, item.key);
     document.documentElement.style.setProperty("--reader-text-size", item.size);
   }
 

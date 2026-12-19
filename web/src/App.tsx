@@ -13,7 +13,7 @@ import "~/styles/mobile.css";
 import "~/styles/mobile-sheet.css";
 import Toasts from "~/components/primitives/Toasts";
 import { useTheme } from "~/theme";
-import { useRouting } from "~/routing";
+import { isDrilldown, surfaceOf, useRouting } from "~/routing";
 import { useConversations } from "~/features/conversations/conversationsCtrl";
 import { useReader } from "~/Reader/readerCtrl";
 import { slugify } from "~/slug";
@@ -79,18 +79,9 @@ function AppShell() {
     return h ? h.title : null;
   });
 
-  const onRefs = createMemo(() => {
-    const k = routing.route().kind;
-    return k === "refs" || k === "refs-review";
-  });
-  // `onNetwork` covers the main network view + its two drilldown
-  // routes (chronological arc + verification coverage) so they share
-  // a Show-branch in AppRoutes. The MobileTopBar suppresses itself on
-  // these routes — each drilldown carries its own back-bar.
-  const onNetwork = createMemo(() => {
-    const k = routing.route().kind;
-    return k === "network" || k === "network-arc" || k === "network-coverage";
-  });
+  // Which surface the route renders on (#883): the network drilldowns share
+  // the network surface, a lemma concordance the concordance one.
+  const surface = createMemo(() => surfaceOf(routing.route()));
   // The syntax overlay is a modifier on the reader route, not a route of its
   // own (#342) — so the Reader stays mounted underneath it and keeps its
   // window, its scroll position and its card / rail / selection state. Full
@@ -101,15 +92,6 @@ function AppShell() {
     return r.kind === "reader" ? r.syntaxChunkId : undefined;
   });
   const onSyntax = createMemo(() => syntaxChunkId() !== undefined);
-  const onConcordance = createMemo(() => {
-    const k = routing.route().kind;
-    return k === "concordance" || k === "concordance-lemma";
-  });
-  // Only consumed by `useMobileTopBarConfig` below — `AppRoutes` matches
-  // `#/metrics` directly off `route().kind` since it has no drilldown
-  // siblings the way network/refs do, so it doesn't need this threaded
-  // through as a prop the way `onNetwork`/`onRefs`/`onConcordance` are.
-  const onMetrics = createMemo(() => routing.route().kind === "metrics");
 
   const readerWorkInfo = createMemo<{ author: string; title: string } | null>(
     () => {
@@ -135,10 +117,6 @@ function AppShell() {
     reader,
     conversations,
     conversationTitle: () => conversationTitle(),
-    onRefs: () => onRefs(),
-    onNetwork: () => onNetwork(),
-    onConcordance: () => onConcordance(),
-    onMetrics: () => onMetrics(),
     readerWorkInfo: () => readerWorkInfo(),
   });
 
@@ -189,8 +167,7 @@ function AppShell() {
           when={
             isMobile() &&
             !conversations.showLanding() &&
-            routing.route().kind !== "network-arc" &&
-            routing.route().kind !== "network-coverage" &&
+            !isDrilldown(routing.route()) &&
             !onSyntax()
           }
         >
@@ -212,9 +189,7 @@ function AppShell() {
           sidebarCollapsed={sidebarCollapsed()}
           setSidebarCollapsed={setSidebarCollapsed}
           conversationTitle={conversationTitle}
-          onRefs={onRefs}
-          onNetwork={onNetwork}
-          onConcordance={onConcordance}
+          surface={surface}
           openSourceInReader={openSourceInReader}
           onScrollChange={setScrolled}
           marginNotes={MARGIN_NOTES}

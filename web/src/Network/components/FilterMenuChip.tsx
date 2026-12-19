@@ -1,6 +1,5 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
-import { useClickOutside } from "~/hooks/useClickOutside";
-import { useEscape } from "~/hooks/useEscape";
+import { For, Show, createMemo } from "solid-js";
+import { createDisclosure } from "~/hooks/createDisclosure";
 
 export function FilterMenuChip(props: {
   label: string;
@@ -11,25 +10,23 @@ export function FilterMenuChip(props: {
   onToggle: (key: string) => void;
   onClear: () => void;
 }) {
-  const [open, setOpen] = createSignal(false);
   let wrapEl: HTMLDivElement | undefined;
-
-  useClickOutside(
-    () => wrapEl,
-    open,
-    () => setOpen(false),
-    { event: "mousedown" },
-  );
-
-  useEscape(() => setOpen(false), open);
+  let triggerEl: HTMLButtonElement | undefined;
+  const { open, toggle } = createDisclosure({
+    root: () => wrapEl,
+    trigger: () => triggerEl,
+  });
 
   const selectedSet = createMemo(() => new Set(props.selected));
 
   return (
     <div class="net-chip-wrap" ref={wrapEl}>
       <button
+        ref={triggerEl}
         class={["net-chip", { active: props.active }]}
-        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open() ? "true" : "false"}
+        onClick={toggle}
         title={`${props.label} filter`}
       >
         <span class="lbl">{props.label}</span>
@@ -44,7 +41,7 @@ export function FilterMenuChip(props: {
               <button onClick={() => props.onClear()}>Clear</button>
             </Show>
           </div>
-          <div class="net-menu-list">
+          <div class="net-menu-list" role="menu" aria-label={`${props.label} filter`}>
             <For
               each={props.options}
               fallback={
@@ -63,10 +60,14 @@ export function FilterMenuChip(props: {
                 const on = () => selectedSet().has(opt.key);
                 return (
                   <button
+                    role="menuitemcheckbox"
+                    aria-checked={on() ? "true" : "false"}
                     class={["net-menu-item", { on: on() }]}
                     onClick={() => props.onToggle(opt.key)}
                   >
-                    <span class="mark">{on() ? "✓" : " "}</span>
+                    <span class="mark" aria-hidden="true">
+                      {on() ? "✓" : " "}
+                    </span>
                     <span>{opt.label}</span>
                     <span class="hint" />
                   </button>

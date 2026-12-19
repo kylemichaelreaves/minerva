@@ -25,6 +25,7 @@
 // readable while `isPending` reports the refetch.
 
 import { createDeferred, createMemo, isPending } from "solid-js";
+import { errorMessage } from "~/utils/util";
 
 export type Settled<T> =
   /** The source returned `undefined`: nothing has been asked for. */
@@ -102,4 +103,13 @@ export function createAsyncState<S, T>(
       return (status === "ok" || status === "error") && pending();
     },
   };
+}
+
+/** The message to render for a failed fetch, or `undefined` while it has not
+ *  failed. Each panel shows its own inline error rather than handing it to the
+ *  surface boundary — the reason `createAsyncState` reports failure as a value
+ *  — and this narrows that `unknown` to the text the JSX needs (#880). */
+export function errorText(state: Pick<AsyncState<unknown>, "error">): string | undefined {
+  const err = state.error();
+  return err === undefined ? undefined : errorMessage(err);
 }

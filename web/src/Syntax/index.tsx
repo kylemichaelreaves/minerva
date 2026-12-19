@@ -14,6 +14,7 @@ import { fromApi } from "~/Syntax/corrections/apply";
 import { createCorrectionStore, httpTransport } from "~/Syntax/corrections/store";
 import { legalHeads } from "~/Syntax/corrections/validate";
 import "~/Syntax/syntax.css";
+import { hasModifier, isEditableTarget } from "~/utils/keys";
 
 // The close-reading overlay: one chunk's syntax, full-bleed off the Reader,
 // following the `#/network/arc` drilldown pattern.
@@ -309,77 +310,100 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
   // While a token is lifted the same arrows aim the reattachment instead: the
   // gesture is modal, and the status bar says so.
   onSettled(() => {
+    const onEscape = () => {
+      if (lifted() !== null) cancelReattach();
+      else if (store.refusal() !== null) store.clearRefusal();
+      else if (selected() !== null) setSelected(null);
+      else props.onClose();
+    };
+
+    // While a token is lifted the arrows aim the reattachment instead.
+    const onLiftedKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+        e.preventDefault();
+        aim(1);
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+        e.preventDefault();
+        aim(-1);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        void commitReattach();
+      } else if ((e.key === "r" || e.key === "R") && (e.altKey || e.metaKey)) {
+        // ⌥R — straight to the root, the one target that is nowhere on the
+        // row and would otherwise need arrowing past every token.
+        e.preventDefault();
+        setProposed(0);
+        // The root, by argument: `proposed()` still reads the old aim until
+        // the write above is flushed.
+        void commitReattach(0);
+      }
+    };
+
+    /** The token a token-level key acts on, or null when none is focused. */
+    const target = () => selected() ?? focused();
+    // Each returns whether it used the key; only a used key is
+    // preventDefault-ed, so L/R/P with no token focused stay the browser's.
+    const browseKeys: Record<string, () => boolean> = {
+      ArrowRight: () => {
+        moveFocus(1);
+        return true;
+      },
+      ArrowLeft: () => {
+        moveFocus(-1);
+        return true;
+      },
+      ArrowDown: () => {
+        setSentOrd((n) => Math.min(n + 1, sentences().length - 1));
+        return true;
+      },
+      ArrowUp: () => {
+        setSentOrd((n) => Math.max(n - 1, 0));
+        return true;
+      },
+      l: () => {
+        const id = target();
+        if (id === null) return false;
+        setSelected(id);
+        setPicker("relation");
+        return true;
+      },
+      r: () => {
+        const id = target();
+        if (id === null) return false;
+        lift(id);
+        return true;
+      },
+      p: () => {
+        const id = target();
+        if (id === null) return false;
+        setSelected(id);
+        setPicker("pos");
+        return true;
+      },
+      // Needs no selection: the fields are a property of the sentence, not
+      // of whatever token happens to be under the cursor.
+      f: () => {
+        setShowFields((on) => !on);
+        return true;
+      },
+    };
+
     const onKey = (e: KeyboardEvent) => {
       if (picker() !== null) return;
-
       if (e.key === "Escape") {
-        if (lifted() !== null) cancelReattach();
-        else if (store.refusal() !== null) store.clearRefusal();
-        else if (selected() !== null) setSelected(null);
-        else props.onClose();
+        onEscape();
         return;
       }
-
+      // A field keeps its own keystrokes (#885).
+      if (isEditableTarget(e.target)) return;
       if (lifted() !== null) {
-        if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-          e.preventDefault();
-          aim(1);
-        } else if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-          e.preventDefault();
-          aim(-1);
-        } else if (e.key === "Enter") {
-          e.preventDefault();
-          void commitReattach();
-        } else if ((e.key === "r" || e.key === "R") && (e.altKey || e.metaKey)) {
-          // ⌥R — straight to the root, the one target that is nowhere on the
-          // row and would otherwise need arrowing past every token.
-          e.preventDefault();
-          setProposed(0);
-          // The root, by argument: `proposed()` still reads the old aim until
-          // the write above is flushed.
-          void commitReattach(0);
-        }
+        onLiftedKey(e);
         return;
       }
-
-      if (e.key === "ArrowRight") {
-        e.preventDefault();
-        moveFocus(1);
-      } else if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        moveFocus(-1);
-      } else if (e.key === "ArrowDown") {
-        e.preventDefault();
-        setSentOrd((n) => Math.min(n + 1, sentences().length - 1));
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        setSentOrd((n) => Math.max(n - 1, 0));
-      } else if (e.key === "l" || e.key === "L") {
-        const id = selected() ?? focused();
-        if (id !== null) {
-          e.preventDefault();
-          setSelected(id);
-          setPicker("relation");
-        }
-      } else if (e.key === "r" || e.key === "R") {
-        const id = selected() ?? focused();
-        if (id !== null) {
-          e.preventDefault();
-          lift(id);
-        }
-      } else if (e.key === "p" || e.key === "P") {
-        const id = selected() ?? focused();
-        if (id !== null) {
-          e.preventDefault();
-          setSelected(id);
-          setPicker("pos");
-        }
-      } else if (e.key === "f" || e.key === "F") {
-        // Needs no selection: the fields are a property of the sentence, not
-        // of whatever token happens to be under the cursor.
-        e.preventDefault();
-        setShowFields((on) => !on);
-      }
+      // ⌘F, ⌃L and the like are the browser's, not the overlay's (#885).
+      if (hasModifier(e)) return;
+      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (browseKeys[key]?.() === true) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => {

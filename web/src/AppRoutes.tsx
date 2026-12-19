@@ -10,7 +10,7 @@ import { RefsRoute } from "~/routes/RefsRoute";
 import type { RouteContextProps } from "~/routes/types";
 import type { useConversations } from "~/features/conversations/conversationsCtrl";
 import type { useReader } from "~/Reader/readerCtrl";
-import type { useRouting } from "~/routing";
+import type { Surface, useRouting } from "~/routing";
 import type { useTheme } from "~/theme";
 
 export interface AppRoutesProps {
@@ -22,9 +22,7 @@ export interface AppRoutesProps {
   sidebarCollapsed: boolean;
   setSidebarCollapsed: (v: boolean | ((c: boolean) => boolean)) => void;
   conversationTitle: () => string | null;
-  onRefs: () => boolean;
-  onNetwork: () => boolean;
-  onConcordance: () => boolean;
+  surface: () => Surface;
   openSourceInReader: (workTitle: string, chunkId: string) => void;
   onScrollChange: (scrolled: boolean) => void;
   marginNotes: boolean;
@@ -157,32 +155,22 @@ export function AppRoutes(props: AppRoutesProps) {
             </SurfaceErrorBoundary>
           }
         >
-          <Match when={props.onConcordance()}>
+          <Match when={props.surface() === "concordance"}>
             <SurfaceErrorBoundary label="The concordance">
               <ConcordanceRoute {...ctx} />
             </SurfaceErrorBoundary>
           </Match>
-          <Match when={props.onNetwork()}>
+          <Match when={props.surface() === "network"}>
             <SurfaceErrorBoundary label="The network view">
               <NetworkRoute {...ctx} />
             </SurfaceErrorBoundary>
           </Match>
-          <Match when={props.onRefs()}>
+          <Match when={props.surface() === "refs"}>
             <SurfaceErrorBoundary label="Cross-references">
               <RefsRoute {...ctx} />
             </SurfaceErrorBoundary>
           </Match>
-          {/* Single-kind route (no drilldown siblings the way network/refs
-              have), so it's matched directly off `route().kind` rather than
-              through an `onMetrics` prop threaded from `App.tsx` — nothing
-              else in THIS switch needs it. That is not the same as "no
-              cross-cutting concern" (an earlier version of this comment
-              claimed that, and it was wrong): `useMobileTopBarConfig` has
-              its own `onMetrics`, wired from `App.tsx`, so the mobile top
-              bar shows "Observability" instead of falling through to the
-              chat title/search action — a review caught it falling through
-              before this was added. */}
-          <Match when={props.routing.route().kind === "metrics"}>
+          <Match when={props.surface() === "metrics"}>
             <SurfaceErrorBoundary label="Observability">
               <MetricsRoute {...ctx} />
             </SurfaceErrorBoundary>
