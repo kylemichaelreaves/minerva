@@ -6,6 +6,10 @@
     "npm": ">=11.12.1"
   },
   "packageManager": "npm@11.12.1",
+  "allowScripts": {
+    "esbuild": false,
+    "fsevents": false
+  },
   "version": "0.1.0",
   "type": "module",
   "scripts": {
@@ -25,6 +29,7 @@
     "test:e2e": "vitest run tests/e2e --no-file-parallelism",
     "test:coverage": "vitest run --exclude 'tests/e2e/**' --coverage",
     "test:browser": "playwright test",
+    "test:storybook": "playwright test -c playwright.storybook.config.ts",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build"
   },
@@ -34,6 +39,7 @@
     "solid-js": "^2.0.3"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@playwright/test": "1.66.0",
     "@solidjs/testing-library": "^1.0.0-rc.2",
     "@storybook/addon-a11y": "^11.0.6",

@@ -22,7 +22,7 @@ export const Default: Story = {};
 
 export const Dark: Story = {
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 // Mobile (iPhone 14, 390×844). The hero collapses to the monogram, the
@@ -33,15 +33,15 @@ export const Dark: Story = {
 // Network page and the doors into the desktop header. The redesign's mocks
 // live on the "Minerva landing redesign" Claude Design canvas (option B).
 export const Mobile: Story = {
-  parameters: {
-    viewport: { defaultViewport: "iphone14" },
+  globals: {
+    viewport: { value: "iphone14" },
   },
 };
 
 // 375×812 narrow check per design 1b — paraphrases shorten on pills
 // 2 and 4, monogram shrinks 52→44, gutters 20→16. No layout breaks.
 export const MobileNarrow: Story = {
-  parameters: {
-    viewport: { defaultViewport: "iphoneSE" },
+  globals: {
+    viewport: { value: "iphoneSE" },
   },
 };

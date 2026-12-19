@@ -194,8 +194,8 @@ export const InCorpusDark: Story = {
     previewText: inCorpusPreview,
   },
   decorators: [withTheme("dark")],
-  parameters: {
-    backgrounds: { default: "paper-dark" },
+  globals: {
+    backgrounds: { value: "paper-dark" },
   },
 };
 
@@ -221,8 +221,8 @@ export const OutOfCorpusDark: Story = {
     reference: outOfCorpusRef,
   },
   decorators: [withTheme("dark")],
-  parameters: {
-    backgrounds: { default: "paper-dark" },
+  globals: {
+    backgrounds: { value: "paper-dark" },
   },
 };
 
@@ -250,7 +250,7 @@ export const PendingApprovalDark: Story = {
     previewText: pendingPreview,
   },
   decorators: [withTheme("dark")],
-  parameters: {
-    backgrounds: { default: "paper-dark" },
+  globals: {
+    backgrounds: { value: "paper-dark" },
   },
 };

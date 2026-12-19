@@ -335,8 +335,8 @@ export const EmptyResult: Story = {
 // ink-filled. Tapping a chip opens the underlying Select popover as
 // a full-screen sheet (design 4b).
 export const Mobile: Story = {
-  parameters: {
-    viewport: { defaultViewport: "iphone14" },
+  globals: {
+    viewport: { value: "iphone14" },
   },
 };
 
@@ -344,8 +344,8 @@ export const MobileFiltered: Story = {
   args: {
     sourceAuthor: "Augustine",
   },
+  globals: { viewport: { value: "iphone14" } },
   parameters: {
-    viewport: { defaultViewport: "iphone14" },
     docs: {
       description: {
         story:

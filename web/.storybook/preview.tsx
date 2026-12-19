@@ -1,4 +1,5 @@
 import type { Preview } from "storybook-solidjs-vite";
+import { MobileShellProvider } from "../src/components/shell/MobileShellContext";
 
 // Global app styles. styles.css owns the `--paper` / `--ink` / `--accent`
 // tokens for both light and dark; reader.css adds the reader-only
@@ -13,9 +14,8 @@ import "../src/styles/mobile.css";
 
 // Mobile-design viewports. The two iPhone sizes here mirror the
 // wireframes (mobile-wireframes.html 1a/1b · 3a/3b): primary 390×844
-// and narrow check 375×812. Storybook 10 ships viewport in core; no
-// addon install required — stories opt in via
-// `parameters.viewport.defaultViewport = "iphone14"`.
+// and narrow check 375×812. Viewport is in core; no addon install
+// required — stories opt in via `globals: { viewport: { value: "iphone14" } }`.
 const VIEWPORTS = {
   iphone14: {
     name: "iPhone 14 (390 × 844)",
@@ -32,16 +32,20 @@ const VIEWPORTS = {
 const preview: Preview = {
   parameters: {
     // Default to the warm paper from `styles.css`'s `:root`. Stories
-    // can override per-component via `parameters.backgrounds`.
+    // pick another with `globals: { backgrounds: { value: "paper-dark" } }`.
+    // Storybook 9 moved backgrounds and viewport to the globals API: the
+    // choices are an `options` map here, and the selection is a global
+    // (`initialGlobals` below; `globals` per story). The pre-9 keys this used
+    // to set, `backgrounds.values` and `viewport.viewports`, were silently
+    // ignored, so every story fell back to Storybook's defaults (#945).
     backgrounds: {
-      default: "paper",
-      values: [
-        { name: "paper", value: "#f4efe6" },
-        { name: "paper-dark", value: "#14110e" },
-      ],
+      options: {
+        paper: { name: "paper", value: "#f4efe6" },
+        "paper-dark": { name: "paper-dark", value: "#14110e" },
+      },
     },
     viewport: {
-      viewports: VIEWPORTS,
+      options: VIEWPORTS,
     },
     // Most early stories are popover-style components (TermCard,
     // ConfirmDialog, the upcoming ReferenceCard); center layout
@@ -53,6 +57,7 @@ const preview: Preview = {
   // the initial value of a global now lives in `initialGlobals`.
   initialGlobals: {
     theme: "light",
+    backgrounds: { value: "paper" },
   },
   globalTypes: {
     theme: {
@@ -85,6 +90,11 @@ const preview: Preview = {
       document.documentElement.setAttribute("data-theme", theme);
       return Story();
     },
+    // App.tsx renders everything under MobileShellProvider, and surfaces
+    // call `useMobileShell()`, which throws outside one. Without this every
+    // Refs/CorpusBrowser and Refs/CuratorReview story threw on render, and
+    // nothing noticed until tests/storybook/stories.spec.ts existed (#928).
+    (Story) => <MobileShellProvider>{Story()}</MobileShellProvider>,
   ],
 };
 

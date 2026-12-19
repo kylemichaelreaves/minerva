@@ -249,8 +249,8 @@ export const DarkTheme: Story = {
     triggerLabel: "φαντασία",
   },
   decorators: [withTheme("dark")],
+  globals: { backgrounds: { value: "paper-dark" } },
   parameters: {
-    backgrounds: { default: "paper-dark" },
     docs: {
       description: {
         story:

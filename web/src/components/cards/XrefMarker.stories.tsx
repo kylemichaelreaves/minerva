@@ -268,7 +268,7 @@ export const Default: Story = {
 export const DefaultDark: Story = {
   render: () => <StateHarness state="default" />,
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 export const Hover: Story = {
@@ -287,7 +287,7 @@ export const Hover: Story = {
 export const HoverDark: Story = {
   render: () => <StateHarness state="hover" />,
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 export const FocusVisible: Story = {
@@ -306,7 +306,7 @@ export const FocusVisible: Story = {
 export const FocusVisibleDark: Story = {
   render: () => <StateHarness state="focus" />,
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 export const Active: Story = {
@@ -325,7 +325,7 @@ export const Active: Story = {
 export const ActiveDark: Story = {
   render: () => <StateHarness state="active" />,
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 // ─── density story (10 rows, ~30% with markers) ───────────────────
@@ -349,5 +349,5 @@ export const PageDensity: Story = {
 export const PageDensityDark: Story = {
   render: () => <DensityHarness />,
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };

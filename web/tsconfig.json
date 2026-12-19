@@ -28,6 +28,7 @@
     "scripts",
     "vite.config.ts",
     "playwright.config.ts",
+    "playwright.storybook.config.ts",
     ".storybook/**/*.ts",
     ".storybook/**/*.tsx"
   ]

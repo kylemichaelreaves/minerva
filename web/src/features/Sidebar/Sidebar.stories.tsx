@@ -103,7 +103,7 @@ export const Collapsed: Story = {
 
 export const Dark: Story = {
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };
 
 // Mobile (iPhone 14, 390×844). Sidebar slides in as a left-edge drawer
@@ -117,8 +117,8 @@ export const Mobile: Story = {
       console.debug("Sidebar onCloseMobile");
     },
   },
-  parameters: {
-    viewport: { defaultViewport: "iphone14" },
+  globals: {
+    viewport: { value: "iphone14" },
   },
   decorators: [
     (Story: () => JSX.Element) => {
@@ -136,8 +136,8 @@ export const MobileReaderTree: Story = {
       console.debug("Sidebar onCloseMobile");
     },
   },
-  parameters: {
-    viewport: { defaultViewport: "iphone14" },
+  globals: {
+    viewport: { value: "iphone14" },
   },
   decorators: [
     (Story: () => JSX.Element) => {

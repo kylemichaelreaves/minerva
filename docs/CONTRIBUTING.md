@@ -48,6 +48,16 @@ npm 10 strips the `libc` blocks npm 11 writes into `web/package-lock.json` —
 `web/package.json` now refuses to install (`EBADENGINE`, `notsup`) instead.
 That error means "install the pinned npm", not "loosen the pin".
 
+A *newer* npm still passes that check, and from 11.21 it blocks dependency
+install scripts that `allowScripts` in `web/package.json` does not cover
+(#949). Two locked packages have one, and both are denied: `esbuild`'s
+postinstall only fetches a binary when its `@esbuild/<platform>` package is
+missing (the lockfile has them all), and `fsevents` ships its native build
+prebuilt. Measured with npm 11.21.3 and both denied: esbuild transforms and
+fsevents loads. The pinned 11.12.1 ignores the field and runs both, as it
+always has. `web/tests/allowScripts.test.ts` fails when a dependency bump
+adds a package with an install script, so that the decision gets made then.
+
 Never commit `.envrc` (gitignored). Only `.envrc.example` belongs in git.
 
 ## Corpus bootstrap

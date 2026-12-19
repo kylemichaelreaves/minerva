@@ -78,7 +78,7 @@ export default defineConfig(({ mode }) => ({
     // environment and fail on an import they cannot resolve. Spread the
     // defaults rather than replacing them — assigning a bare array drops
     // vitest's own node_modules/dist exclusions.
-    exclude: [...configDefaults.exclude, "tests/browser/**"],
+    exclude: [...configDefaults.exclude, "tests/browser/**", "tests/storybook/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "lcov", "json-summary"],

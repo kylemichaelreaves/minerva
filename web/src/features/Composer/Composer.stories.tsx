@@ -37,8 +37,8 @@ export const Disabled: Story = {
 // arrow send. The kbd hints disappear on mobile because virtual
 // keyboards have no Enter-shortcut affordance to learn.
 export const Mobile: Story = {
+  globals: { viewport: { value: "iphone14" } },
   parameters: {
-    viewport: { defaultViewport: "iphone14" },
     layout: "fullscreen",
   },
 };

@@ -16,9 +16,9 @@ import MobileTopBar from "~/components/shell/MobileTopBar";
 const meta: Meta<typeof MobileTopBar> = {
   title: "Shell/MobileTopBar",
   component: MobileTopBar,
+  globals: { viewport: { value: "iphone14" } },
   parameters: {
     layout: "fullscreen",
-    viewport: { defaultViewport: "iphone14" },
   },
   args: {
     onOpenDrawer: () => {
