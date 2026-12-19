@@ -49,9 +49,7 @@ export function placeAuthors(
     if (y !== undefined) return { a, year: y, dated: true };
     const lo = dated.findLast((d) => d.a.ord <= a.ord);
     const hi = dated.find((d) => d.a.ord >= a.ord);
-    let year = 0;
-    if (lo && hi) year = interpolate(a.ord, lo, hi);
-    else year = (lo ?? hi)?.year ?? 0;
+    const year = lo && hi ? interpolate(a.ord, lo, hi) : ((lo ?? hi)?.year ?? 0);
     return { a, year, dated: false };
   });
   return placed
