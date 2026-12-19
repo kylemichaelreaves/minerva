@@ -9,6 +9,14 @@ import { test, expect } from "@playwright/test";
 // `pageerror` nor the `sb-show-errordisplay` class fires. This spec's first
 // draft waited on those two and passed with 12 stories dead. So: wait for the
 // preparing state to end, then read `#error-message` and the console.
+//
+// No story may depend on a backend. Some stories fetch `/api/...`, and
+// `vite preview` proxies that to localhost:8000: locally a running
+// `minerva serve` answered and the spec passed, while CI had none, got 502s,
+// and failed 15 stories that had rendered fine. So every `/api` request is
+// answered here with a 503, the same on every machine, and the browser's own
+// "Failed to load resource" log line is not a render error. A story that
+// cannot survive a failed fetch still fails, through `#error-message`.
 
 interface IndexEntry {
   id: string;
@@ -25,11 +33,14 @@ test("every story renders without an error", async ({ page, request }) => {
   // A build that found no stories would pass the loop below vacuously.
   expect(ids.length).toBeGreaterThan(100);
 
+  await page.route("**/api/**", (route) => route.fulfill({ status: 503, body: "" }));
+
   const broken: string[] = [];
   let errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
-    if (m.type() === "error") errors.push(m.text());
+    if (m.type() === "error" && !m.text().startsWith("Failed to load resource"))
+      errors.push(m.text());
   });
 
   for (const id of ids) {
