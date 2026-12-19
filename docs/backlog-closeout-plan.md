@@ -4780,6 +4780,7 @@ These can run to merge unattended.
 | 14e Storybook & web dependencies | #928 #945 · #918 #948 #949 #926 #863 | 7 | #928/#945 both break the Storybook build; the rest are npm advisories and toolchain drift |
 | 14f CI & repo tooling | #911 #946 #867 · #136 #776 · #860 | 6 | #911/#946 are Actions failures; #136/#776 are one problem (local ruff/format disagreeing with CI); #860 is a one-line import |
 | 14g Operator script dedup | #501 #957 #787 | 3 | #957 is the remainder #501 did not cover; #787 lives in the same downloader code |
+| 14h Frontend follow-ups | #981 #982 · #987 | 3 | 14b/14c leftovers. #981 and #982 each need a design choice first. #987 is mechanical: move the raw-`fireEvent` test files onto `settledFireEvent` |
 
 ### 14-II — `refs build` plus verify on the live DB, in this order
 
@@ -4888,3 +4889,25 @@ One PR closes #884, #885, #883, #897 and #880, as #901 tranche 1.
 - **Scoped down:** #897's Select and PopoverCard conversions are now #981, which #897 itself had said could follow.
 - **Finding:** #982. The `role="menu"` this round gave FilterMenuChip has no arrow-key pattern.
 - **Next:** both #981 and #982 fit 14c's Network and primitives work.
+
+### 14c outcome (2026-12-19)
+
+Four PRs, one per view, closing all twelve issues.
+
+- **Syntax (#984):** #886 and #887. One `closedInventory` holds the relation and POS lists. One `setField` sits behind relabel and retag.
+- **Metrics (#985):** #927, #905, #889 and #888.
+  - **#927 reproduced:** a test showed the doubled page for the first time. The issue said it had never been seen in a browser.
+  - **#905:** `usePaginatedAppend` gained a keyset mode, and the ledger moved onto it.
+  - **#889, decided "adaptive everywhere":** one `formatMs`, so 9,800 ms reads 9.80 s in every view.
+  - **#888, decided "shared CSS only".**
+  - **Correction:** posted on #905. #924 had already removed half of what it measured.
+- **Concordance (#986):** #902, #893 and #894.
+  - **#902:** one filter table per page drives the chips, the reset and the badge.
+  - **#893:** one chip and one search field. Only the surface value is italic now.
+  - **#894, decided "shared sheet, keep FAB":** both pages use the shell's `FilterSheet`. The lemma page gains Retry.
+- **Network (#988):** #890, #895 and #896.
+  - **#890:** ArcDiagram moves onto `useElementSize`.
+  - **#895:** `NetPanel`, `FitSvg` and `flipTooltip`. The arc tooltip gains a vertical clamp, and a one-citation leaderboard bar is now full.
+  - **#896, decided "delete":** the never-rendered "Show all" button is gone.
+- **Finding:** #987. 52 test files use testing-library's raw `fireEvent`, which doesn't flush Solid 2's writes. It surfaced while writing #894's shell test.
+- **Next:** #981, #982 and #987 are slotted as 14h.
