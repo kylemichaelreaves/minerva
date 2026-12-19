@@ -56,7 +56,8 @@ describe("StatTiles", () => {
     for (const label of ["p50", "p95", "p99", "errors"]) {
       expect(view.getByText(label)).toBeTruthy();
     }
-    expect(view.getByText("9800")).toBeTruthy();
+    // The p99 is 9800 ms, read in seconds like everywhere else (#889).
+    expect(view.getByText("9.80")).toBeTruthy();
   });
 
   it("shows a clean route as zero errors with no count", () => {

@@ -10,6 +10,7 @@ import { For, Show } from "solid-js";
 import type { MetricsSummaryRow } from "~/api/metricsApi";
 import type { SpanKind } from "~/Metrics/RouteDetail";
 import { cpuVerdict } from "~/Metrics/cpu";
+import { formatMsText } from "~/Metrics/format";
 
 /** A span's p95 as a fraction of the route's. Verified against the
  *  source design's own fixture data, which carries both the millisecond
@@ -68,7 +69,7 @@ export function SpanWaterfall(props: SpanWaterfallProps) {
     <section class="metrics-card" aria-label="Where the time goes">
       <div class="metrics-card-head">
         <span class="metrics-card-label">Where the time goes · p95 request</span>
-        <span class="metrics-note">{Math.round(props.totalP95)} ms total</span>
+        <span class="metrics-note">{formatMsText(props.totalP95)} total</span>
       </div>
 
       <Show
@@ -86,17 +87,17 @@ export function SpanWaterfall(props: SpanWaterfallProps) {
                       differently — it is a sum over many statements, not one
                       instrumented interval. */}
                   <Show when={row.span === "sqlite"}>
-                    <span class="metrics-wf-tag">connection layer</span>
+                    <span class="metrics-chip-tag">connection layer</span>
                   </Show>
                   <Show when={cpuVerdict(row.p95_ms, cpu()[row.span])}>
-                    {(v) => <span class="metrics-wf-cpu">{v()}</span>}
+                    {(v) => <span class="metrics-cpu-verdict metrics-wf-cpu">{v()}</span>}
                   </Show>
                 </span>
                 <span class="metrics-wf-bar">
                   <i style={{ width: `${Math.min(100, pct(row))}%` }} />
                 </span>
                 <span class="metrics-wf-value">
-                  {Math.round(row.p95_ms)} · {pct(row)}%
+                  {formatMsText(row.p95_ms)} · {pct(row)}%
                 </span>
               </>
             )}

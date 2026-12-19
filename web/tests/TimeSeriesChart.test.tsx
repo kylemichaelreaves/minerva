@@ -162,6 +162,14 @@ describe("TimeSeriesChart", () => {
     expect(screen.getByText(/ms/)).toBeTruthy();
   });
 
+  it("reads the whole y axis in seconds once its top tick passes a second (#889)", () => {
+    const { container } = render(() => <TimeSeriesChart points={[point(0, 900, 5000)]} />);
+    const ticks = [...container.querySelectorAll(".mchart-tick")].map((t) => t.textContent);
+    expect(ticks.some((t) => t.endsWith(" s"))).toBe(true);
+    expect(ticks.some((t) => t.includes("ms"))).toBe(false);
+    expect(screen.getByRole("img").getAttribute("aria-label")).toMatch(/in seconds$/);
+  });
+
   it("respects an explicit height", () => {
     const points = [point(0, 10, 40), point(300, 12, 50)];
     const { container } = render(() => <TimeSeriesChart points={points} height={180} />);

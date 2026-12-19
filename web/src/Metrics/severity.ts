@@ -46,8 +46,17 @@ export function p95Delta(
   row: MetricsSummaryRow,
   prior: MetricsSummaryRow | undefined,
 ): number | undefined {
-  if (prior === undefined || prior.p95_ms === 0) return undefined;
-  return (row.p95_ms - prior.p95_ms) / prior.p95_ms;
+  return delta(row, prior, (r) => r.p95_ms);
+}
+
+/** `p95Delta` for any figure `pick` reads off a row (#889). */
+export function delta(
+  row: MetricsSummaryRow,
+  prior: MetricsSummaryRow | undefined,
+  pick: (r: MetricsSummaryRow) => number,
+): number | undefined {
+  if (prior === undefined || pick(prior) === 0) return undefined;
+  return (pick(row) - pick(prior)) / pick(prior);
 }
 
 export function severityOf(
@@ -89,7 +98,7 @@ const plural = (n: number, one: string, many: string): string => (n === 1 ? one 
 /** How many requests the error rate implies. `error_rate` is a ratio,
  *  and the underlying error count is not in the response - so this is a
  *  reconstruction, and it rounds. */
-function errorCount(row: MetricsSummaryRow): number {
+export function errorCount(row: MetricsSummaryRow): number {
   return Math.round(row.error_rate * row.count);
 }
 
