@@ -3,9 +3,12 @@
 // scope pill on the index page. The mobile filter sheet renders the
 // same groups stacked.
 
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { isConcSort, type ConcScope, type ConcSort } from "~/api/concordanceApi";
 import { Select, type SelectOption } from "~/components/primitives/Select";
+import { POS_OPTIONS } from "~/Concordance/constants";
+import { ScopeChips } from "~/Concordance/components/RemovableChip";
+import { SearchField } from "~/Concordance/components/SearchField";
 
 /** Debounce window for the lemma search box. Each commit patches the
  *  URL and refetches the lemma index, so per-keystroke commits were a
@@ -13,10 +16,6 @@ import { Select, type SelectOption } from "~/components/primitives/Select";
  *  flush immediately. */
 export const SEARCH_DEBOUNCE_MS = 250;
 
-/** UD POS tags that show up on the leaderboard. The backend default
- *  whitelist is content words (NOUN/VERB/ADJ/PROPN); the dropdown lets
- *  the user narrow further or override the default to surface function
- *  words via the ``all`` value (passed to the backend as ``pos_in=all``). */
 /** Concordance languages the leaderboard can render. The corpus also
  *  carries Hebrew and Arabic, but those need an RTL + non-segmental
  *  letter rail we don't build yet, so they're deliberately omitted from
@@ -27,19 +26,6 @@ export const LANG_OPTIONS: { value: string; label: string }[] = [
   { value: "lat", label: "Latin" },
   { value: "eng", label: "English" },
   { value: "fra", label: "French" },
-];
-
-export const POS_OPTIONS: { value: string; label: string }[] = [
-  { value: "", label: "default" },
-  { value: "NOUN", label: "noun" },
-  { value: "VERB", label: "verb" },
-  { value: "ADJ", label: "adj" },
-  { value: "PROPN", label: "propn" },
-  { value: "ADV", label: "adv" },
-  { value: "ADP", label: "prep" },
-  { value: "DET", label: "det" },
-  { value: "PRON", label: "pron" },
-  { value: "all", label: "all (incl. function words)" },
 ];
 
 export interface FilterBarProps {
@@ -299,27 +285,7 @@ export function FilterBar(props: FilterBarProps) {
             filterable
             ariaLabel="Add an author to the concordance scope"
           />
-          <Show when={(props.scopeAuthors?.length ?? 0) > 0}>
-            <span class="fbar-work-chips">
-              <For each={props.scopeAuthors}>
-                {(a) => (
-                  <span class="fbar-work-chip">
-                    <span class="v" title={a}>
-                      {a}
-                    </span>
-                    <button
-                      type="button"
-                      class="x"
-                      aria-label={`Remove ${a} from the scope`}
-                      onClick={() => props.onPickAuthor(a)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                )}
-              </For>
-            </span>
-          </Show>
+          <ScopeChips items={props.scopeAuthors ?? []} onRemove={(x) => props.onPickAuthor(x)} />
         </div>
       </Show>
       <Show when={props.scope === "work"}>
@@ -342,27 +308,7 @@ export function FilterBar(props: FilterBarProps) {
             filterable
             ariaLabel="Add a work to the concordance scope"
           />
-          <Show when={(props.scopeWorks?.length ?? 0) > 0}>
-            <span class="fbar-work-chips">
-              <For each={props.scopeWorks}>
-                {(w) => (
-                  <span class="fbar-work-chip">
-                    <span class="v" title={w}>
-                      {w}
-                    </span>
-                    <button
-                      type="button"
-                      class="x"
-                      aria-label={`Remove ${w} from the scope`}
-                      onClick={() => props.onPickWork(w)}
-                    >
-                      ×
-                    </button>
-                  </span>
-                )}
-              </For>
-            </span>
-          </Show>
+          <ScopeChips items={props.scopeWorks ?? []} onRemove={(x) => props.onPickWork(x)} />
         </div>
       </Show>
 
@@ -401,19 +347,16 @@ export function FilterBar(props: FilterBarProps) {
 
       <span class="fbar-spacer" />
 
-      <span class="fbar-search">
-        <span class="ico">⌕</span>
-        <input
-          type="text"
-          placeholder="Find lemma — type any word…"
-          value={qLocal()}
-          onInput={(e) => onQInput(e.currentTarget.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commitQ();
-          }}
-          onBlur={commitQ}
-        />
-      </span>
+      <SearchField
+        class="fbar-search"
+        placeholder="Find lemma — type any word…"
+        value={qLocal()}
+        onInput={onQInput}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commitQ();
+        }}
+        onBlur={commitQ}
+      />
     </div>
   );
 }

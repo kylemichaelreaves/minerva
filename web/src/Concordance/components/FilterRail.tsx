@@ -18,6 +18,9 @@ import {
   sortBucketsByOrder,
 } from "~/Concordance/constants";
 import { FilterChipGroup } from "~/Concordance/components/FilterChipGroup";
+import type { FilterChip } from "~/Concordance/activeFilters";
+import { RemovableChip } from "~/Concordance/components/RemovableChip";
+import { SearchField } from "~/Concordance/components/SearchField";
 
 const WORK_CAP = 8;
 const SURFACE_CAP = 6;
@@ -39,6 +42,9 @@ export function FilterRail(props: {
   onToggleWork: (w: string) => void;
   /** Clear ALL selected works. */
   onClearWorks: () => void;
+  /** The applied-filters card's pills. The page derives them, so its
+   *  reset and its mobile badge read the same list (#902). */
+  pills: FilterChip[];
   onResetAll: () => void;
 }) {
   // Morphology abbreviations are language-specific: German uses Akk/Vok,
@@ -106,46 +112,6 @@ export function FilterRail(props: {
   );
   const surfaceOverflow = createMemo(() => props.data.surface_breakdown.length - SURFACE_CAP);
 
-  /** Pills shown in the applied-filters card. Each carries its own
-   *  remove behaviour so the card never needs to know the filter kind. */
-  const appliedPills = createMemo(() => {
-    const pills: { k: string; v: string; italic?: boolean; onRemove: () => void }[] = [];
-    // Scope — work and author — is deliberately NOT here (#387), the same
-    // change made to `activeChips` on the index page for the same reason.
-    //
-    // `resetAllFilters` clears `caseFilter` / `numberFilter` / `surface` and
-    // says why it stops there: "Scope is the one knob we DON'T touch —
-    // narrowing scope is a directed action the user took at the F1 page".
-    // Counting scope in "N filters applied" and offering "↺ reset" over it
-    // contradicted that: the reset left those pills standing.
-    //
-    // Scope keeps the segmented Work/Author/Corpus bar directly above this
-    // card, which is both its display and its control.
-    if (props.caseFilter) {
-      pills.push({
-        k: "case",
-        v: caseLabel()[props.caseFilter] ?? props.caseFilter,
-        onRemove: () => props.onSetCase(undefined),
-      });
-    }
-    if (props.numberFilter) {
-      pills.push({
-        k: "num",
-        v: numberLabel()[props.numberFilter] ?? props.numberFilter,
-        onRemove: () => props.onSetNumber(undefined),
-      });
-    }
-    if (props.surface) {
-      pills.push({
-        k: "surface",
-        v: props.surface,
-        italic: true,
-        onRemove: () => props.onSetSurface(undefined),
-      });
-    }
-    return pills;
-  });
-
   return (
     <div class="filter-rail">
       {/* Scope segmented control sits at the top — replaces the header
@@ -210,35 +176,19 @@ export function FilterRail(props: {
         </div>
       </div>
 
-      <Show when={appliedPills().length > 0}>
+      <Show when={props.pills.length > 0}>
         <div class="applied-filters">
           <div class="hd">
             <span>
-              {appliedPills().length} filter{appliedPills().length === 1 ? "" : "s"} applied
+              {props.pills.length} filter{props.pills.length === 1 ? "" : "s"} applied
             </span>
             <button type="button" class="reset" onClick={() => props.onResetAll()}>
               ↺ reset
             </button>
           </div>
           <div class="pills">
-            <For each={appliedPills()}>
-              {(p) => (
-                <span class="pill">
-                  <span class="k">{p.k}</span>
-                  <span class={["v", { italic: p.italic }]}>{p.v}</span>
-                  <button
-                    type="button"
-                    class="x"
-                    aria-label={`Remove ${p.k}: ${p.v}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      p.onRemove();
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              )}
+            <For each={props.pills}>
+              {(p) => <RemovableChip k={p.k} v={p.v} italic={p.italic} onRemove={p.onRemove} />}
             </For>
           </div>
         </div>
@@ -265,15 +215,12 @@ export function FilterRail(props: {
             </Show>
           </div>
           <Show when={props.data.work_breakdown.length > WORK_CAP}>
-            <div class="fr-search">
-              <span class="ico">⌕</span>
-              <input
-                type="text"
-                placeholder="Find work…"
-                value={workSearch()}
-                onInput={(e) => setWorkSearch(e.currentTarget.value)}
-              />
-            </div>
+            <SearchField
+              class="fr-search"
+              placeholder="Find work…"
+              value={workSearch()}
+              onInput={setWorkSearch}
+            />
           </Show>
           <For each={visibleWorks()}>
             {(b) => (

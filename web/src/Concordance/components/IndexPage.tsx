@@ -14,15 +14,18 @@ import {
 import { listWorks } from "~/api/readerApi";
 import { ActiveFilterStrip } from "~/Concordance/components/ActiveFilterStrip";
 import { ConcEmpty, LemmaCacheEmpty } from "~/Concordance/components/ConcEmpty";
-import { FilterBar, POS_OPTIONS } from "~/Concordance/components/FilterBar";
+import { FilterBar } from "~/Concordance/components/FilterBar";
+import { INDEX_FILTERS, chipsOf, resetPatchOf } from "~/Concordance/activeFilters";
 import type { SelectOption } from "~/components/primitives/Select";
 import { LbRow } from "~/Concordance/components/LbRow";
 import { LoadingSkeleton } from "~/Concordance/components/LoadingSkeleton";
 import { ScopePill } from "~/Concordance/components/ScopePill";
 import { alphabetFor, foldInitial } from "~/Concordance/constants";
 import { routeHash } from "~/routing";
-import { useMobile } from "~/hooks/useMobile";
-import { MobileSheet } from "~/components/shell/MobileSheet";
+import { FilterSheet, useFilterSheet } from "~/components/shell/FilterSheet";
+import { ConcFilterFab, ConcSheetFoot } from "~/Concordance/components/ConcMobileFilters";
+import { ConcFetchError, RetryButton } from "~/Concordance/components/ConcFetchError";
+import { toggleIn } from "~/utils/toggleIn";
 import "~/Concordance/concordance.css";
 
 /** Allow-clear navigation patch — explicit `undefined` clears that field
@@ -61,16 +64,6 @@ export interface IndexPageProps {
   ) => void;
 }
 
-/** The POS chip's label, read from the dropdown's own option list so the
- *  chip and the control that set it name the class the same way (#892).
- *  "all" keeps its short form — the option's "(incl. function words)" gloss
- *  is for the dropdown, not a chip. A value the dropdown does not list (a
- *  hand-typed URL) falls back to the raw tag, lower-cased. */
-function posChipLabel(pos: string): string {
-  if (pos === "all") return "all";
-  return POS_OPTIONS.find((o) => o.value === pos)?.label ?? pos.toLowerCase();
-}
-
 export function ConcordanceIndexPage(props: IndexPageProps) {
   const lang = () => props.lang ?? "deu";
   const scope = (): ConcScope => props.scope ?? "corpus";
@@ -93,8 +86,9 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
     q: () => props.q,
   });
 
-  const isMobile = useMobile();
-  const [sheetOpen, setSheetOpen] = createSignal(false);
+  // The shell's filters sheet (#894), opened by the floating button below.
+  const sheet = useFilterSheet();
+  const isMobile = sheet.isMobile;
 
   /** Author/Work scope needs a value before the index can fetch —
    *  scope=author with no author (or scope=work with no work) is a
@@ -151,7 +145,7 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
   const pickAuthor = (author: string | undefined) => {
     if (!author) return;
     const cur = props.scopeAuthors ?? [];
-    const next = cur.includes(author) ? cur.filter((a) => a !== author) : [...cur, author];
+    const next = toggleIn(cur, author);
     if (scope() === "work") {
       // Narrow the work menu only; resetting works since the author
       // filter changed which works are valid. Data scope stays work.
@@ -171,7 +165,7 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
   const pickWork = (work: string | undefined) => {
     if (!work) return;
     const cur = props.scopeWorks ?? [];
-    const next = cur.includes(work) ? cur.filter((w) => w !== work) : [...cur, work];
+    const next = toggleIn(cur, work);
     props.onNavigate({ scope: "work", scopeWorks: next });
   };
 
@@ -202,66 +196,25 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
     },
   );
 
-  /** Chips shown in the active-filter strip. Each carries its own
-   *  remove patch; the strip never needs to know what kind of filter
-   *  the chip represents. */
-  const activeChips = createMemo(() => {
-    const chips: { k: string; v: string; onRemove: () => void }[] = [];
-    // Scope — author and work — is deliberately NOT here (#387).
-    //
-    // It used to be, and `resetAll` below does not clear it: narrowing scope
-    // is a directed navigation the reader performed, and dropping it on a
-    // filter reset would discard that with no undo. That policy is fine; what
-    // was not fine is that the strip counted scope in "Active · N", gave it a
-    // chip, and offered "reset all" over the lot. Clicking reset then cleared
-    // the filters and left the chip and the control exactly as they were, so
-    // the button read as broken. Measured: `?scope=author&author=Hegel&pos=NOUN&q=geist`
-    // reset to `?scope=author&author=Hegel` with the strip unchanged.
-    //
-    // The set shown and the set cleared are now the same set. Scope keeps its
-    // own affordances — the `ScopePill` breadcrumb above, and the filter bar's
-    // own author/work chips, which already rendered this same value twice.
-    if (props.letter) {
-      chips.push({
-        k: "letter",
-        v: props.letter,
-        onRemove: () => props.onNavigate({ letter: undefined }),
-      });
-    }
-    if (props.pos) {
-      chips.push({
-        k: "POS",
-        v: posChipLabel(props.pos),
-        onRemove: () => props.onNavigate({ pos: undefined }),
-      });
-    }
-    if (props.freqMin !== undefined || props.freqMax !== undefined) {
-      const lo = props.freqMin?.toLocaleString() ?? "1";
-      const hi = props.freqMax?.toLocaleString() ?? "∞";
-      chips.push({
-        k: "freq",
-        v: `${lo}–${hi}`,
-        onRemove: () => props.onNavigate({ freqMin: undefined, freqMax: undefined }),
-      });
-    }
-    if (props.q) {
-      chips.push({
-        k: "q",
-        v: `"${props.q}"`,
-        onRemove: () => props.onNavigate({ q: undefined }),
-      });
-    }
-    return chips;
-  });
+  /** Chips shown in the active-filter strip, the patch "reset all" sends,
+   *  and the mobile badge's count, all from one table (#902). Scope is
+   *  deliberately not in it (#387): see `activeFilters.ts`. Each chip carries
+   *  its own remove patch, so the strip never needs to know the filter kind. */
+  const activeChips = createMemo(() =>
+    chipsOf(
+      INDEX_FILTERS,
+      {
+        letter: props.letter,
+        pos: props.pos,
+        freqMin: props.freqMin,
+        freqMax: props.freqMax,
+        q: props.q,
+      },
+      (patch) => props.onNavigate(patch),
+    ),
+  );
 
-  const resetAll = () =>
-    props.onNavigate({
-      letter: undefined,
-      pos: undefined,
-      freqMin: undefined,
-      freqMax: undefined,
-      q: undefined,
-    });
+  const resetAll = () => props.onNavigate(resetPatchOf(INDEX_FILTERS));
 
   /** FilterBar closure — same pattern as Refs/index.tsx's filtersBar.
    *  Invoked once inline on desktop and once inside the mobile sheet,
@@ -340,9 +293,22 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
         </div>
       </div>
 
-      {/* Desktop: header-bar filter row inline. Mobile: same controls
-          rendered inside the bottom sheet (see <MobileSheet> below). */}
-      <Show when={!isMobile()}>{filterBar()}</Show>
+      {/* Desktop: header-bar filter row inline. Mobile: the same controls in
+          the shell's filters sheet, opened by the floating button below. */}
+      <FilterSheet
+        state={sheet}
+        bodyClass="conc-mob-sheet"
+        footer={
+          <ConcSheetFoot
+            total={data()?.total_lemmas.toLocaleString() ?? "—"}
+            noun="lemmas"
+            onReset={resetAll}
+            onClose={() => sheet.setOpen(false)}
+          />
+        }
+      >
+        {filterBar()}
+      </FilterSheet>
 
       <div class="az-rail az-rail-grid">
         <For each={alphabetFor(lang())}>
@@ -398,37 +364,11 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
         onReset={resetAll}
       />
 
-      {/* Mobile: floating Filters button — opens the bottom sheet that
-          re-renders the same controls. The badge counts every chip in the
-          active-filter strip, the letter chip included, even though the A-Z
-          strip itself lives outside the sheet. */}
+      {/* Mobile: floating Filters button — opens the filters sheet. The badge
+          counts every chip in the active-filter strip, the letter chip
+          included, even though the A-Z strip itself lives outside the sheet. */}
       <Show when={isMobile()}>
-        <button type="button" class="conc-fab" onClick={() => setSheetOpen(true)}>
-          ≡ Filters
-          <Show when={activeChips().length > 0}>
-            <span class="badge">{activeChips().length}</span>
-          </Show>
-        </button>
-        <MobileSheet open={sheetOpen()} title="Filters" onClose={() => setSheetOpen(false)}>
-          <div class="conc-mob-sheet">
-            {filterBar()}
-            <div class="conc-mob-sheet-foot">
-              <button
-                type="button"
-                class="conc-btn reset"
-                onClick={() => {
-                  resetAll();
-                  setSheetOpen(false);
-                }}
-              >
-                ↺ Reset all
-              </button>
-              <button type="button" class="conc-btn done" onClick={() => setSheetOpen(false)}>
-                <b>{data()?.total_lemmas.toLocaleString() ?? "—"}</b> lemmas →
-              </button>
-            </div>
-          </div>
-        </MobileSheet>
+        <ConcFilterFab count={activeChips().length} onOpen={() => sheet.setOpen(true)} />
       </Show>
 
       <Show
@@ -466,34 +406,24 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
       <Show
         when={!error()}
         fallback={
-          <Show
-            when={(error() ?? "").toLowerCase().includes("lemma cache")}
-            fallback={
-              <ConcEmpty icon="!" title="Couldn't load the lemma index">
-                <div>{error()}</div>
-                <div style={{ "margin-top": "10px" }}>
-                  <RetryButton onClick={() => setRetryKey((k) => k + 1)} />
-                </div>
-              </ConcEmpty>
+          <ConcFetchError
+            error={error() ?? ""}
+            lang={lang()}
+            title="Couldn't load the lemma index"
+            onRetry={() => setRetryKey((k) => k + 1)}
+            cacheBody={
+              <>
+                spaCy hasn't lemmatised the {lang().toUpperCase()} edition yet — the concordance
+                needs a populated lemma cache to operate.
+              </>
             }
-          >
-            <LemmaCacheEmpty
-              lang={lang()}
-              title="No lemma cache"
-              body={
-                <>
-                  spaCy hasn't lemmatised the {lang().toUpperCase()} edition yet — the concordance
-                  needs a populated lemma cache to operate.
-                </>
-              }
-              footer={
-                <>
-                  Runs once per edition. Re-fetch when complete:{" "}
-                  <RetryButton onClick={() => setRetryKey((k) => k + 1)} />
-                </>
-              }
-            />
-          </Show>
+            cacheFooter={
+              <>
+                Runs once per edition. Re-fetch when complete:{" "}
+                <RetryButton onClick={() => setRetryKey((k) => k + 1)} />
+              </>
+            }
+          />
         }
       >
         <Show when={data()} fallback={<LoadingSkeleton />}>
@@ -760,12 +690,3 @@ export function useConcordanceIndex(args: UseConcordanceIndexArgs) {
   };
 }
 
-/** The index's retry control: a real button styled as an inline link, so it
- *  is keyboard-reachable (#726). Three error and empty states share it. */
-function RetryButton(props: { onClick: () => void }) {
-  return (
-    <button type="button" class="conc-btn conc-link" onClick={() => props.onClick()}>
-      retry
-    </button>
-  );
-}

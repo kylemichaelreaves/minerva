@@ -37,6 +37,7 @@ function renderRail(scopeAuthors: string[] | undefined, scope: ConcScope = "corp
       onSetSurface={vi.fn()}
       onToggleWork={vi.fn()}
       onClearWorks={vi.fn()}
+      pills={[]}
       onResetAll={vi.fn()}
     />
   ));
