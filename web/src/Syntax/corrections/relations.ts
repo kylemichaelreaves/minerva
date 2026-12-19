@@ -15,24 +15,9 @@
 // Groups follow the UD v2 taxonomy so the list reads in the order a linguist
 // expects, not alphabetically.
 
-export interface Relation {
-  /** The deprel as it is written to storage and to CoNLL-U. */
-  name: string;
-  /** One-line gloss, shown beside the name in the picker. */
-  gloss: string;
-}
+import { closedInventory, group as g } from "./inventory";
 
-export interface RelationGroup {
-  title: string;
-  relations: Relation[];
-}
-
-const g = (title: string, pairs: [string, string][]): RelationGroup => ({
-  title,
-  relations: pairs.map(([name, gloss]) => ({ name, gloss })),
-});
-
-export const RELATION_GROUPS: RelationGroup[] = [
+export const RELATIONS = closedInventory([
   g("Core arguments", [
     ["nsubj", "nominal subject"],
     ["nsubj:pass", "subject of a passive"],
@@ -90,33 +75,4 @@ export const RELATION_GROUPS: RelationGroup[] = [
     ["reparandum", "disfluency overridden"],
     ["dep", "unspecified"],
   ]),
-];
-
-export const RELATIONS: Relation[] = RELATION_GROUPS.flatMap((group) => group.relations);
-
-const BY_NAME = new Map(RELATIONS.map((r) => [r.name, r]));
-
-export function isKnownRelation(name: string): boolean {
-  return BY_NAME.has(name);
-}
-
-export function relationGloss(name: string): string | undefined {
-  return BY_NAME.get(name)?.gloss;
-}
-
-/**
- * The inventory filtered by a substring, keeping group order and dropping
- * groups that end up empty.
- *
- * Substring rather than prefix: a corrector reaching for `expl:pv` types
- * "pv", and a corrector who knows they want a passive types "pass" and wants
- * both `nsubj:pass` and `aux:pass`.
- */
-export function filterRelations(query: string): RelationGroup[] {
-  const q = query.trim().toLowerCase();
-  if (q === "") return RELATION_GROUPS;
-  return RELATION_GROUPS.map((group) => ({
-    title: group.title,
-    relations: group.relations.filter((r) => r.name.includes(q) || r.gloss.includes(q)),
-  })).filter((group) => group.relations.length > 0);
-}
+]);

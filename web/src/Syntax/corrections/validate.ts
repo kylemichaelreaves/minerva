@@ -1,6 +1,7 @@
 import type { SyntaxToken } from "~/api/syntaxApi";
-import { isKnownPos } from "./pos";
-import { isKnownRelation } from "./relations";
+import type { ClosedInventory } from "./inventory";
+import { POS } from "./pos";
+import { RELATIONS } from "./relations";
 
 // The two refusals, client-side — the mirror of `src/minerva/syntax/validate.py`.
 //
@@ -147,14 +148,7 @@ export function validateHead(
  * never reach the wire.
  */
 export function validateDeprel(deprel: string): Refusal | null {
-  if (!isKnownRelation(deprel)) {
-    return {
-      code: "bad-deprel",
-      message: `"${deprel}" is not a Universal Dependencies relation.`,
-      tokens: [],
-    };
-  }
-  return null;
+  return validateMembership(deprel, RELATIONS, "bad-deprel", "relation");
 }
 
 /**
@@ -166,14 +160,23 @@ export function validateDeprel(deprel: string): Refusal | null {
  * value that did not come from the picker is refused rather than coerced.
  */
 export function validateUpos(upos: string): Refusal | null {
-  if (!isKnownPos(upos)) {
-    return {
-      code: "bad-upos",
-      message: `"${upos}" is not a Universal Dependencies part of speech.`,
-      tokens: [],
-    };
-  }
-  return null;
+  return validateMembership(upos, POS, "bad-upos", "part of speech");
+}
+
+/** The one membership check both closed inventories use (#887): exact, so
+ *  a value in any spelling the picker would not emit is refused. */
+function validateMembership(
+  value: string,
+  inventory: ClosedInventory,
+  code: "bad-deprel" | "bad-upos",
+  noun: string,
+): Refusal | null {
+  if (inventory.has(value)) return null;
+  return {
+    code,
+    message: `"${value}" is not a Universal Dependencies ${noun}.`,
+    tokens: [],
+  };
 }
 
 /**
