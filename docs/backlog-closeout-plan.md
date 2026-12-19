@@ -4847,3 +4847,19 @@ needs an injected return env, which is a harness of its own.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14a-bis Transition test harness | #974 | 1 | `ChatRoute` vitest with an injectable `ReturnEnv`; split out of #871 |
+
+### 14f outcome (2026-12-19)
+
+PR #978. Closes #911, #867, #776 and #860; references #136, which stays open.
+#946 was already closed before the round started.
+
+- **#136, what is left:** 37 files are still pinned. Of these, 26 are `src`,
+  9 are `perseus` and 2 are `scripts`.
+- **This round's tranche:** 7 `src` files were reformatted. Each had ≥80%
+  coverage and no open SonarCloud issue.
+- **Next tranche:** 10 more `src` files have ≥80% coverage but carry open
+  Sonar issues. A reformat could re-attribute those issues as new code. Take
+  each file once its issues are dealt with.
+- **Correction:** #860's count of four call sites was two. The correction is
+  posted on that issue.
+- **Findings:** no new issues were filed.
