@@ -998,11 +998,15 @@
 }
 
 /* Wall-vs-CPU (Phase 2). */
-.mledger-verdict {
-  font-size: 10.5px;
+/* The CPU verdict word, in both views. What the two share lives here; each
+   view keeps its own size and spacing (#888). */
+.metrics-cpu-verdict {
   color: var(--ink-faint);
   font-family: var(--sans);
   text-transform: lowercase;
+}
+.mledger-verdict {
+  font-size: 10.5px;
 }
 .mledger-unmeasured {
   font-size: 12px;
@@ -1027,7 +1031,9 @@
 .mledger-dbbar {
   background: var(--metric-p50);
 }
-.mledger-tag {
+/* The sqlite "connection layer" chip, in both the ledger and the aggregate
+   waterfall. One rule: the two copies were byte-identical (#888). */
+.metrics-chip-tag {
   font: 500 9px var(--mono);
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1041,21 +1047,9 @@
 
 /* CPU verdict and the connection-layer tag in the aggregate waterfall. */
 .metrics-wf-cpu {
+  /* The shorthand, as before: it also resets line-height. */
   font: 500 10px var(--sans);
-  color: var(--ink-faint);
   margin-left: 6px;
-  text-transform: lowercase;
-}
-.metrics-wf-tag {
-  font: 500 9px var(--mono);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--metric-p50);
-  border: 1px solid var(--metric-p50);
-  border-radius: 3px;
-  padding: 0 3px;
-  margin-left: 5px;
-  opacity: 0.8;
 }
 
 .mledger-more {

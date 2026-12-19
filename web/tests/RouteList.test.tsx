@@ -187,3 +187,14 @@ describe("RouteList", () => {
     expect(view.getByText(/loading/i)).toBeTruthy();
   });
 });
+
+describe("RouteList latency format (#889)", () => {
+  it("reads a slow p95 in seconds, the way the Requests ledger does", () => {
+    const view = render(() => (
+      <RouteList entries={[entry({ p95_ms: 9800 }, "bad")]} loading={false} onSelect={vi.fn()} />
+    ));
+    const p95 = view.container.querySelector(".metrics-row-p95");
+    expect(p95?.textContent).toBe("9.80s");
+    expect(p95?.querySelector("small")?.textContent).toBe("s");
+  });
+});

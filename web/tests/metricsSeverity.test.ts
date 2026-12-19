@@ -204,3 +204,15 @@ describe("summarise", () => {
     expect(verdict.severity).toBe("bad");
   });
 });
+
+describe("delta (#889)", () => {
+  it("is p95Delta for any percentile, with the same zero-prior guard", async () => {
+    const { delta, p95Delta } = await import("~/Metrics/severity");
+    const now = { p50_ms: 30, p95_ms: 138 } as Parameters<typeof p95Delta>[0];
+    const before = { p50_ms: 20, p95_ms: 100 } as Parameters<typeof p95Delta>[0];
+    expect(delta(now, before, (r) => r.p50_ms)).toBeCloseTo(0.5);
+    expect(delta(now, before, (r) => r.p95_ms)).toBe(p95Delta(now, before));
+    expect(delta(now, { ...before, p50_ms: 0 }, (r) => r.p50_ms)).toBeUndefined();
+    expect(delta(now, undefined, (r) => r.p50_ms)).toBeUndefined();
+  });
+});

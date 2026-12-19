@@ -7,7 +7,9 @@ import {
   type MetricWindow,
 } from "../api/metricsApi";
 import { cpuVerdict } from "./cpu";
+import { formatMsText as ms, utcStamp } from "./format";
 import { createAsyncState, errorText } from "~/hooks/createAsyncState";
+import { usePaginatedAppend } from "~/hooks/usePaginatedAppend";
 import { onActivateKey } from "~/utils/activateKey";
 
 /** One row per request, from `request_spans` (#619).
@@ -21,13 +23,6 @@ import { onActivateKey } from "~/utils/activateKey";
  *  rather than deletion are what keep it fast — so narrowing in the browser
  *  would mean shipping years of rows to it first.
  */
-
-function ms(v: number): string {
-  if (v < 1) return `${Math.round(v * 10) / 10}ms`;
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 10_000) return `${(v / 1000).toFixed(2)}s`;
-  return `${(v / 1000).toFixed(1)}s`;
-}
 
 /** `MM-DD HH:MM:SS`, in UTC.
  *
@@ -44,10 +39,7 @@ function ms(v: number): string {
  *  be worse than either alone, and at 23:30Z they disagree about the day.
  */
 function stampOf(at: number): string {
-  const d = new Date(at * 1000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  const date = `${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
-  return `${date} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`;
+  return utcStamp(at, { date: true, seconds: true });
 }
 
 function toneOf(status: number): string {
@@ -63,63 +55,52 @@ export function RequestLedger(props: { window: MetricWindow }) {
   // A filter or window change invalidates every page already appended: they
   // describe the PREVIOUS query, and keeping them would interleave two result
   // sets with nothing on screen to say so. The window arrives as a prop and
-  // the panel does not remount the ledger on a switch, so it needs resetting
-  // too (#881).
-  //
-  // Each piece of paging state below is a writable DERIVED signal of this
-  // key: written by its handler, and recomputed to its initial value whenever
-  // the key changes. Being derived rather than reset by an effect is what
-  // keeps the fetch below correct: the fetch's source reads `cursor()`, and
-  // the graph hands it the already-reset cursor in the same update, so the
-  // new query is fetched once, from the top. Resetting from an effect would
-  // refetch first, asking the new window for rows older than the OLD
-  // window's cursor, and only then reset.
+  // the panel does not remount the ledger on a switch, so it counts too
+  // (#881).
   const queryKey = createMemo(() => `${props.window}|${errorsOnly()}|${phasedOnly()}`);
+  // A writable DERIVED signal: written by a click, recomputed to nothing
+  // whenever the query changes.
   const [selected, setSelected] = createSignal<string | undefined>(() => {
     queryKey();
     return undefined;
   });
 
-  // Pages already loaded, newest first. The fetch holds only the page
-  // currently in flight; everything before it lives here.
-  const [older, setOlder] = createSignal<MetricsRequestRow[]>(() => {
-    queryKey();
-    return [];
-  });
-  const [cursor, setCursor] = createSignal<MetricsRequestsCursor | undefined>(() => {
-    queryKey();
-    return undefined;
-  });
+  const query = () => ({ window: props.window, errors: errorsOnly(), phased: phasedOnly() });
 
-  const source = () => ({
-    window: props.window,
-    errors: errorsOnly(),
-    phased: phasedOnly(),
-    before: cursor(),
-  });
-  const rows = createAsyncState(source, (s) =>
-    fetchMetricsRequests(s.window, {
-      errors: s.errors,
-      phased: s.phased,
-      before: s.before,
-    }),
+  // The first page. Older pages are appended by `pages` below, by the cursor
+  // each page hands back (#905). Keeping the two apart is what fixes #927:
+  // when "Load older" refetched THIS state with a new cursor, the previous
+  // page was both appended and still the state's held value until the next
+  // one answered, so it was on screen twice.
+  const rows = createAsyncState(query, (q) =>
+    fetchMetricsRequests(q.window, { errors: q.errors, phased: q.phased }),
   );
 
-  // `value()` is `undefined` once the fetch has failed, so an error leaves
-  // only the pages already appended.
-  const list = (): MetricsRequestRow[] => {
-    const body = rows.value();
-    return body ? [...older(), ...body.rows] : older();
-  };
+  // Reset by the QUERY, not by the first page's answer: a change drops the
+  // appended pages and aborts an older page still in flight at once, instead
+  // of when the new first page lands.
+  const pages = usePaginatedAppend<MetricsRequestRow, MetricsRequestsCursor>(queryKey);
 
-  const hasMore = () => rows.value()?.has_more ?? false;
+  // `value()` is `undefined` once the first page has failed, so an error
+  // leaves nothing to append to.
+  const list = (): MetricsRequestRow[] => pages.rows(rows.value()?.rows ?? []);
+
+  const firstNext = () => rows.value()?.next_before ?? null;
+  const hasMore = () => pages.hasMoreAfter(firstNext());
+  // Not while the first page is being replaced: its cursor belongs to the
+  // query that is leaving, and following it would ask the new query for
+  // rows older than the old one's position (the ordering #881's fix kept).
+  const canLoadOlder = () => hasMore() && !rows.refreshing() && !failed();
   const failed = () => rows.error() !== undefined;
 
   const loadOlder = () => {
-    const body = rows.value();
-    if (!body?.next_before) return;
-    setOlder((prev) => [...prev, ...body.rows]);
-    setCursor(body.next_before);
+    if (!canLoadOlder()) return;
+    const q = query();
+    void pages.loadMoreAfter(firstNext(), (before, signal) =>
+      fetchMetricsRequests(q.window, { errors: q.errors, phased: q.phased, before }, signal).then(
+        (body) => ({ items: body.rows, next: body.next_before }),
+      ),
+    );
   };
   const chosen = () => list().find((r) => r.id === selected());
 
@@ -256,7 +237,7 @@ export function RequestLedger(props: { window: MetricWindow }) {
                           fallback={<span class="mledger-unmeasured">not measured</span>}
                         >
                           {ms(r().cpu_ms ?? 0)}{" "}
-                          <span class="mledger-verdict">
+                          <span class="metrics-cpu-verdict mledger-verdict">
                             {cpuVerdict(r().total_ms, r().cpu_ms)}
                           </span>
                         </Show>
@@ -270,7 +251,7 @@ export function RequestLedger(props: { window: MetricWindow }) {
                   <Show when={r().sqlite_ms !== null}>
                     <div class="mledger-phase mledger-db">
                       <span>
-                        sqlite <span class="mledger-tag">connection layer</span>
+                        sqlite <span class="metrics-chip-tag">connection layer</span>
                       </span>
                       <span class="mledger-bar">
                         <i
@@ -327,9 +308,16 @@ export function RequestLedger(props: { window: MetricWindow }) {
       {/* Append rather than replace: this is a time-ordered feed and "older"
           only ever means further down it. A back-stack of cursors would buy
           page numbers, which is not a thing anyone wants on a log. */}
-      <Show when={hasMore()}>
-        <button type="button" class="mledger-more" onClick={loadOlder}>
-          Load older
+      <Show when={pages.appendError()}>
+        {(text) => (
+          <div class="metrics-error" role="alert">
+            Couldn't load older requests: {text()}
+          </div>
+        )}
+      </Show>
+      <Show when={canLoadOlder()}>
+        <button type="button" class="mledger-more" disabled={pages.appending()} onClick={loadOlder}>
+          {pages.appending() ? "Loading older…" : "Load older"}
         </button>
       </Show>
     </section>
