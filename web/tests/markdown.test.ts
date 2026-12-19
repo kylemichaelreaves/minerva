@@ -71,7 +71,7 @@ describe("parseRichText()", () => {
 
   it("returns [] for empty / non-string", () => {
     expect(parseRichText("")).toEqual([]);
-    expect(parseRichText(undefined as unknown as string)).toEqual([]);
+    expect(parseRichText(undefined)).toEqual([]);
     expect(parseRichText(null)).toEqual([]);
     expect(parseRichText(42)).toEqual([]);
   });
