@@ -62,14 +62,14 @@ def extract_pdf(
     """
 
     try:
-        import fitz  # type: ignore[import-untyped]
+        import pymupdf
     except ImportError as exc:
         raise IngestDepsMissing(
             "PDF ingest requires `pymupdf`. Install with `pip install -e '.[hegel]'`."
         ) from exc
 
     page_lines: list[list[str]] = []
-    with fitz.open(path) as doc:
+    with pymupdf.open(path) as doc:
         if pages is None:
             iterable = list(doc)
         else:

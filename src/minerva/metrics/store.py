@@ -286,8 +286,16 @@ def _fold_samples(conn: sqlite3.Connection, samples: Sequence[Sample]) -> None:
         rows.append(
             (
                 int(s.at) // BUCKET_SECONDS * BUCKET_SECONDS,
-                s.label, s.method, s.kind, s.span, s.status_class,
-                1, s.ms, s.ms, s.ms, *buckets,
+                s.label,
+                s.method,
+                s.kind,
+                s.span,
+                s.status_class,
+                1,
+                s.ms,
+                s.ms,
+                s.ms,
+                *buckets,
             )
         )
     conn.executemany(sql, rows)
@@ -309,13 +317,22 @@ def _insert_span(conn: sqlite3.Connection, row: RequestRow) -> None:
         "  sqlite_ms, sqlite_queries)"
         " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
         (
-            row.id, row.at, row.label, row.method, row.status,
-            row.total_ms, row.accounted_ms,
+            row.id,
+            row.at,
+            row.label,
+            row.method,
+            row.status,
+            row.total_ms,
+            row.accounted_ms,
             json.dumps(
                 [
                     # `cpu_ms` omitted entirely when unmeasured, so a reader can
                     # tell it apart from a measured zero.
-                    {"name": n, "ms": ms, **({"cpu_ms": row.phase_cpu[n]} if n in row.phase_cpu else {})}
+                    {
+                        "name": n,
+                        "ms": ms,
+                        **({"cpu_ms": row.phase_cpu[n]} if n in row.phase_cpu else {}),
+                    }
                     for n, ms in row.phases
                 ]
             ),
@@ -326,9 +343,7 @@ def _insert_span(conn: sqlite3.Connection, row: RequestRow) -> None:
     )
 
 
-def write_request(
-    conn: sqlite3.Connection, samples: Sequence[Sample], row: RequestRow
-) -> None:
+def write_request(conn: sqlite3.Connection, samples: Sequence[Sample], row: RequestRow) -> None:
     """Both sinks for one request, in ONE transaction.
 
     Two `with conn:` blocks would mean two commits — and two fsyncs — on the
@@ -405,8 +420,19 @@ def requests(
     )
     out: list[dict[str, Any]] = []
     for row in conn.execute(sql, params):
-        (rid, at, lbl, meth, status, total_ms, accounted_ms, phases,
-         cpu_ms, sqlite_ms, sqlite_queries) = row
+        (
+            rid,
+            at,
+            lbl,
+            meth,
+            status,
+            total_ms,
+            accounted_ms,
+            phases,
+            cpu_ms,
+            sqlite_ms,
+            sqlite_queries,
+        ) = row
         out.append(
             {
                 "id": rid,
@@ -430,9 +456,7 @@ def requests(
                 # The clamp is a DETECTOR for that assumption expiring: a
                 # zero here while `total_ms` is larger means a span has begun
                 # wrapping database work and the two overlap.
-                "unaccounted_ms": max(
-                    0.0, total_ms - accounted_ms - (sqlite_ms or 0.0)
-                ),
+                "unaccounted_ms": max(0.0, total_ms - accounted_ms - (sqlite_ms or 0.0)),
                 "phases": json.loads(phases),
                 # None, not 0: "not measured" is a different answer from
                 # "measured, and idle".
@@ -460,8 +484,18 @@ def write_pipeline_rows(conn: sqlite3.Connection, rows: Sequence[Any]) -> None:
             sql,
             [
                 (
-                    r.at, r.pipeline, r.lang, r.backend, r.model, r.kind,
-                    r.count, r.items, r.sum, r.min, r.max, *r.buckets,
+                    r.at,
+                    r.pipeline,
+                    r.lang,
+                    r.backend,
+                    r.model,
+                    r.kind,
+                    r.count,
+                    r.items,
+                    r.sum,
+                    r.min,
+                    r.max,
+                    *r.buckets,
                 )
                 for r in rows
             ],
@@ -478,14 +512,21 @@ def pipeline_runs(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     )
     out: list[dict[str, Any]] = []
     for row in conn.execute(sql):
-        (at, pipeline, lang, backend, model, kind,
-         count, items, total, lo, hi) = row[:11]
+        (at, pipeline, lang, backend, model, kind, count, items, total, lo, hi) = row[:11]
         buckets = list(row[11:])
         out.append(
             {
-                "at": at, "pipeline": pipeline, "lang": lang, "backend": backend,
-                "model": model, "kind": kind, "count": count, "sum": total,
-                "min": lo, "max": hi, "items": items,
+                "at": at,
+                "pipeline": pipeline,
+                "lang": lang,
+                "backend": backend,
+                "model": model,
+                "kind": kind,
+                "count": count,
+                "sum": total,
+                "min": lo,
+                "max": hi,
+                "items": items,
                 "mean": total / count if count else 0.0,
                 # Chunks per second, only meaningful for a duration row.
                 "items_per_s": (items / (total / 1000.0)) if total else 0.0,
@@ -512,9 +553,7 @@ def write_ingest_runs(conn: sqlite3.Connection, rows: Sequence[Any]) -> None:
         )
 
 
-def ingest_runs(
-    conn: sqlite3.Connection, *, source_id: str | None = None
-) -> list[dict[str, Any]]:
+def ingest_runs(conn: sqlite3.Connection, *, source_id: str | None = None) -> list[dict[str, Any]]:
     """Per-source ingest history, newest first."""
 
     where = " WHERE source_id = ?" if source_id else ""
@@ -525,8 +564,13 @@ def ingest_runs(
     )
     return [
         {
-            "at": at, "run_id": run_id, "source_id": sid, "status": status,
-            "elapsed_ms": ms, "chunks": chunks, "error": err,
+            "at": at,
+            "run_id": run_id,
+            "source_id": sid,
+            "status": status,
+            "elapsed_ms": ms,
+            "chunks": chunks,
+            "error": err,
         }
         for at, run_id, sid, status, ms, chunks, err in conn.execute(sql, params)
     ]

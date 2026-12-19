@@ -100,6 +100,66 @@ class TestCommitHazardShouldFire:
         }
         assert commit_hazard.should_fire(payload) is True
 
+    def test_ignores_git_commit_inside_a_heredoc_body(self):
+        # #867's second trigger: `gh issue create` with a body quoting a
+        # `git commit` line made no commit, and the hook still fired.
+        command = "gh issue create --body-file - <<'EOF'\nSteps:\ngit commit -q -m 'docs'\nEOF"
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+        assert commit_hazard.should_fire(payload) is False
+
+    def test_fires_on_a_commit_whose_message_is_a_heredoc(self):
+        command = "git commit -q -F - <<'EOF'\nfix: x\n\nCloses #1\nEOF"
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}}
+        assert commit_hazard.should_fire(payload) is True
+
+
+def _repo(path: Path, message: str) -> Path:
+    import subprocess
+
+    path.mkdir()
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "-q"], cwd=path, check=True)
+    subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", message], cwd=path, check=True)
+    return path
+
+
+class TestCommitHazardRepository:
+    """#867: the commit is read from the repository the command committed in,
+    not from wherever the hook happens to run."""
+
+    @pytest.mark.parametrize(
+        ("command", "expected"),
+        [
+            ("git commit -m x", "."),
+            ("cd ../wt && git add -A && git commit -m x", "../wt"),
+            ("cd /abs/main && cd ../wt && git commit -m x", "/abs/wt"),
+            ("git -C ../wt commit -m x", "../wt"),
+            ('cd "../my wt" && git commit -m x', "../my wt"),
+            ("cd ../wt && git commit -m x; cd /elsewhere", "../wt"),
+        ],
+    )
+    def test_commit_directory(self, command: str, expected: str):
+        cwd = Path("/abs/main")
+        assert commit_hazard.commit_directory(command, cwd) == (cwd / expected).resolve()
+
+    def _run(self, monkeypatch, capsys, command: str, cwd: Path) -> str:
+        payload = {"tool_name": "Bash", "tool_input": {"command": command}, "cwd": str(cwd)}
+        monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
+        monkeypatch.chdir(cwd)  # where Claude Code runs the hook: the session's folder
+        assert commit_hazard.main() == 0
+        return capsys.readouterr().out
+
+    def test_no_false_alarm_from_the_session_checkouts_head(self, tmp_path, monkeypatch, capsys):
+        main = _repo(tmp_path / "main", "fix: x\n\nCloses #854")
+        _repo(tmp_path / "wt", "docs(spec): composer redesign")
+        assert self._run(monkeypatch, capsys, "cd ../wt && git commit -m docs", main) == ""
+
+    def test_no_missed_hazard_in_another_worktree(self, tmp_path, monkeypatch, capsys):
+        main = _repo(tmp_path / "main", "docs: unrelated")
+        _repo(tmp_path / "wt", "fix: y\n\nCloses #867")
+        out = self._run(monkeypatch, capsys, "cd ../wt && git commit -m y", main)
+        assert "867" in json.loads(out)["hookSpecificOutput"]["additionalContext"]
+
 
 class TestCommitHazardBuildOutput:
     def test_no_hits_returns_none(self):
@@ -121,7 +181,7 @@ class TestCommitHazardMain:
     def test_prints_advisory_for_hazardous_message(self, monkeypatch, capsys):
         payload = {"tool_name": "Bash", "tool_input": {"command": "git commit -m 'x'"}}
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-        monkeypatch.setattr(commit_hazard, "latest_commit_message", lambda: "closes #99")
+        monkeypatch.setattr(commit_hazard, "latest_commit_message", lambda _cwd: "closes #99")
         assert commit_hazard.main() == 0
         out = json.loads(capsys.readouterr().out)
         assert out["hookSpecificOutput"]["additionalContext"].count("99") >= 1
@@ -135,7 +195,7 @@ class TestCommitHazardMain:
     def test_silent_when_message_has_no_hazard(self, monkeypatch, capsys):
         payload = {"tool_name": "Bash", "tool_input": {"command": "git commit -m 'x'"}}
         monkeypatch.setattr(sys, "stdin", io.StringIO(json.dumps(payload)))
-        monkeypatch.setattr(commit_hazard, "latest_commit_message", lambda: "unrelated change")
+        monkeypatch.setattr(commit_hazard, "latest_commit_message", lambda _cwd: "unrelated change")
         assert commit_hazard.main() == 0
         assert capsys.readouterr().out == ""
 

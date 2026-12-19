@@ -86,9 +86,7 @@ def _handle_metrics_summary(deps: ServerDeps, qs: dict[str, str]) -> dict[str, A
     else:
         # The Recorder writes to this connection from other worker threads.
         with deps.metrics_lock:
-            rows = metrics_store.summary(
-                deps.metrics_conn, since=since, until=until, label=label
-            )
+            rows = metrics_store.summary(deps.metrics_conn, since=since, until=until, label=label)
     return {
         "window": name,
         "since": since,
@@ -136,15 +134,11 @@ def _parse_cursor(qs: dict[str, str]) -> tuple[float | None, str | None]:
     if not raw_at and not raw_id:
         return None, None
     if not raw_at or not raw_id:
-        raise _HTTPError(
-            HTTPStatus.BAD_REQUEST, "before_at and before_id must be given together"
-        )
+        raise _HTTPError(HTTPStatus.BAD_REQUEST, "before_at and before_id must be given together")
     try:
         return float(raw_at), raw_id
     except ValueError:
-        raise _HTTPError(
-            HTTPStatus.BAD_REQUEST, f"before_at is not a number: {raw_at!r}"
-        ) from None
+        raise _HTTPError(HTTPStatus.BAD_REQUEST, f"before_at is not a number: {raw_at!r}") from None
 
 
 def _handle_metrics_requests(deps: ServerDeps, qs: dict[str, str]) -> dict[str, Any]:
@@ -213,8 +207,12 @@ def _handle_metrics_series(deps: ServerDeps, qs: dict[str, str]) -> dict[str, An
         with deps.metrics_lock:
             points = metrics_store.series(
                 deps.metrics_conn,
-                label=label, kind=kind, span=span,
-                since=since, until=until, bucket_seconds=bucket_seconds,
+                label=label,
+                kind=kind,
+                span=span,
+                since=since,
+                until=until,
+                bucket_seconds=bucket_seconds,
             )
     return {
         "label": label,

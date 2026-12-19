@@ -45,8 +45,10 @@ Role: workflow
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -129,6 +131,40 @@ def unformatted_files(fmt: Formatter) -> set[str]:
     return fmt.parse(proc.stdout)
 
 
+def locked_version(name: str, lock: Path | None = None) -> str | None:
+    """The version `uv.lock` pins for package `name`, or None."""
+    lock = lock or _ROOT / "uv.lock"
+    if not lock.exists():
+        return None
+    with lock.open("rb") as fh:
+        packages = tomllib.load(fh).get("package", [])
+    return next((p.get("version") for p in packages if p.get("name") == name), None)
+
+
+def installed_version(fmt: Formatter) -> str | None:
+    """The version of the formatter this gate actually runs."""
+    proc = subprocess.run(
+        [*fmt.command[:3], "--version"], capture_output=True, text=True, check=False
+    )
+    found = re.search(r"\d+\.\d+\.\d+", proc.stdout)
+    return found.group(0) if found else None
+
+
+def _report_version_drift(fmt: Formatter) -> None:
+    """A venv synced before `uv.lock` last moved runs a different ruff from
+    CI's, and the two disagree about the same tree (#776). Say so on a
+    failure, so the disagreement does not read as a formatter bug."""
+    if fmt.name != "ruff":
+        return
+    here, locked = installed_version(fmt), locked_version("ruff")
+    if here and locked and here != locked:
+        print(
+            f"\n  Note: this venv runs ruff {here}, but uv.lock pins {locked} — the one CI"
+            " runs. Re-sync before trusting this result:"
+            "\n    uv sync --locked --all-extras && make install-lemma-models"
+        )
+
+
 def compare(unformatted: set[str], baseline: set[str]) -> tuple[set[str], set[str]]:
     """`(drifted but unpinned, pinned but now clean)`."""
     return unformatted - baseline, baseline - unformatted
@@ -160,7 +196,9 @@ def check(fmt: Formatter) -> bool:
     baseline = read_baseline(fmt.baseline)
     added, stale = compare(unformatted_files(fmt), baseline)
     _report(fmt, added, stale)
-    if not (added or stale):
+    if added or stale:
+        _report_version_drift(fmt)
+    else:
         print(
             f"check-format-baseline: {fmt.name} ok ({len(baseline)} file(s) pinned, none drifted)"
         )
