@@ -147,3 +147,93 @@ describe("RequestLedger paging", () => {
     expect(newWindowUrls.some((u) => u.includes("before_"))).toBe(false);
   });
 });
+
+describe("RequestLedger paging while the next page is in flight (#927)", () => {
+  it("shows each loaded row once, not the previous page twice", async () => {
+    let release!: (v: unknown) => void;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(page([row(9), row(8)], true, { at: T0 + 8, id: "id0008" })),
+      })
+      .mockReturnValueOnce(held);
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(() => <RequestLedger window="all" />);
+    fireEvent.click(await screen.findByRole("button", { name: /older/i }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    // The older page has not answered: the control says so and will not
+    // stack a second request, and the page already loaded is on screen once.
+    const more = screen.getByRole("button", { name: /older/i });
+    expect(more.textContent).toBe("Loading older…");
+    expect(more).toHaveProperty("disabled", true);
+
+    expect(screen.getAllByText("route-9")).toHaveLength(1);
+    expect(screen.getAllByText("route-8")).toHaveLength(1);
+
+    release({ ok: true, status: 200, json: () => Promise.resolve(page([row(7)], false)) });
+    expect(await screen.findByText("route-7")).toBeTruthy();
+    expect(screen.getAllByText("route-9")).toHaveLength(1);
+  });
+});
+
+describe("RequestLedger older-page edge cases (#905)", () => {
+  it("keeps the loaded rows and says why when an older page fails", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(page([row(9)], true, { at: T0 + 9, id: "id0009" })),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        statusText: "Internal Server Error",
+        json: () => Promise.resolve({ error: "database is locked" }),
+        text: () => Promise.resolve('{"error":"database is locked"}'),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(() => <RequestLedger window="all" />);
+    fireEvent.click(await screen.findByRole("button", { name: /older/i }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Couldn't load older requests");
+    expect(alert.textContent).toContain("database is locked");
+    expect(screen.getByText("route-9")).toBeTruthy();
+  });
+
+  it("offers no older page while a new query's first page is loading", async () => {
+    // Its cursor belongs to the query that is leaving. Following it would ask
+    // the new query for rows older than the old one's position.
+    let release!: (v: unknown) => void;
+    const held = new Promise((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(page([row(9)], true, { at: T0 + 9, id: "id0009" })),
+      })
+      .mockReturnValueOnce(held);
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(() => <RequestLedger window="all" />);
+    await screen.findByRole("button", { name: /older/i });
+    fireEvent.click(screen.getByLabelText("Errors only"));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+
+    expect(screen.queryByRole("button", { name: /older/i })).toBeNull();
+    release({ ok: true, status: 200, json: () => Promise.resolve(page([row(5)], false)) });
+    expect(await screen.findByText("route-5")).toBeTruthy();
+  });
+});
