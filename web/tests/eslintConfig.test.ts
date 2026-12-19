@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { ESLint } from "eslint";
+import { ESLint, Linter } from "eslint";
+import tsParser from "@typescript-eslint/parser";
 import { execFileSync } from "node:child_process";
 
 // The SFC-migration guard in `web/eslint.config.js` forbids new
@@ -170,34 +171,45 @@ describe("tests import fireEvent from the settled helper, not testing-library (#
   // before the event — and a negative one (`toBeNull()`) passes whether or
   // not the code is right. 51 files had drifted onto it. Linting a snippet
   // with the real config pins the rule where the files live.
-  const lintTest = async (code: string, filePath: string) => {
-    const messages = (await eslint.lintText(code, { filePath })).flatMap((r) => r.messages);
+  // The rule's options come from the resolved real config, and only that rule
+  // runs, through a plain Linter. Linting the probe with the whole config
+  // instead dragged in the typed rules, which need the text to match a file
+  // in the TS project. In CI one of them crashed inside TypeScript.
+  const lintTest = async (code: string, configPath = "tests/AnyNew.test.tsx") => {
+    const cfg = (await eslint.calculateConfigForFile(configPath)) as ResolvedConfig;
+    const rule = cfg.rules?.["no-restricted-imports"] as Linter.RuleEntry | undefined;
+    expect(rule).toBeDefined();
+    const messages = new Linter({ configType: "flat" }).verify(
+      code,
+      [
+        {
+          files: ["**/*.tsx"],
+          languageOptions: { parser: tsParser },
+          rules: { "no-restricted-imports": rule ?? "off" },
+        },
+      ],
+      "probe.tsx",
+    );
     // A probe that fails to parse reports no rule messages at all, which
     // would let the negative case below pass without linting anything.
     expect(messages.filter((m) => m.fatal === true)).toEqual([]);
-    return messages.filter((m) => m.ruleId === "no-restricted-imports").map((m) => m.message);
+    return messages.map((m) => m.message);
   };
-
-  // A real test path: the typed rules need the file in the TS project, and a
-  // path outside it is a fatal parse error rather than a lint result.
-  const PROBE = "tests/readerSyntaxLayer.test.tsx";
 
   it("flags a raw fireEvent import in a test file", async () => {
     const out = await lintTest(
       'import { fireEvent, render } from "@solidjs/testing-library";\nvoid fireEvent; void render;\n',
-      PROBE,
     );
     expect(out).toHaveLength(1);
     expect(out[0]).toContain("settledFireEvent");
-  }, 60_000);
+  });
 
   it("leaves the rest of testing-library alone", async () => {
     const out = await lintTest(
       'import { render, screen } from "@solidjs/testing-library";\nvoid render; void screen;\n',
-      PROBE,
     );
     expect(out).toEqual([]);
-  }, 60_000);
+  });
 
   it("exempts the helper that wraps it", async () => {
     const cfg = (await eslint.calculateConfigForFile(
