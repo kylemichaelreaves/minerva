@@ -4974,5 +4974,15 @@ One PR closes #928, #945, #949 and #926. #918 and #948 were already closed.
   `@solidjs/vite-plugin` 3.0.1, which this repo runs, still carries the
   bug. Without the workaround, the guard test still fails 2 of 2. The
   status is posted on the issue; it waits on a 3.x release.
-- **Findings:** none new. Both defects found on the way were fixed in this
-  PR.
+- **The gate's first CI run failed 15 stories that had rendered fine.**
+  Locally, a running `minerva serve` on :8000 answered the stories' `/api`
+  fetches through `vite preview`'s proxy. CI has no backend and got 502s.
+  The spec now answers every `/api` request with a 503 on every machine.
+  It was re-checked against the bug it exists for: with the decorator
+  removed, it still catches the 12 render errors.
+- **Finding:** #993. 16 of the 114 stories fetch the live API, so what they
+  render depends on a local backend.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14e-bis Hermetic stories | #993 | 1 | stub the landing-stats and refs-sources fetches so stories don't depend on a backend |
