@@ -6,6 +6,28 @@ export const VERIFICATION_METHODS = [
   "rule_weak",
 ] as const;
 
+export type VerificationMethod = (typeof VERIFICATION_METHODS)[number];
+
+/** "Verified": a curator stamp, or a multi-strategy consensus. Together with
+ *  `UNVERIFIED_METHODS` this partitions `VERIFICATION_METHODS`, so the
+ *  desktop panel and the mobile coverage drilldown group the same way (#896). */
+export const VERIFIED_METHODS: readonly VerificationMethod[] = [
+  "manual",
+  "rule_strong",
+  "rule+embed+llm",
+];
+
+/** "Unverified": a single, weaker strategy still pending review. */
+export const UNVERIFIED_METHODS: readonly VerificationMethod[] = ["rule+embed", "rule_weak"];
+
+/** A row's count over a group of methods. */
+export function sumMethods(
+  parts: Readonly<Record<VerificationMethod, number>>,
+  methods: readonly VerificationMethod[],
+): number {
+  return methods.reduce((n, m) => n + parts[m], 0);
+}
+
 export const CORPUS_BUCKETS: { key: string; label: string }[] = [
   { key: "scrip", label: "Scripture" },
   { key: "class", label: "Classical" },

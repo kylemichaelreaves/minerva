@@ -3,6 +3,9 @@ import type { AuthorPair, MatrixCell, NetworkAuthor } from "~/api/networkApi";
 import { ATLAS_AUTHORS } from "~/data/atlasData";
 import { useElementSize } from "~/hooks/useElementSize";
 import { ArcDetail } from "~/Network/components/ArcDetail";
+import { FitSvg, NetPanel } from "~/Network/components/NetPanel";
+import { TIP_H, TIP_W, flipTooltip } from "~/Network/tooltipPlacement";
+import { onActivateKey } from "~/utils/activateKey";
 import {
   axisBreaks,
   eraLabel,
@@ -177,103 +180,97 @@ export function ArcPanel(props: {
   }
 
   return (
-    <section class="net-panel" data-panel="arc">
-      <div class="net-panel-head">
-        <div>
-          <div class="net-panel-title">Chronological arc diagram</div>
-          <div class="net-panel-q">Which authors reach back furthest, and to whom?</div>
-        </div>
+    <NetPanel
+      panel="arc"
+      title="Chronological arc diagram"
+      question="Which authors reach back furthest, and to whom?"
+      actions={
         <button
+          type="button"
           class={["net-toggle", { on: hideIntra() }]}
           aria-pressed={hideIntra() ? "true" : "false"}
           onClick={() => setHideIntra((v) => !v)}
         >
           <span class="sw" /> Hide intra-scripture
         </button>
-      </div>
-      <div class="net-panel-body">
-        <div class="net-arc-wrap">
-          <ArcLegend active={active()} />
-          <div class="net-arc-stage" ref={stageEl}>
-            <svg
-              width={geo().w}
-              height={geo().h}
-              viewBox={`0 0 ${geo().w} ${geo().h}`}
-              style={{ display: "block" }}
-            >
-              <EraBrackets eras={geo().eras} />
-              <line
-                x1={PAD_X - 6}
-                x2={geo().w - PAD_X + 6}
-                y1={BASE_Y}
-                y2={BASE_Y}
-                stroke="var(--ink)"
-                stroke-width={0.8}
-              />
-              <For each={geo().breaks}>{(x) => <AxisBreak x={x} />}</For>
-              {/* `keyed={false}`: the arc and label objects are rebuilt on
+      }
+    >
+      <div class="net-arc-wrap">
+        <ArcLegend active={active()} />
+        <div class="net-arc-stage" ref={stageEl}>
+          <FitSvg w={geo().w} h={geo().h}>
+            <EraBrackets eras={geo().eras} />
+            <line
+              x1={PAD_X - 6}
+              x2={geo().w - PAD_X + 6}
+              y1={BASE_Y}
+              y2={BASE_Y}
+              stroke="var(--ink)"
+              stroke-width={0.8}
+            />
+            <For each={geo().breaks}>{(x) => <AxisBreak x={x} />}</For>
+            {/* `keyed={false}`: the arc and label objects are rebuilt on
                   every resize, and keying by position keeps their DOM nodes
                   (and a focused label's focus) in place. */}
-              <g class="net-arc-context">
-                <For each={contextArcs()} keyed={false}>
-                  {(a) => <path d={arcD(a())} />}
-                </For>
-              </g>
-              <For each={drawnArcs()} keyed={false}>
-                {(a) => (
-                  <path
-                    class="net-arc"
-                    d={arcD(a())}
-                    fill={arcFill(a().pair, active())}
-                    fill-opacity={arcOpacity(a().pair, active(), hovered()?.pair, weight(a().pair))}
-                    // eslint-disable-next-line minerva/no-mouse-only-click -- keyboard path is MatrixPanel's grid on the same page, whose cells open the same pair
-                    onClick={() => props.onOpenPair(a().pair.src, a().pair.tgt)}
-                    onMouseMove={(e) => {
-                      if (!stageEl) return;
-                      const rect = stageEl.getBoundingClientRect();
-                      setHovered({
-                        pair: a().pair,
-                        x: e.clientX - rect.left,
-                        y: e.clientY - rect.top,
-                      });
-                    }}
-                    onMouseLeave={() => setHovered(null)}
-                  />
-                )}
+            <g class="net-arc-context">
+              <For each={contextArcs()} keyed={false}>
+                {(a) => <path d={arcD(a())} />}
               </For>
-              <For each={geo().axis} keyed={false}>
-                {(a) => (
-                  <AuthorLabel
-                    author={a()}
-                    x={a().x}
-                    active={active()}
-                    pinned={focus() === a().name}
-                    linked={linked().has(a().name)}
-                    onPreview={setPreview}
-                    onToggle={toggleFocus}
-                  />
-                )}
-              </For>
-            </svg>
-            <Show when={hovered()}>
-              {(h) => <ArcTooltip hover={h()} byName={byName()} width={geo().w} />}
-            </Show>
-          </div>
-          <ArcDetail
-            active={active()}
-            pinned={focus() !== null && preview() === null}
-            topPairs={restPairs()}
-            allPairs={allPairs()}
-            hideIntra={hideIntra()}
-            byName={byName()}
-            onFocus={(name) => {
-              setPreview(null);
-              setFocus(name);
-            }}
-          />
+            </g>
+            <For each={drawnArcs()} keyed={false}>
+              {(a) => (
+                <path
+                  class="net-arc"
+                  d={arcD(a())}
+                  fill={arcFill(a().pair, active())}
+                  fill-opacity={arcOpacity(a().pair, active(), hovered()?.pair, weight(a().pair))}
+                  // eslint-disable-next-line minerva/no-mouse-only-click -- keyboard path is MatrixPanel's grid on the same page, whose cells open the same pair
+                  onClick={() => props.onOpenPair(a().pair.src, a().pair.tgt)}
+                  onMouseMove={(e) => {
+                    if (!stageEl) return;
+                    const rect = stageEl.getBoundingClientRect();
+                    setHovered({
+                      pair: a().pair,
+                      x: e.clientX - rect.left,
+                      y: e.clientY - rect.top,
+                    });
+                  }}
+                  onMouseLeave={() => setHovered(null)}
+                />
+              )}
+            </For>
+            <For each={geo().axis} keyed={false}>
+              {(a) => (
+                <AuthorLabel
+                  author={a()}
+                  x={a().x}
+                  active={active()}
+                  pinned={focus() === a().name}
+                  linked={linked().has(a().name)}
+                  onPreview={setPreview}
+                  onToggle={toggleFocus}
+                />
+              )}
+            </For>
+          </FitSvg>
+          <Show when={hovered()}>
+            {(h) => <ArcTooltip hover={h()} byName={byName()} width={geo().w} height={geo().h} />}
+          </Show>
         </div>
+        <ArcDetail
+          active={active()}
+          pinned={focus() !== null && preview() === null}
+          topPairs={restPairs()}
+          allPairs={allPairs()}
+          hideIntra={hideIntra()}
+          byName={byName()}
+          onFocus={(name) => {
+            setPreview(null);
+            setFocus(name);
+          }}
+        />
       </div>
-    </section>
+    </NetPanel>
   );
 }
 
@@ -372,11 +369,9 @@ function AuthorLabel(props: {
       onMouseEnter={() => props.onPreview(name())}
       onMouseLeave={() => props.onPreview(null)}
       onClick={() => props.onToggle(name())}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter" && e.key !== " ") return;
-        e.preventDefault();
-        props.onToggle(name());
-      }}
+      // Built per event so the name is read when the key is pressed, which
+      // is what solid/reactivity asks of a handler that reads props.
+      onKeyDown={(e) => onActivateKey(() => props.onToggle(name()))(e)}
     >
       <line x1={props.x} x2={props.x} y1={BASE_Y - 4} y2={BASE_Y} />
       <rect x={props.x - 5.5} y={26} width={11} height={BASE_Y - 22} />
@@ -395,20 +390,28 @@ function AuthorLabel(props: {
   );
 }
 
-const TIP_W = 240;
 const TIP_OFFSET = 14;
 
 function ArcTooltip(props: {
   hover: { pair: AuthorPair; x: number; y: number };
   byName: ReadonlyMap<string, ArcAuthor>;
   width: number;
+  height: number;
 }) {
   const p = () => props.hover.pair;
-  // Right of the cursor, flipping left near the right edge.
-  const left = () =>
-    props.hover.x + TIP_OFFSET + TIP_W > props.width
-      ? Math.max(0, props.hover.x - TIP_OFFSET - TIP_W)
-      : props.hover.x + TIP_OFFSET;
+  // Right of the cursor, flipping left near the right edge, and kept inside
+  // the stage vertically (#895: this one never clamped `top`).
+  const place = () =>
+    flipTooltip({
+      x0: props.hover.x,
+      x1: props.hover.x,
+      y: props.hover.y + TIP_OFFSET,
+      w: props.width,
+      h: props.height,
+      tipW: TIP_W,
+      tipH: TIP_H,
+      gap: TIP_OFFSET,
+    });
   const reach = () => {
     const s = props.byName.get(p().src);
     const t = props.byName.get(p().tgt);
@@ -416,10 +419,7 @@ function ArcTooltip(props: {
     return `reaches back ${(s.year - t.year).toLocaleString()} years · ${formatYearEra(t.year)}`;
   };
   return (
-    <div
-      class="net-tooltip"
-      style={{ left: `${left()}px`, top: `${props.hover.y + TIP_OFFSET}px` }}
-    >
+    <div class="net-tooltip" style={{ left: `${place().left}px`, top: `${place().top}px` }}>
       <div class="pair">
         {p().src}
         <span class="arr">→</span>

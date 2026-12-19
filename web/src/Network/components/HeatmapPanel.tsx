@@ -1,6 +1,8 @@
 import { For, createMemo } from "solid-js";
 import type { HeatmapCell, HeatmapSection } from "~/api/networkApi";
 import { useElementSize } from "~/hooks/useElementSize";
+import { logWeight } from "~/Network/components/arcLayout";
+import { FitSvg, NetPanel } from "~/Network/components/NetPanel";
 
 /** Ten ramp swatches. Module-level so `<For>` sees one stable array. */
 const legendSwatches = Array.from({ length: 10 }, (_, i) => i);
@@ -62,30 +64,20 @@ export function HeatmapPanel(props: {
 
   function ramp(n: number) {
     if (!n) return "var(--paper-soft)";
-    const t = Math.log10(n + 1) / Math.log10(maxN() + 1);
+    const t = logWeight(n, maxN());
     const a = Math.max(0.08, Math.min(1, t));
     return `color-mix(in oklab, var(--net-terra) ${(a * 100).toFixed(0)}%, var(--paper))`;
   }
 
   return (
-    <section class="net-panel" data-panel="heatmap">
-      <div class="net-panel-head">
-        <div>
-          <div class="net-panel-title">Scripture citation heatmap</div>
-          <div class="net-panel-q">
-            Which biblical books do post-classical authors lean on?
-          </div>
-        </div>
-      </div>
-      <div class="net-panel-body">
+    <NetPanel
+      panel="heatmap"
+      title="Scripture citation heatmap"
+      question="Which biblical books do post-classical authors lean on?"
+    >
         <div class="net-heatmap-wrap">
           <div class="net-heatmap-svg-wrap" ref={wrapEl}>
-            <svg
-              width={size().w}
-              height={size().h}
-              viewBox={`0 0 ${size().w} ${size().h}`}
-              style={{ display: "block" }}
-            >
+            <FitSvg w={size().w} h={size().h}>
               {/* cells + rotated book labels, one column per book */}
               <For each={books()}>
                 {(book, col) => (
@@ -191,11 +183,10 @@ export function HeatmapPanel(props: {
               >
                 log n · low → high
               </text>
-            </svg>
+            </FitSvg>
           </div>
         </div>
-      </div>
-    </section>
+    </NetPanel>
   );
 }
 
