@@ -540,3 +540,88 @@ def test_a_listing_failure_warns_and_keeps_the_snapshot(env) -> None:
     res = _run(SNAPSHOT_DB, "pre-beta", env=env, FAKE_AWS_LS_FAIL="1")
     assert "could not list" in res.stderr
     assert Path(res.stdout.strip(), "index.sqlite").is_file()
+
+
+# --- transfer progress for manual runs ---------------------------------------
+#
+# aws's progress bar shows only when stdout is a terminal and the caller is not
+# snapshot-db.sh's rotation. The fake logs every argv, so the tests read the
+# flag off the recursive `cp` instead of parsing a progress bar.
+
+
+def _run_on_a_tty(script: Path, *args: str, env: dict[str, str], **extra: str) -> None:
+    import pty
+    import threading
+
+    leader, follower = pty.openpty()
+
+    def drain() -> None:
+        # Read the terminal side so a chatty script never blocks on a full
+        # pty buffer. EOF arrives as OSError on macOS once the follower closes.
+        try:
+            while os.read(leader, 4096):
+                pass
+        except OSError:
+            pass
+
+    reader = threading.Thread(target=drain, daemon=True)
+    reader.start()
+    try:
+        res = subprocess.run(
+            [str(script), *args],
+            env={**env, **extra},
+            stdin=subprocess.DEVNULL,
+            stdout=follower,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+        )
+    finally:
+        os.close(follower)
+        reader.join(timeout=5)
+        os.close(leader)
+    assert res.returncode == 0, res.stderr
+
+
+def _recursive_cps(env: dict[str, str]) -> list[str]:
+    return [c for c in _calls(env) if " s3 cp " in f" {c} " and "--recursive" in c]
+
+
+def test_a_manual_push_on_a_terminal_shows_progress(env) -> None:
+    _run_on_a_tty(OFFSITE, str(_snapshot(env)), env=env)
+
+    (upload,) = _recursive_cps(env)
+    assert "--only-show-errors" not in upload
+
+
+def test_a_push_without_a_terminal_stays_quiet(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+
+    (upload,) = _recursive_cps(env)
+    assert "--only-show-errors" in upload
+
+
+def test_quiet_overrides_a_terminal(env) -> None:
+    _run_on_a_tty(OFFSITE, str(_snapshot(env)), env=env, MINERVA_SNAPSHOT_QUIET="1")
+
+    (upload,) = _recursive_cps(env)
+    assert "--only-show-errors" in upload
+
+
+def test_rotation_pushes_quietly_even_on_a_terminal(env) -> None:
+    _live_db(env)
+    _snapshot(env)
+    _run_on_a_tty(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1")
+
+    (upload,) = _recursive_cps(env)
+    assert "--only-show-errors" in upload
+
+
+def test_a_manual_restore_on_a_terminal_shows_progress(env, tmp_path: Path) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _run_on_a_tty(RESTORE, NAME, str(tmp_path / "restored"), env=env)
+
+    upload, download = _recursive_cps(env)
+    assert "--only-show-errors" in upload
+    assert "--only-show-errors" not in download
+    assert (tmp_path / "restored" / "index.sqlite").is_file()

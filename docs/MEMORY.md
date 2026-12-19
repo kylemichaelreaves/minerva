@@ -74,6 +74,7 @@ checks it against the copy's recipient:
 
 ```sh
 op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
+op document get <title> | scripts/snapshot-restore.sh <name>   # key stored as a document
 scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
 ```
 

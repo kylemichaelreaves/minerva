@@ -253,7 +253,8 @@ if (( prunable_total > keep )); then
     for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
         echo "  $(describe_snapshot "$old")" >&2
         if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
-            if ! "$repo_root/scripts/snapshot-offsite.sh" "$snapshot_root/$old"; then
+            # QUIET: no transfer bar inside rotation (see snapshot-offsite.sh).
+            if ! MINERVA_SNAPSHOT_QUIET=1 "$repo_root/scripts/snapshot-offsite.sh" "$snapshot_root/$old"; then
                 echo "  off-site push FAILED for $old; kept locally, not pruned." >&2
                 echo "  Retry with: scripts/snapshot-offsite.sh $snapshot_root/$old" >&2
                 continue
