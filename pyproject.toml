@@ -37,7 +37,7 @@ lemma = [
     # `blis<0.8`, which fails to compile against 3.13's longobject API).
     # The models it loads — de/fr/en/grc/la — install from
     # `lemma-models.txt`.
-    "spacy>=3.8.18",
+    "spacy>=3.8.21",
     # Stanza: fallback for grc/lat when the LatinCy wheels are missing;
     # primary for Hebrew (`heb`) and Arabic (`ara`), and the only parser for
     # the German syntax feature. Models download on first use (~250 MB grc,
@@ -48,7 +48,7 @@ lemma = [
     # pipeline with `download_method=None` and so fails hard rather than
     # re-fetching.
     "stanza>=1.15.1",
-    "pyyaml>=6.0.4",
+    "pyyaml>=6.0.5",
 ]
 all = [
     "sentence-transformers>=6.3.0",
@@ -59,9 +59,9 @@ all = [
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.6",
-    "pyyaml>=6.0.4",
-    "pytest-xdist>=3.8.0",
+    "ruff>=0.17.7",
+    "pyyaml>=6.0.5",
+    "pytest-xdist>=3.9.0",
 ]
 ocr-clean = [
     "pyspellchecker>=0.9.1",
