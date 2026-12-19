@@ -68,5 +68,5 @@ export const NoMeta: Story = {
 
 export const Dark: Story = {
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };

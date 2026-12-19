@@ -327,8 +327,8 @@ export const Dark: Story = {
     />
   ),
   decorators: [withTheme("dark")],
+  globals: { backgrounds: { value: "paper-dark" } },
   parameters: {
-    backgrounds: { default: "paper-dark" },
     docs: {
       description: {
         story:
@@ -380,8 +380,8 @@ export const FilterableDark: Story = {
     />
   ),
   decorators: [withTheme("dark")],
+  globals: { backgrounds: { value: "paper-dark" } },
   parameters: {
-    backgrounds: { default: "paper-dark" },
     docs: {
       description: {
         story:

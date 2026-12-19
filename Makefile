@@ -24,7 +24,7 @@ PORT ?= 8000
 MINERVA_LANG ?= any
 LLM_MODEL_FLAG := $(if $(LLM_MODEL),--llm-model $(LLM_MODEL))
 
-.PHONY: help test test-web post-ingest test-unit test-e2e test-browser test-watch test-py test-all typecheck audit \
+.PHONY: help test test-web post-ingest test-unit test-e2e test-browser test-storybook test-watch test-py test-all typecheck audit \
         coverage coverage-py coverage-web \
         lint lint-py lint-web format format-py format-web check \
         generate-authors check-authors check-api-types check-author-imports \
@@ -103,6 +103,11 @@ test-e2e:
 # so every entry point gets it — including `npx playwright test` (#610).
 test-browser:
 	$(NPM) run test:browser
+
+# Builds Storybook and opens every story in Chromium (#928). The build alone
+# is not a check: on 2026-12-19 it passed while 12 of 114 stories threw.
+test-storybook:
+	$(NPM) run test:storybook
 
 test-watch:
 	$(NPM) run test:watch
@@ -252,7 +257,7 @@ check-diff-coverage:
 check-format-baseline:
 	$(PYTHON) scripts/check_format_baseline.py
 
-check: lint typecheck test-py-cov test-unit-cov test-e2e test-browser check-diff-coverage check-authors check-api-types check-author-imports check-coverage-exclusions check-format-baseline check-test-location check-css-vars check-scripts-index
+check: lint typecheck test-py-cov test-unit-cov test-e2e test-browser test-storybook check-diff-coverage check-authors check-api-types check-author-imports check-coverage-exclusions check-format-baseline check-test-location check-css-vars check-scripts-index
 
 # Full local dev: Python API in the background, Vite in the foreground.
 # When Vite exits (or Ctrl-C), the trap kills the backend.

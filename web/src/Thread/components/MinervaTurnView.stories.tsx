@@ -95,5 +95,5 @@ export const AristotleDominant: Story = {
 
 export const Dark: Story = {
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };

@@ -4944,3 +4944,35 @@ takes "tokens now, primitive split", and #908's popovers use `--r-rule`.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14d-bis State primitive and drawer a11y | #989 #990 | 2 | #989 is #899's split-out `<SurfaceState>` and needs an owner look first. #990 is the scrim button this PR made the drawer's only scrim. |
+
+### 14e outcome (2026-12-19)
+
+One PR closes #928, #945, #949 and #926. #918 and #948 were already closed.
+#863 is held out because it cannot land yet.
+
+- **#928 did not reproduce, and something else had rotted.** Storybook
+  builds on main (114 stories). The dependency bumps since the issue was
+  filed fixed the build; this was not bisected. But 12 of the 114 stories
+  threw on render: every Refs/CorpusBrowser and Refs/CuratorReview story
+  lacked a `MobileShellProvider`. The owner chose "gate build + render".
+  `tests/storybook/stories.spec.ts` builds Storybook and opens every story.
+  It runs as `make test-storybook`, inside `make check` and in the
+  `web · e2e` job. Its first draft passed with all 12 broken: the Solid
+  renderer catches the error and still marks the story rendered. The gate
+  now reads `#error-message` and the console.
+- **#945:** the `options` / `initialGlobals` API, and 23 story overrides
+  moved to `globals`. Measured in the manager: MobileTopBar's frame went
+  from 1100px to 390px, and the spec pins this.
+- **#949:** `allowScripts` denies esbuild and fsevents. Both work without
+  their scripts under npm 11.21.3, and `tests/allowScripts.test.ts` makes
+  every future install script get a decision.
+- **#926, corrected on the issue:** deleting the ignore as filed would have
+  opened an eslint 10 PR that cannot pass. eslint 10 dropped `@eslint/js`,
+  which `eslint.config.js` imports undeclared. Fixed with an explicit
+  `@eslint/js` and an `eslint` Dependabot group.
+- **#863 stays open.** Upstream fixed it in vite-plugin-solid 2.11.16 only.
+  `@solidjs/vite-plugin` 3.0.1, which this repo runs, still carries the
+  bug. Without the workaround, the guard test still fails 2 of 2. The
+  status is posted on the issue; it waits on a 3.x release.
+- **Findings:** none new. Both defects found on the way were fixed in this
+  PR.

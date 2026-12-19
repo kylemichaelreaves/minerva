@@ -45,5 +45,5 @@ export const Dark: Story = {
     theme: "dark",
   },
   decorators: [withTheme("dark")],
-  parameters: { backgrounds: { default: "paper-dark" } },
+  globals: { backgrounds: { value: "paper-dark" } },
 };

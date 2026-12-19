@@ -37,6 +37,7 @@ export default tseslint.config(
       ".storybook/**/*.{ts,tsx}",
       "vite.config.ts",
       "playwright.config.ts",
+      "playwright.storybook.config.ts",
     ],
     languageOptions: {
       // Spread first: the preset sets `sourceType` and JSX parsing, and a

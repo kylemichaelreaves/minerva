@@ -89,7 +89,7 @@ body. Silence reads as an oversight.
 ## Verify before claiming
 
 `make check` — ruff (`src tests scripts perseus`) + eslint + tsc + pytest
-+ vitest + **the e2e and Playwright browser suites** + changed-line coverage
++ vitest + **the e2e and Playwright browser suites, and a Storybook build that opens every story** (#928) + changed-line coverage
 + author/API/import gates. Run it and read the output before saying something
 passes. The two UI suites joined the aggregate in #604; before that they were
 targets beside it, so a UI change could pass every local gate and fail the
