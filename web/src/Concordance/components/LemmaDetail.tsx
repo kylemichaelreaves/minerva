@@ -10,13 +10,16 @@ import {
   type LemmaDetailResponse,
 } from "~/api/concordanceApi";
 import { useListKeyboardNav } from "~/hooks/useListKeyboardNav";
-import { ConcEmpty, LemmaCacheEmpty } from "~/Concordance/components/ConcEmpty";
+import { ConcEmpty } from "~/Concordance/components/ConcEmpty";
+import { ConcFetchError } from "~/Concordance/components/ConcFetchError";
+import { ConcFilterFab, ConcSheetFoot } from "~/Concordance/components/ConcMobileFilters";
 import { FilterRail } from "~/Concordance/components/FilterRail";
 import { KwicRowEl } from "~/Concordance/components/KwicRow";
 import { KwicSkeleton } from "~/Concordance/components/KwicSkeleton";
 import { LemmaIdentityCard } from "~/Concordance/components/LemmaIdentityCard";
-import { useMobile } from "~/hooks/useMobile";
-import { MobileSheet } from "~/components/shell/MobileSheet";
+import { FilterSheet, useFilterSheet } from "~/components/shell/FilterSheet";
+import { toggleIn } from "~/utils/toggleIn";
+import { DETAIL_FILTERS, chipsOf, resetPatchOf } from "~/Concordance/activeFilters";
 import "~/Concordance/concordance.css";
 
 export interface LemmaDetailProps {
@@ -44,7 +47,7 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
   const lang = () => props.lang ?? "deu";
   const scope = (): ConcScope => props.scope ?? "corpus";
 
-  const { data, loading, error, cursor, setCursor, morph } = useLemmaDetail({
+  const { data, loading, error, retry, cursor, setCursor, morph } = useLemmaDetail({
     lemma: () => props.lemma,
     lang,
     scope,
@@ -55,15 +58,16 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
     numberFilter: () => props.numberFilter,
   });
 
-  const isMobile = useMobile();
-  const [sheetOpen, setSheetOpen] = createSignal(false);
+  // The shell's filters sheet (#894), opened by the floating button below.
+  const sheet = useFilterSheet();
+  const isMobile = sheet.isMobile;
 
   // Queue navigation — shared hook owns the form-element guard and the
   // listener lifecycle. `enabled` mutes everything (including Escape)
   // while the mobile filter sheet is open so Escape closes the sheet
   // instead of bouncing back to the index.
   useListKeyboardNav({
-    enabled: () => !sheetOpen(),
+    enabled: () => !sheet.open(),
     // ⌘/Ctrl + Arrow chords zoom the scope; handled before the hook's
     // modifier bail-out.
     onKey: (e) => {
@@ -103,28 +107,24 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
     onEscape: () => props.onBackToIndex(),
   });
 
-  /** Reset every URL-bound filter at once, used by the applied-
-   *  filters card and the mobile sheet's Reset button. Scope is the
-   *  one knob we DON'T touch — narrowing scope is a directed action
-   *  the user took at the F1 page, and the back-to-index link is the
-   *  right exit. */
-  const resetAllFilters = () =>
-    props.onNavigate({
-      caseFilter: undefined,
-      numberFilter: undefined,
-      surface: undefined,
-    });
-
-  /** Active-filter count for the mobile FAB badge. Mirrors the
-   *  applied-filters card's pill count minus the scope pill, since on
-   *  mobile the scope crumb has its own visible row above the KWIC. */
-  const filterCount = createMemo(() => {
-    let n = 0;
-    if (props.caseFilter) n += 1;
-    if (props.numberFilter) n += 1;
-    if (props.surface) n += 1;
-    return n;
-  });
+  /** The applied-filters card's pills, the patch its reset (and the
+   *  mobile sheet's) sends, and the mobile badge's count, all from one
+   *  table (#902). Scope is the one knob none of them touch (#387): see
+   *  `activeFilters.ts`. */
+  const appliedPills = createMemo(() =>
+    chipsOf(
+      DETAIL_FILTERS,
+      {
+        lang: data()?.lang ?? lang(),
+        caseFilter: props.caseFilter,
+        numberFilter: props.numberFilter,
+        surface: props.surface,
+      },
+      (patch) => props.onNavigate(patch),
+    ),
+  );
+  const resetAllFilters = () => props.onNavigate(resetPatchOf(DETAIL_FILTERS));
+  const filterCount = () => appliedPills().length;
 
   /** FilterRail closure — same pattern as Refs/index.tsx's filtersBar.
    *  Invoked once in the desktop rail slot and once inside the mobile
@@ -151,7 +151,7 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
         // back up to author scope (preserving the Author binding when
         // there is one) or to corpus otherwise.
         const cur = props.scopeWorks ?? [];
-        const next = cur.includes(w) ? cur.filter((x) => x !== w) : [...cur, w];
+        const next = toggleIn(cur, w);
         if (next.length > 0) {
           props.onNavigate({ scope: "work", scopeWorks: next, scopeAuthors: undefined });
         } else {
@@ -168,6 +168,7 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
           scopeWorks: undefined,
         })
       }
+      pills={appliedPills()}
       onResetAll={resetAllFilters}
     />
   );
@@ -201,29 +202,19 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
       </Show>
 
       <Show when={!!error()}>
-        <Show
-          // `error()` is already a string — `useAbortableFetch` runs it
-          // through `errorMessage`. The `String(… as unknown)` this replaces
-          // was working around `createResource.error` being `unknown`.
-          when={(error() ?? "").toLowerCase().includes("lemma cache")}
-          fallback={
-            <ConcEmpty icon="!" title="Couldn't load occurrences">
-              <div>{error()}</div>
-            </ConcEmpty>
+        <ConcFetchError
+          error={error() ?? ""}
+          lang={lang()}
+          title="Couldn't load occurrences"
+          onRetry={retry}
+          cacheBody={
+            <>
+              spaCy hasn't lemmatised the {lang().toUpperCase()} edition yet — the concordance
+              can't key occurrences until the cache lands.
+            </>
           }
-        >
-          <LemmaCacheEmpty
-            lang={lang()}
-            title="No lemma cache"
-            body={
-              <>
-                spaCy hasn't lemmatised the {lang().toUpperCase()} edition yet — the concordance
-                can't key occurrences until the cache lands.
-              </>
-            }
-            footer={<>Runs once per edition · ~3 min for ~30k chunks.</>}
-          />
-        </Show>
+          cacheFooter={<>Runs once per edition · ~3 min for ~30k chunks.</>}
+        />
       </Show>
 
       <Show when={loading() && !data()}>
@@ -286,7 +277,21 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
           }
         >
           <div class="kwic-stage">
-            <Show when={!isMobile()}>{filterRail(d)}</Show>
+            <FilterSheet
+              state={sheet}
+              title="Filter occurrences"
+              bodyClass="conc-mob-sheet"
+              footer={
+                <ConcSheetFoot
+                  total={d().total.toLocaleString()}
+                  noun="occurrences"
+                  onReset={resetAllFilters}
+                  onClose={() => sheet.setOpen(false)}
+                />
+              }
+            >
+              {filterRail(d)}
+            </FilterSheet>
             <div class={["kwic-pane", { "kwic-refetching": loading() }]}>
               <div class="kwic-toolbar">
                 <span class="ct">
@@ -325,45 +330,10 @@ export function ConcordanceLemmaDetail(props: LemmaDetailProps) {
       </Show>
       </Show>
 
-      {/* Mobile FAB + sheet. Renders the same FilterRail inside the
-          sheet body — content drives the design, not duplicated layout. */}
-      <Show when={isMobile() && !error()}>
-      <Show when={data()}>
-        {(d) => (
-      <Show when={d().total > 0}>
-        <button type="button" class="conc-fab" onClick={() => setSheetOpen(true)}>
-          ≡ Filters
-          <Show when={filterCount() > 0}>
-            <span class="badge">{filterCount()}</span>
-          </Show>
-        </button>
-        <MobileSheet
-          open={sheetOpen()}
-          title="Filter occurrences"
-          onClose={() => setSheetOpen(false)}
-        >
-          <div class="conc-mob-sheet">
-            {filterRail(d)}
-            <div class="conc-mob-sheet-foot">
-              <button
-                type="button"
-                class="conc-btn reset"
-                onClick={() => {
-                  resetAllFilters();
-                  setSheetOpen(false);
-                }}
-              >
-                ↺ Reset all
-              </button>
-              <button type="button" class="conc-btn done" onClick={() => setSheetOpen(false)}>
-                <b>{d().total.toLocaleString()}</b> occurrences →
-              </button>
-            </div>
-          </div>
-        </MobileSheet>
-      </Show>
-        )}
-      </Show>
+      {/* Mobile: the floating Filters button, which opens the shell's filters
+          sheet (#894). The sheet itself is the FilterSheet in the rail slot. */}
+      <Show when={isMobile() && !error() && (data()?.total ?? 0) > 0}>
+        <ConcFilterFab count={filterCount()} onOpen={() => sheet.setOpen(true)} />
       </Show>
     </div>
   );
@@ -382,6 +352,8 @@ interface UseLemmaDetailArgs {
 
 export function useLemmaDetail(args: UseLemmaDetailArgs) {
   const [cursor, setCursor] = createSignal(0);
+  // Bumped by `retry`; part of the fetch's args, so a bump refetches (#894).
+  const [retryKey, setRetryKey] = createSignal(0);
 
   const morph = createMemo<Record<string, string>>(() => {
     const m: Record<string, string> = {};
@@ -406,6 +378,7 @@ export function useLemmaDetail(args: UseLemmaDetailArgs) {
     works: args.scopeWorks(),
     surface: args.surface(),
     morph: morph(),
+    retry: retryKey(),
   });
   const {
     data,
@@ -439,7 +412,9 @@ export function useLemmaDetail(args: UseLemmaDetailArgs) {
     setCursor(0);
   });
 
-  return { data, loading, error, cursor, setCursor, morph };
+  const retry = () => setRetryKey((k) => k + 1);
+
+  return { data, loading, error, retry, cursor, setCursor, morph };
 }
 
 /** One empty-state "Drop <filter> · N hits" control — a real button, styled

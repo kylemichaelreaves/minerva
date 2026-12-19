@@ -74,7 +74,7 @@ const RESPONSE: LemmaIndexResponse = {
 
 /** The strip only — not the filter bar, which has scope chips of its own. */
 const stripChips = () =>
-  Array.from(document.querySelectorAll(".afs .afs-pill")).map((e) =>
+  Array.from(document.querySelectorAll(".afs .conc-chip")).map((e) =>
     e.textContent.replace(/\s+/g, " ").trim(),
   );
 
