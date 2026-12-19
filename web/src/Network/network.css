@@ -156,7 +156,7 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  z-index: 30;
+  z-index: var(--z-popover);
   min-width: 220px;
   max-height: 340px;
   overflow-y: auto;
@@ -174,7 +174,7 @@
   border-bottom: 1px solid var(--rule);
   background: var(--paper-soft);
   font-size: 10.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-mute);
 }
@@ -214,7 +214,7 @@
   background: var(--paper-edge);
 }
 .net-menu-item .mark {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--ink-mute);
 }
@@ -224,7 +224,7 @@
 .net-menu-item .hint {
   font-size: 10px;
   color: var(--ink-faint);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
 }
 .net-chip-clear {
   font-size: 11px;
@@ -262,7 +262,7 @@
   color: var(--ink-mute);
   letter-spacing: 0.04em;
   margin-top: 2px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
 }
 .net-totals .reset {
   color: var(--accent);
@@ -419,7 +419,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 0 20px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-mute);
   letter-spacing: 0.02em;
@@ -440,7 +440,7 @@
   font-size: 10.5px;
   color: var(--ink-mute);
   padding: 4px 2px 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   flex: 0 0 auto;
   gap: 12px;
   flex-wrap: wrap;
@@ -501,7 +501,7 @@
   font-style: italic;
 }
 .net-matrix-strip .meta {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--ink-mute);
   letter-spacing: 0.02em;
@@ -539,14 +539,14 @@
   margin: 0 4px;
 }
 .net-tooltip .count {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 13px;
   color: var(--net-navy);
   margin: 2px 0 6px;
   font-weight: 500;
 }
 .net-tooltip .shares {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-mute);
   line-height: 1.5;
@@ -555,7 +555,7 @@
   margin-top: 6px;
   padding-top: 6px;
   border-top: 1px dashed var(--rule);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 9.5px;
   color: var(--ink-mute);
   letter-spacing: 0.04em;
@@ -575,7 +575,7 @@
   flex-wrap: wrap;
   align-items: center;
   padding: 4px 12px 2px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-mute);
   flex: 0 0 auto;
@@ -630,7 +630,7 @@
   stroke-width: 1;
 }
 .net-tooltip .sub {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10.5px;
   color: var(--ink-mute);
 }
@@ -650,9 +650,9 @@
   justify-content: space-between;
   gap: 8px;
   margin-bottom: 8px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
-  letter-spacing: 0.14em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-mute);
 }
@@ -677,9 +677,9 @@
   gap: 8px 24px;
 }
 .net-arc-detail .ct {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   margin-bottom: 4px;
   display: flex;
@@ -722,13 +722,13 @@
   display: block;
 }
 .net-arc-detail .v {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   text-align: right;
 }
 .net-arc-detail .yr {
   margin-left: 6px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--ink-mute);
 }
@@ -766,7 +766,7 @@
   flex-wrap: wrap;
   font-size: 9.5px;
   color: var(--ink-mute);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   padding: 0 0 5px;
   line-height: 1.2;
 }
@@ -804,7 +804,7 @@
 .net-verif-row .total {
   text-align: right;
   color: var(--ink-mute);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
 }
 .net-verif-bar {
@@ -875,7 +875,7 @@
   background: var(--paper-edge);
 }
 .net-leader-row .rk {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
   color: var(--ink-faint);
   text-align: right;
@@ -897,7 +897,7 @@
   margin-left: 4px;
 }
 .net-leader-row .cnt {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 11px;
   color: var(--net-navy);
   text-align: right;
@@ -930,7 +930,7 @@
   justify-content: center;
   height: 100%;
   color: var(--ink-mute);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 12px;
 }
 .net-error {

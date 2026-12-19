@@ -17,7 +17,7 @@
 import type { Component } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import ReferenceCard, { type Reference } from "~/components/cards/ReferenceCard";
-import { withTheme } from "../../../.storybook/decorators";
+import { withReaderSurface, withTheme } from "../../../.storybook/decorators";
 
 // ─── mock references ─────────────────────────────────────────────
 
@@ -159,6 +159,7 @@ const Harness: Component<HarnessProps> = (props) => {
 const meta: Meta<typeof Harness> = {
   title: "Reader/ReferenceCard",
   component: Harness,
+  decorators: [withReaderSurface],
   parameters: {
     layout: "fullscreen",
   },

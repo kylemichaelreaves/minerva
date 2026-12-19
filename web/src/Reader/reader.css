@@ -121,7 +121,7 @@
 .reader .crumb {
   font-family: var(--r-sans);
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--r-ink-faint);
 }
@@ -211,7 +211,7 @@
   justify-content: center;
   padding: 90px 0 64px;
   overflow-y: auto;
-  transition: padding 240ms cubic-bezier(0.25, 0.8, 0.25, 1);
+  transition: padding 240ms var(--ease-soft);
 }
 .reader.has-rail .stage {
   padding-right: 380px;
@@ -293,8 +293,8 @@
   align-items: center;
   gap: 6px;
   transition:
-    background 120ms ease,
-    color 120ms ease;
+    background var(--dur-xs) ease,
+    color var(--dur-xs) ease;
 }
 .reader .edition-seg:hover {
   color: var(--r-ink);
@@ -391,7 +391,7 @@
   content: attr(data-speaker);
   display: block;
   font-size: 0.72em;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--r-ink-mute);
   margin-bottom: 2px;
@@ -410,7 +410,7 @@
   content: "doubtful or spurious";
   display: block;
   font-size: 0.72em;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--r-ink-mute);
   margin-bottom: 2px;
@@ -530,7 +530,7 @@
    to confirm the word is interactive while the popover opens. */
 .reader .gw {
   border-bottom: 1px dashed transparent;
-  transition: border-color 140ms;
+  transition: border-color var(--dur-sm);
   cursor: help;
 }
 .reader .gw:hover {
@@ -547,7 +547,7 @@
   border-bottom: 1px dotted var(--accent, currentColor);
   padding-bottom: 1px;
   cursor: pointer;
-  transition: background 140ms;
+  transition: background var(--dur-sm);
 }
 .reader .term-mark:hover {
   background: var(--accent-soft, transparent);
@@ -576,7 +576,7 @@
 .reader .tok {
   position: relative;
   display: inline;
-  transition: color 160ms;
+  transition: color var(--dur-md);
   cursor: text;
 }
 .reader .tok.dim {
@@ -620,8 +620,8 @@
      matches the .stage padding transition so the two pieces move in
      lockstep. */
   transition:
-    transform 240ms cubic-bezier(0.25, 0.8, 0.25, 1),
-    opacity 200ms ease-out;
+    transform 240ms var(--ease-soft),
+    opacity var(--dur-lg) ease-out;
 }
 .reader .rail.open {
   transform: translateX(0);
@@ -644,7 +644,7 @@
   font-family: var(--r-sans);
   font-size: 11.5px;
   font-weight: 500;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--r-ink-mute);
   margin-bottom: 10px;
@@ -678,8 +678,8 @@
   border-radius: 4px;
   cursor: pointer;
   transition:
-    color 140ms,
-    background 140ms;
+    color var(--dur-sm),
+    background var(--dur-sm);
 }
 .reader .rail-close:hover {
   color: var(--r-ink);
@@ -778,7 +778,7 @@
   font-family: var(--r-sans);
   font-size: 10px;
   color: var(--r-ink-mute);
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
 }
 .reader .wordinfo-snippet {
@@ -879,7 +879,7 @@
 }
 .reader .rail-concord-head {
   font-size: 9.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--r-ink-faint);
   padding-bottom: 6px;
@@ -972,7 +972,7 @@
 .reader .translation-literal-label {
   font-family: var(--r-sans);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--r-ink-faint);
   margin-bottom: 6px;
@@ -1080,7 +1080,7 @@
 .reader .btn-link {
   font-family: var(--r-sans);
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--r-ink);
   background: transparent;
@@ -1104,7 +1104,7 @@
   justify-content: center;
   font-family: var(--r-sans);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--r-ink-faint);
   pointer-events: none;
@@ -1220,7 +1220,7 @@
 
 .selection-toolbar {
   position: fixed;
-  z-index: 40;
+  z-index: var(--z-toolbar);
   display: inline-flex;
   align-items: stretch;
   background: var(--r-ink);
@@ -1235,7 +1235,7 @@
   overflow: hidden;
   /* Pure fade — respects prefers-reduced-motion via the @media
      query at the bottom of this block. */
-  animation: stFade 120ms ease-out;
+  animation: stFade var(--dur-xs) ease-out;
 }
 @keyframes stFade {
   from {
@@ -1411,7 +1411,7 @@
 .reader .rail-langrow .label {
   font-family: var(--r-sans);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--r-ink-faint);
 }
@@ -1467,7 +1467,7 @@
 .reader .target-label .tag {
   font-family: var(--r-sans);
   font-size: 9.5px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--r-accent);
 }

@@ -57,7 +57,8 @@ export const YEAR_BY_NAME: ReadonlyMap<string, number> = new Map(
 const PAD_X = 20;
 /** Baseline y. The rotated author labels and era brackets sit above it. */
 const BASE_Y = 112;
-const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+/** SVG text takes the app's mono token, so it renders in Geist Mono (#879). */
+const MONO = "var(--mono)";
 
 const involves = (p: AuthorPair, name: string) => p.src === name || p.tgt === name;
 /** The resting arc set: volume-ranked top pairs plus, with scripture

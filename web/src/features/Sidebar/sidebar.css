@@ -9,8 +9,8 @@
   position: sticky;
   top: 0;
   transition:
-    width 240ms cubic-bezier(0.2, 0.7, 0.2, 1),
-    opacity 200ms;
+    width 240ms var(--ease-out),
+    opacity var(--dur-lg);
 }
 
 .sidebar.collapsed {
@@ -68,7 +68,7 @@
 .brand-sub {
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
 }
@@ -82,8 +82,8 @@
   border-radius: 4px;
   color: var(--ink-mute);
   transition:
-    background 120ms,
-    color 120ms;
+    background var(--dur-xs),
+    color var(--dur-xs);
 }
 .icon-btn:hover {
   background: var(--paper-edge);
@@ -135,8 +135,8 @@
   border-radius: var(--radius-pill);
   cursor: pointer;
   transition:
-    background 140ms,
-    color 140ms;
+    background var(--dur-sm),
+    color var(--dur-sm);
 }
 .mode-tab:hover {
   color: var(--ink);
@@ -161,9 +161,9 @@
   letter-spacing: 0.02em;
   color: var(--ink-soft);
   transition:
-    border-color 120ms,
-    color 120ms,
-    background 120ms;
+    border-color var(--dur-xs),
+    color var(--dur-xs),
+    background var(--dur-xs);
 }
 .new-btn:hover {
   border-color: var(--ink);
@@ -193,7 +193,7 @@
 .history-label {
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
   margin-bottom: 12px;
@@ -225,7 +225,7 @@
   display: inline-flex;
   align-items: center;
   width: 10px;
-  transition: transform 120ms ease;
+  transition: transform var(--dur-xs) ease;
   color: var(--ink-faint);
   opacity: 0.7;
 }
@@ -281,8 +281,8 @@
   line-height: 1.35;
   color: var(--ink-soft);
   transition:
-    background 120ms,
-    color 120ms;
+    background var(--dur-xs),
+    color var(--dur-xs);
   display: block;
   width: 100%;
 }
@@ -323,7 +323,7 @@
   align-self: center;
   font-family: var(--sans);
   font-size: 9px;
-  letter-spacing: 0.16em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
   border: 1px solid var(--rule-soft);
@@ -353,9 +353,9 @@
   cursor: pointer;
   opacity: 0;
   transition:
-    opacity 120ms,
-    background 120ms,
-    color 120ms;
+    opacity var(--dur-xs),
+    background var(--dur-xs),
+    color var(--dur-xs);
 }
 .history-delete svg {
   width: 14px;
@@ -383,7 +383,7 @@
   display: block;
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-faint);
   margin-top: 3px;

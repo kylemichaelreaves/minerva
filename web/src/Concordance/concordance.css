@@ -35,7 +35,7 @@
 .conc-sub {
   font-family: var(--sans);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-mute);
 }
@@ -694,7 +694,7 @@
 .kwic-row .loc b {
   font-family: var(--sans);
   font-size: 10.5px;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink);
   font-weight: 600;
@@ -884,7 +884,7 @@
 .lemma-id .meta {
   font-family: var(--sans);
   font-size: 10.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
 }
@@ -970,7 +970,7 @@
 }
 .conc-chip .k {
   font-size: 9.5px;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-faint);
 }
@@ -1110,7 +1110,7 @@
   letter-spacing: 0.06em;
   border: 0;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
-  z-index: 20;
+  z-index: var(--z-float);
   cursor: pointer;
 }
 .conc-fab .badge {

@@ -123,7 +123,10 @@ function AppShell() {
   return (
     <div class="app">
       <Sidebar
-        collapsed={sidebarCollapsed()}
+        // Collapsing is a desktop choice; on a phone the sidebar is the
+        // drawer and always renders in full. The signal is kept, so the
+        // desktop layout comes back as the user left it (#898).
+        collapsed={sidebarCollapsed() && !isMobile()}
         onToggle={() => setSidebarCollapsed((c) => !c)}
         history={conversations.history()}
         activeId={conversations.activeId()}

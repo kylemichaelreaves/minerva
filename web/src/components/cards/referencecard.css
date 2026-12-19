@@ -6,11 +6,13 @@
   width: 360px;
   background: var(--r-paper);
   color: var(--r-ink);
-  border: 1px solid var(--r-paper-deep);
+  /* A hairline, not `--r-paper-deep`: that is an inset fill colour, and as a
+     border it barely showed (#908). */
+  border: 1px solid var(--r-rule);
   border-radius: 4px;
   padding: 16px 20px;
   font-family: var(--r-serif);
-  z-index: 30;
+  z-index: var(--z-popover);
   box-sizing: border-box;
 }
 

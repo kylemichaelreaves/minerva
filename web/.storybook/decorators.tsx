@@ -33,6 +33,13 @@ export function withTheme(theme: "light" | "dark"): Decorator {
 }
 
 /**
+ * Render a story inside a `.reader` element. The Reader's `--r-*` tokens
+ * are defined on `.reader`, not `:root`, so a Reader popover rendered
+ * outside one has no paper, ink or hairline at all (#908).
+ */
+export const withReaderSurface: Decorator = (Story, ctx) => <div class="reader">{Story(ctx)}</div>;
+
+/**
  * Stub the routing signal for components that read from `routing.ts`.
  * Not implemented yet — first usage will be `Sidebar.stories.tsx` or
  * `Topbar.stories.tsx`, when those are written. Will likely take a

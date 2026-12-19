@@ -17,7 +17,7 @@
   white-space: pre-wrap;
   box-sizing: border-box;
   pointer-events: none;
-  z-index: 50;
+  z-index: var(--z-dropdown);
 }
 
 @keyframes lt-out {
@@ -71,7 +71,7 @@
      the viewport would reflow and everything under the box jump on frame 0
      (#854; then it was the atlas, since moved to the Network page). */
   height: var(--lt-leave-h, auto);
-  z-index: 40;
+  z-index: var(--z-toolbar);
   pointer-events: none;
 }
 .landing.is-leaving .landing-input-wrap {
@@ -131,7 +131,7 @@
 /* Above the leaving landing, so the descending box passes over the fading
    mode row rather than under it. The wrap is sticky, so z-index applies. */
 .composer-wrap.lt-entering {
-  z-index: 45;
+  z-index: var(--z-raised);
 }
 /* The chat card is focused from mount, and its `:focus-within` ring would
    fade in over 160ms from none, while the landing card's ring, hidden with
@@ -178,7 +178,7 @@
   left: var(--lt-left, 0);
   width: var(--lt-width, 100%);
   bottom: 0;
-  z-index: 40;
+  z-index: var(--z-toolbar);
   pointer-events: none;
 }
 /* The chat composer is the box arriving here. */
@@ -200,7 +200,7 @@
 /* Above the arriving landing, so the box passes over its fading-in parts.
    Its footer stays, as on the way out: the landing's has the same shape. */
 :root[data-lt-return="return"] .composer-wrap {
-  z-index: 45;
+  z-index: var(--z-raised);
 }
 /* The landing box has its own placeholder, which takes over on arrival. */
 :root[data-lt-return="return"] .composer-input::placeholder {
