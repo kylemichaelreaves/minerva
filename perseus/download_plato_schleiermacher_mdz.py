@@ -35,7 +35,7 @@ def page_count() -> int:
     return len(man["sequences"][0]["canvases"])
 
 
-def main() -> None:
+def main() -> int:
     ap = argparse.ArgumentParser(description="Fetch Schleiermacher Der Staat hOCR from MDZ.")
     ap.add_argument(
         "--out",
@@ -49,6 +49,11 @@ def main() -> None:
     )
     ap.add_argument("--jobs", type=int, default=4, help="Parallel fetch workers.")
     ap.add_argument("--delay", type=float, default=0.3, help="Per-host min interval (s).")
+    ap.add_argument(
+        "--allow-partial",
+        action="store_true",
+        help="Write the file even if some pages failed (their Stephanus ranges will be missing).",
+    )
     args = ap.parse_args()
 
     n = page_count()
@@ -58,19 +63,31 @@ def main() -> None:
     results = fetch_parallel(urls, jobs=args.jobs, limiter=limiter, encoding="utf-8")
 
     parts: list[str] = []
-    ok = 0
+    failed: list[tuple[int, Exception]] = []
     for (url, res), page in zip(results, range(1, n + 1), strict=True):
         del url
         if isinstance(res, Exception):
-            print(f"  [skip] page {page}: {res}")
+            failed.append((page, res))
             continue
         parts.append(f"<!-- MDZ_PAGE: {page} -->\n{res}")
-        ok += 1
+
+    # A missing page silently drops its Stephanus range from the German
+    # Republic, so a partial dump is withheld unless asked for, the way
+    # `_zeno.run_works` does it: a good dump already on disk survives (#787).
+    if failed:
+        print(f"\n=== {len(failed)} of {n} PAGE(S) FAILED ===")
+        for page, exc in failed:
+            print(f"  page {page}: {exc}")
+        if not args.allow_partial:
+            print(f"  {args.out} NOT written. Re-run, or pass --allow-partial to keep it.")
+            return 1
+        print("  --allow-partial: writing anyway; those pages' Stephanus ranges are missing.")
 
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text("\n".join(parts), encoding="utf-8")
-    print(f"  → {args.out} ({ok}/{n} pages, {args.out.stat().st_size:,} bytes)")
+    print(f"  → {args.out} ({len(parts)}/{n} pages, {args.out.stat().st_size:,} bytes)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

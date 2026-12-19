@@ -28,15 +28,14 @@ PERSEUS = Path(__file__).resolve().parents[1] / "perseus"
 
 # Downloaders whose `except urllib.error.HTTPError:` handler used to
 # raise NameError because the refactor dropped `import urllib.request`.
+# The four OSIS Bible downloaders left this list in #957: their handler now
+# lives in `_download.run_single_download`, tested by
+# `TestSingleFileBibleDownloaders`.
 _URLLIB_USERS = [
     "download_cicero_wikisource",
     "download_ica_aristotle",
-    "download_kjv_en",
-    "download_luther_1545_de",
-    "download_luther_1912_de",
     "download_marx_archive",
     "download_marx_pgde",
-    "download_sacy_fr",
     "download_sblgnt_nt",
     "download_spinoza_ttp",
     "download_vulgate",
@@ -885,6 +884,62 @@ class TestDltextIsolationScripts:
         assert len(list(tmp_path.glob("*.xml"))) == 8
         assert "perseus_aristotle_01_athenian" in out.rsplit("===", 1)[-1]
 
+    # #957: Lucretius and Epictetus had their own copy of the loop, with the
+    # #452 defect still in it — the first failed fetch raised and the other
+    # file was never written. They now go through `run_dltext_batches` too.
+    @pytest.mark.parametrize(
+        ("modname", "failing", "lost", "survivor"),
+        [
+            ("download_perseus_lucretius", "1999.02.0130", "dr_natura_lat.xml", "dr_natura_en.xml"),
+            (
+                "download_perseus_epictetus",
+                "1999.01.0235",
+                "discourses_grc.xml",
+                "discourses_en.xml",
+            ),
+        ],
+    )
+    def test_bilingual_pair_one_failure_does_not_abort_the_other(
+        self, monkeypatch, tmp_path, capsys, modname, failing, lost, survivor
+    ):
+        import urllib.error
+
+        def fake_download_one(*, base_url, doc, dest, user_agent, **kw):
+            if doc.endswith(failing):
+                raise urllib.error.HTTPError("u", 500, "Internal Server Error", {}, None)
+            dest.write_bytes(b"<TEI/>")
+
+        rc, out = self._run_dltext(monkeypatch, capsys, modname, tmp_path, [], fake_download_one)
+        assert rc != 0
+        assert [p.name for p in tmp_path.glob("*.xml")] == [survivor]
+        assert lost in out.rsplit("===", 1)[-1]
+
+    @pytest.mark.parametrize(
+        ("modname", "docs"),
+        [
+            (
+                "download_perseus_lucretius",
+                ["Perseus:text:1999.02.0130", "Perseus:text:1999.02.0131"],
+            ),
+            (
+                "download_perseus_epictetus",
+                ["Perseus:text:1999.01.0235", "Perseus:text:1999.01.0237"],
+            ),
+        ],
+    )
+    def test_bilingual_pair_fetches_its_full_doc_ids(
+        self, monkeypatch, tmp_path, capsys, modname, docs
+    ):
+        seen: list[str] = []
+
+        def fake_download_one(*, base_url, doc, dest, user_agent, **kw):
+            seen.append(doc)
+            dest.write_bytes(b"<TEI/>")
+
+        rc, _ = self._run_dltext(monkeypatch, capsys, modname, tmp_path, [], fake_download_one)
+        assert rc == 0
+        assert seen == docs
+
     def test_homer_one_http_failure_does_not_abort_the_rest(self, monkeypatch, tmp_path, capsys):
         import urllib.error
 
@@ -1016,3 +1071,57 @@ def test_ancient_pg_accepts_each_id_s_own_header(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "fetch", fake_fetch)
     written = mod.fetch_all(data_root=tmp_path, delay=0)
     assert len(written) == len(mod._CICERO_PG + mod._ALT_PG)
+
+
+# #957: the four single-file OSIS Bible downloaders were one 48-line body
+# copied four times. They now share `_download.run_single_download`; each
+# script keeps only its URL, output location and banner.
+_SINGLE_FILE = {
+    "download_kjv_en": ("en/kjv.xml", "kjv.xml"),
+    "download_luther_1545_de": ("de/luth1545.xml", "luther_1545.xml"),
+    "download_luther_1912_de": ("de/luth1912.xml", "luther_1912.xml"),
+    "download_sacy_fr": ("fr/sacc.xml", "sacy.xml"),
+}
+
+
+@pytest.mark.parametrize("modname", _SINGLE_FILE)
+class TestSingleFileBibleDownloaders:
+    @staticmethod
+    def _run(monkeypatch, modname, out_dir, fake_fetch, *extra):
+        mod = importlib.import_module(modname)
+        monkeypatch.setattr(mod, "_fetch", fake_fetch)
+        monkeypatch.setattr(sys, "argv", [f"{modname}.py", "--out", str(out_dir), *extra])
+        return mod.main()
+
+    def test_writes_the_edition_it_names(self, monkeypatch, tmp_path, capsys, modname):
+        url_tail, filename = _SINGLE_FILE[modname]
+        seen: list[str] = []
+
+        def fake_fetch(url, **_kw):
+            seen.append(url)
+            return b"<osis/>"
+
+        assert self._run(monkeypatch, modname, tmp_path, fake_fetch) == 0
+        assert seen and seen[0].endswith(url_tail)
+        assert (tmp_path / filename).read_bytes() == b"<osis/>"
+        assert f"GET {seen[0]}" in capsys.readouterr().out
+
+    def test_an_http_error_exits_nonzero_and_writes_nothing(
+        self, monkeypatch, tmp_path, capsys, modname
+    ):
+        import urllib.error
+
+        def fake_fetch(url, **_kw):
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+
+        assert self._run(monkeypatch, modname, tmp_path, fake_fetch) == 1
+        assert list(tmp_path.iterdir()) == []
+        assert "HTTP 404" in capsys.readouterr().err
+
+    def test_skip_existing_does_not_fetch(self, monkeypatch, tmp_path, modname):
+        (tmp_path / _SINGLE_FILE[modname][1]).write_bytes(b"already here")
+
+        def fake_fetch(url, **_kw):
+            raise AssertionError("fetched despite --skip-existing")
+
+        assert self._run(monkeypatch, modname, tmp_path, fake_fetch, "--skip-existing") == 0
