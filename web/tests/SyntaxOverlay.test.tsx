@@ -318,7 +318,8 @@ describe("<SyntaxOverlay /> reattach and Escape keys (#885)", () => {
     fireEvent.keyDown(window, { key: "ArrowRight" }); // focus Gott
     fireEvent.keyDown(window, { key: "r" });
     expect(reattaching()).toBe(true);
-    // Aimed at its current head (lebt); → hier, ← back, → hier again.
+    // Aimed at its current head (lebt): → hier, ← back to lebt, then ↓, which
+    // aims forward like → while a token is lifted, lands on hier again.
     fireEvent.keyDown(window, { key: "ArrowRight" });
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     fireEvent.keyDown(window, { key: "ArrowDown" });

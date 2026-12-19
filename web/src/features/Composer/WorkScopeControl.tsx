@@ -99,7 +99,10 @@ export default function WorkScopeControl(props: WorkScopeControlProps) {
             aria-label="Scope: All works"
             onClick={openPicker}
           >
-            All works
+            {/* An expression, not bare text: no whitespace between the label
+                and the chevron either way (the gap is CSS), but bare text
+                before a line break reads as if there might be (S6772). */}
+            {"All works"}
             <span class="chat-scope__chevron" aria-hidden="true">
               ▾
             </span>

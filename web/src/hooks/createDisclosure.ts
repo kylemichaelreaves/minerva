@@ -15,7 +15,7 @@ export interface DisclosureOptions {
   root: () => HTMLElement | undefined;
   /** Where focus goes back to on Escape. */
   trigger: () => HTMLElement | undefined;
-  event?: UseClickOutsideOptions["event"];
+  event?: NonNullable<UseClickOutsideOptions["event"]>;
 }
 
 export interface Disclosure {
