@@ -18,7 +18,7 @@ import type { Component } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import TermCard from "~/components/cards/TermCard";
 import type { TermDetail } from "~/utils/types";
-import { withTheme } from "../../../.storybook/decorators";
+import { withReaderSurface, withTheme } from "../../../.storybook/decorators";
 
 // ---- mock data ----
 
@@ -210,6 +210,7 @@ const Harness: Component<HarnessProps> = (props) => {
 const meta: Meta<typeof Harness> = {
   title: "Reader/TermCard",
   component: Harness,
+  decorators: [withReaderSurface],
   parameters: {
     layout: "fullscreen",
   },

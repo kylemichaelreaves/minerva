@@ -8,7 +8,7 @@ import type { RoutingApi } from "~/routing";
  * It was a sibling `<Match>` of the Reader's own `<Switch>` branch, so opening
  * it unmounted the Reader — the window refetched, the stage blanked, and the
  * scroll position came back only as a deep-link jump. `.syn` is already
- * `position: fixed; inset: 0; z-index: 40` over an opaque background, so it
+ * `position: fixed; inset: 0; z-index: var(--z-toolbar)` over an opaque background, so it
  * needed no styling to become the layer it looked like; what it needed was for
  * the reader location to stay resolved underneath it, which is what the
  * `syntax=<chunk>` modifier on the reader route does.

@@ -4911,3 +4911,36 @@ Four PRs, one per view, closing all twelve issues.
   - **#896, decided "delete":** the never-rendered "Show all" button is gone.
 - **Finding:** #987. 52 test files use testing-library's raw `fireEvent`, which doesn't flush Solid 2's writes. It surfaced while writing #894's shell test.
 - **Next:** #981, #982 and #987 are slotted as 14h.
+
+### 14d outcome (2026-12-19)
+
+One PR closes #879, #898, #899 and #908. Two owner decisions came first: #899
+takes "tokens now, primitive split", and #908's popovers use `--r-rule`.
+
+- **#879:** every monospace literal is now `var(--mono)`: 25 in CSS, a
+  `var(--mono, …)` fallback in `review.css` that the issue did not list, and
+  three in Network SVG TSX. Measured in the browser, SVG `<text>` resolves
+  `var(--mono)` to Geist Mono.
+- **#898 was worse than filed.** The guess (a collapsed sidebar opens as an
+  invisible drawer at ≤760px) reproduced: opacity 0. Two more defects sat
+  behind it:
+  - Made visible, the drawer still drew the desktop's 56px collapsed rail.
+  - Nothing in the open drawer took a tap, and the scrim did not close
+    it. Measured at 375px; by the CSS, this holds at every width up to
+    768px. Its `body::after` scrim (z 55, root stacking
+    context) sat above `.app`, which is a stacking context at z-index 2.
+    That has been true since the initial commit.
+
+  The legacy block is gone, `collapsed` is desktop-only, the scrim is
+  `.mobile-scrim` inside `.app`, and `MOBILE_MAX` is exported from
+  `useMobile`.
+- **#899:** added `--z-*` (14 layers, values unchanged), `--ease-*` and
+  `--dur-*`, and `--tracking-tight/-label/-wide`.
+  `tests/designTokens.test.ts` gates all of them.
+- **#908:** TermCard moved onto `--r-paper` / `--r-rule`. ReferenceCard's
+  border moved from `--r-paper-deep` to `--r-rule`. Both card stories now
+  render inside `.reader`, which they need for the `--r-*` tokens to resolve.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14d-bis State primitive and drawer a11y | #989 #990 | 2 | #989 is #899's split-out `<SurfaceState>` and needs an owner look first. #990 is the scrim button this PR made the drawer's only scrim. |

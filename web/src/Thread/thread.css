@@ -57,7 +57,7 @@
 .turn-meta {
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--ink-faint);
   margin-bottom: 14px;
@@ -185,7 +185,7 @@
   font-style: italic;
 }
 .turn-minerva .turn-body code.inline-code {
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.86em;
   padding: 1px 5px;
   background: var(--paper-edge);
@@ -326,11 +326,11 @@
   line-height: 1.5;
   color: var(--ink);
   text-align: left;
-  z-index: 20;
+  z-index: var(--z-float);
   pointer-events: none;
   transition:
-    opacity 120ms ease-out,
-    visibility 120ms;
+    opacity var(--dur-xs) ease-out,
+    visibility var(--dur-xs);
 }
 [data-theme="dark"] .hovertip {
   box-shadow:
@@ -391,8 +391,8 @@
   border-left: 1px solid var(--accent-soft);
   flex-shrink: 0;
   transition:
-    padding-left 160ms ease,
-    border-left-color 160ms ease;
+    padding-left var(--dur-md) ease,
+    border-left-color var(--dur-md) ease;
 }
 .margin-note .num {
   font-family: var(--sans);
@@ -431,7 +431,7 @@
   margin-top: 6px;
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
 }
@@ -505,7 +505,7 @@
   text-decoration: underline dotted var(--accent-soft);
   text-underline-offset: 2px;
   cursor: pointer;
-  transition: color 120ms;
+  transition: color var(--dur-xs);
 }
 .cite-locator-link:hover {
   color: var(--accent);
@@ -519,11 +519,11 @@
   padding: 0 2px;
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink-faint);
   cursor: pointer;
-  transition: color 120ms;
+  transition: color var(--dur-xs);
 }
 .cite-expand:hover,
 .cite-expand.is-expanded {
@@ -575,7 +575,7 @@
   font-size: 11px;
   color: var(--ink-faint);
   vertical-align: baseline;
-  transition: color 120ms;
+  transition: color var(--dur-xs);
   background: transparent;
   border: 0;
   padding: 0 2px;

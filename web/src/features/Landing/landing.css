@@ -44,13 +44,13 @@
   background: none;
   border: 0;
   cursor: pointer;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 10px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--ink);
   padding: 0;
-  transition: color 120ms;
+  transition: color var(--dur-xs);
 }
 .landing-theme-toggle:hover {
   color: var(--accent);
@@ -153,7 +153,7 @@
   z-index: 8;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 120ms;
+  transition: opacity var(--dur-xs);
   text-align: center;
 }
 /* The epigraph that used to sit beneath the mark (see
@@ -317,7 +317,7 @@
   font-size: 12.5px;
   letter-spacing: -0.005em;
   color: var(--ink-soft);
-  transition: color 120ms;
+  transition: color var(--dur-xs);
 }
 .landing-nav__link:hover {
   color: var(--accent);
@@ -339,13 +339,13 @@
   min-height: 1.4em;
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--ink-mute);
   font-variant-numeric: tabular-nums;
 }
 .landing-stats .num {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   letter-spacing: 0;
   color: var(--ink-soft);
 }
@@ -405,7 +405,7 @@
 }
 
 .fade-in {
-  animation: fadeIn 480ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: fadeIn 480ms var(--ease-out) both;
 }
 @keyframes fadeIn {
   from {

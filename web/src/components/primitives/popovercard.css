@@ -1,7 +1,7 @@
 /* Shared popover shell — colocated with PopoverCard.tsx. Only the close
    control lives here; positioning, paper and type stay with each variant in
-   termcard.css / referencecard.css, which use different token families
-   (`--ink`/`--paper` vs the reader's `--r-*`).
+   termcard.css / referencecard.css, which both draw on the reader's
+   `--r-*` paper and hairline (#908).
 
    Deliberately unstyled apart from the glyph: no background, no border, no
    hover fill. Both cards are spare by design, and the control follows

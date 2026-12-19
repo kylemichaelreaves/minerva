@@ -64,8 +64,8 @@
   white-space: nowrap;
   cursor: pointer;
   transition:
-    color 120ms,
-    border-color 120ms;
+    color var(--dur-xs),
+    border-color var(--dur-xs);
 }
 .chat-scope__pill:hover {
   color: var(--ink);
@@ -100,8 +100,8 @@
   line-height: 1;
   cursor: pointer;
   transition:
-    background 120ms,
-    color 120ms;
+    background var(--dur-xs),
+    color var(--dur-xs);
 }
 .chat-scope__clear:hover {
   background: var(--paper-soft);
@@ -113,7 +113,7 @@
   position: absolute;
   bottom: calc(100% + 6px);
   left: 0;
-  z-index: 40;
+  z-index: var(--z-toolbar);
   width: 380px;
   max-width: 90vw;
   display: flex;
@@ -170,7 +170,7 @@
 .chat-scope-pop__author {
   font-family: var(--sans);
   font-size: 9.5px;
-  letter-spacing: 0.1em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-faint);
 }

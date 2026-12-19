@@ -55,7 +55,45 @@
      instead of the literal values being copy-pasted across files. */
   --radius-pill: 999px;
   --radius-sm: 4px;
+
+  /* Uppercase label tracking, three steps (#899). The 92 uppercase rules
+     had drifted across 11 values; each now takes the nearest step where
+     that moves it ≤0.02em (≈0.2px at label sizes). The three values
+     further than that from any step (0.04, 0.05, 0.22em) stay literal. */
+  --tracking-tight: 0.08em;
   --tracking-label: 0.14em;
+  --tracking-wide: 0.18em;
+
+  /* Motion (#899). Values are the ones already in use, named — nothing
+     moves faster or slower than before. Rarer durations stay literal. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-soft: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --dur-xs: 120ms;
+  --dur-sm: 140ms;
+  --dur-md: 160ms;
+  --dur-lg: 200ms;
+
+  /* App-wide stacking layers (#899), lowest first. Values are unchanged
+     from the literals they replace, so nothing restacks; what changes is
+     that a new layer has to pick a name, and a collision is visible here
+     rather than in two files (Select.tsx documents one: its mobile panel
+     must sit above `.mobile-sheet`). Below 10, z-index orders siblings
+     inside one component and stays literal. */
+  --z-sticky: 10; /* topbar */
+  --z-float: 20; /* FAB, hover tip */
+  --z-popover: 30; /* anchored cards and menus */
+  --z-toolbar: 40; /* selection toolbar, scope popover, Syntax, landing fade */
+  --z-raised: 45; /* composer in flight, above the fading landing */
+  --z-dropdown: 50; /* Select panel, flight ghost */
+  --z-drawer-scrim: 55;
+  --z-drawer: 60;
+  --z-sheet-scrim: 70;
+  --z-sheet: 71;
+  --z-sheet-toolbar: 75; /* selection toolbar over a sheet */
+  --z-sheet-panel: 80; /* Select's full-screen panel, over its own sheet */
+  --z-dialog: 100;
+  --z-toast: 1000;
 
   color-scheme: light;
 }
@@ -269,8 +307,8 @@ body::before {
   position: sticky;
   top: 0;
   background: var(--paper);
-  z-index: 10;
-  transition: border-color 200ms;
+  z-index: var(--z-sticky);
+  transition: border-color var(--dur-lg);
 }
 .topbar.scrolled {
   border-color: var(--rule-soft);
@@ -374,35 +412,6 @@ body::before {
   }
 }
 
-@media (max-width: 760px) {
-  .sidebar {
-    position: fixed;
-    top: 0;
-    left: 0;
-    bottom: 0;
-    z-index: 50;
-  }
-  .sidebar.collapsed {
-    width: 0;
-    opacity: 0;
-    pointer-events: none;
-  }
-  .topbar {
-    padding: 14px 18px;
-  }
-  .scroll {
-    padding: 18px 24px 200px;
-  }
-  /* No `.composer-wrap` padding here: mobile.css gives the chat card the
-     landing card's 12px gutters, and an 18px rule here outranked it — the
-     chat card sat 6px inside the landing card it flies from (#864). The rest
-     of this legacy block is #898. */
-  /* Touch: no hover, so always show the delete affordance, dimmed. */
-  .history-delete {
-    opacity: 0.55;
-  }
-}
-
 /* ════════════════════════════════════════════════════════════════
    CONFIRM DIALOG
    ════════════════════════════════════════════════════════════════ */
@@ -411,12 +420,12 @@ body::before {
   inset: 0;
   background: rgba(20, 17, 14, 0.42);
   backdrop-filter: blur(2px);
-  z-index: 100;
+  z-index: var(--z-dialog);
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 24px;
-  animation: scrimIn 160ms ease-out;
+  animation: scrimIn var(--dur-md) ease-out;
 }
 [data-theme="dark"] .dialog-scrim {
   background: rgba(0, 0, 0, 0.55);
@@ -461,7 +470,7 @@ body::before {
   box-shadow:
     0 24px 60px -20px rgba(0, 0, 0, 0.35),
     0 4px 12px -4px rgba(0, 0, 0, 0.2);
-  animation: dialogIn 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: dialogIn var(--dur-lg) var(--ease-out);
 }
 @keyframes dialogIn {
   from {
@@ -509,9 +518,9 @@ body::before {
   border: 1px solid transparent;
   cursor: pointer;
   transition:
-    background 140ms,
-    color 140ms,
-    border-color 140ms;
+    background var(--dur-sm),
+    color var(--dur-sm),
+    border-color var(--dur-sm);
 }
 .dialog-btn.ghost {
   border-color: var(--rule);
@@ -574,8 +583,8 @@ body::before {
   color: var(--ink);
   cursor: pointer;
   transition:
-    border-color 140ms,
-    color 140ms;
+    border-color var(--dur-sm),
+    color var(--dur-sm);
 }
 .surface-error__retry:hover {
   border-color: var(--ink);

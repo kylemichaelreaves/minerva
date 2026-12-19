@@ -179,7 +179,7 @@ export function HeatmapPanel(props: {
                 y={legendY() + 5}
                 font-size="9"
                 fill="var(--ink-mute)"
-                font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
+                font-family="var(--mono)"
               >
                 log n · low → high
               </text>

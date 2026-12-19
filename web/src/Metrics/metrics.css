@@ -188,7 +188,7 @@
 .metrics-detail,
 .mledger-count,
 .mledger-split {
-  transition: opacity 120ms ease-out;
+  transition: opacity var(--dur-xs) ease-out;
 }
 
 .metrics-stale {

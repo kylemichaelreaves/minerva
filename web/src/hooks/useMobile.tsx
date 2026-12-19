@@ -6,7 +6,14 @@
 
 import { createSignal, onSettled } from "solid-js";
 
-const MOBILE_QUERY = "(max-width: 768px)";
+/** The widest viewport that gets the mobile shell. CSS cannot read a custom
+ *  property inside a media query, so every stylesheet writes this number as a
+ *  literal: `(max-width: 768px)` for mobile and `(min-width: 769px)` for
+ *  desktop. tests/designTokens.test.ts fails on any other width near it
+ *  (#898: a legacy 760px block disagreed with this one for years). */
+export const MOBILE_MAX = 768;
+
+const MOBILE_QUERY = `(max-width: ${MOBILE_MAX}px)`;
 
 export function useMobile() {
   const [isMobile, setIsMobile] = createSignal(

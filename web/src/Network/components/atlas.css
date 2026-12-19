@@ -59,11 +59,11 @@
   font-family: var(--sans);
   font-size: 9px;
   fill: var(--ink-mute);
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
 }
 .atlas-year {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 9.5px;
   fill: var(--ink-faint);
   letter-spacing: 0.04em;
@@ -111,9 +111,9 @@
   color: var(--ink);
 }
 .atlas-tooltip .tr {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: var(--mono);
   font-size: 9.5px;
-  letter-spacing: 0.12em;
+  letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--accent);
   margin-top: 3px;
@@ -141,7 +141,7 @@
 .net-atlas-caption {
   font-family: var(--sans);
   font-size: 10px;
-  letter-spacing: 0.18em;
+  letter-spacing: var(--tracking-wide);
   text-transform: uppercase;
   color: var(--ink-mute);
   text-align: center;

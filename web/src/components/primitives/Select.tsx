@@ -98,8 +98,9 @@ export function Select(props: SelectProps): JSX.Element {
 
   // Viewport-aware, which nothing else in this component is — every other
   // mobile behaviour it has is pure CSS. The reason is measured:
-  // `styles/mobile.css:1119-1134` makes the panel a full-screen sheet at
-  // `z-index: 80` while `.mobile-sheet` is at 71, so on mobile the panel covers
+  // `styles/mobile.css` makes the panel a full-screen sheet at
+  // `--z-sheet-panel` (80) while `.mobile-sheet` is at `--z-sheet` (71), so on
+  // mobile the panel covers
   // its own trigger. An editable trigger would be typed into blind, so there the
   // trigger stays a button and the field renders inside the panel.
   const isMobile = useMobile();

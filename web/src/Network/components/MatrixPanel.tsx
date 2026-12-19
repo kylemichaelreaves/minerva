@@ -40,7 +40,8 @@ const KEY_MOVES: Partial<Record<string, GridMove>> = {
 };
 
 const cellKey = (g: GridCell) => `${g.cell.r}:${g.cell.c}`;
-const MONO = "ui-monospace, SFMono-Regular, Menlo, monospace";
+/** SVG text takes the app's mono token, so it renders in Geist Mono (#879). */
+const MONO = "var(--mono)";
 
 interface Geometry {
   w: number;

@@ -12,7 +12,7 @@
   color: var(--ink-mute);
 }
 .review-sub code {
-  font-family: var(--mono, ui-monospace, "SFMono-Regular", monospace);
+  font-family: var(--mono);
   font-size: 11px;
   background: var(--paper-soft);
   padding: 1px 6px;
@@ -61,7 +61,7 @@
 .review-source-cite .ref-row-author {
   font-family: var(--sans);
   font-size: 12px;
-  letter-spacing: 0.06em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-soft);
 }
@@ -137,7 +137,7 @@
 .review-oop {
   font-family: var(--sans);
   font-size: 10.5px;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-mute);
   background: var(--paper-soft);
@@ -193,7 +193,7 @@
 .review-note-label {
   font-family: var(--sans);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: var(--tracking-tight);
   text-transform: uppercase;
   color: var(--ink-mute);
 }

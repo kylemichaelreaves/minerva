@@ -19,7 +19,7 @@
   --pset-radius:     4px;
   --pset-trigger-py: 9px;
   --pset-trigger-px: 12px;
-  --pset-trans:      140ms cubic-bezier(.4, 0, .2, 1);
+  --pset-trans:      var(--dur-sm) var(--ease-standard);
 
   position: relative;
   display: inline-block;
@@ -158,9 +158,9 @@
   box-shadow:
     0 6px 24px -10px rgba(28, 24, 20, 0.22),
     0 2px 4px rgba(28, 24, 20, 0.04);
-  z-index: 50;
+  z-index: var(--z-dropdown);
   overflow: hidden;
-  animation: minerva-select-fade-in 130ms cubic-bezier(.4, 0, .2, 1);
+  animation: minerva-select-fade-in 130ms var(--ease-standard);
 }
 [data-theme="dark"] .minerva-select__panel {
   box-shadow:
