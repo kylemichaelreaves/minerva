@@ -26,12 +26,15 @@
 #
 # Environment: MINERVA_SNAPSHOT_REMOTE and MINERVA_SNAPSHOT_AWS_PROFILE, as for
 # snapshot-offsite.sh. MINERVA_DATA_DIR overrides data/ (used by the tests).
+# MINERVA_SNAPSHOT_QUIET, when set, turns off the download's progress output.
 #
 # Encrypted copies (#964): when OFFSITE.txt says `encryption: age -r <key>`,
 # the age private key is needed. It is read once, before the download, from
 #   - the file named by MINERVA_SNAPSHOT_AGE_IDENTITY, if set; else
 #   - stdin, when stdin is not a terminal, e.g. piped from a password manager:
 #       op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
+#     or, for a key stored as a 1Password document (the whole key file):
+#       op document get <title> | scripts/snapshot-restore.sh <name>
 #   - a hidden prompt, when it is.
 # The key is checked against the copy's recipient before anything is
 # downloaded, and is handed to `age` through a pipe, never written to disk.
@@ -150,7 +153,7 @@ if [[ -n "$recipient" ]]; then
     if [[ -n "${MINERVA_SNAPSHOT_AGE_IDENTITY:-}" ]]; then
         identity=$(<"$MINERVA_SNAPSHOT_AGE_IDENTITY")
     elif [[ -t 0 ]]; then
-        read -rs -p "age private key for $name (AGE-SECRET-KEY-1…): " identity
+        read -rs -p "age private key for $name (AGE-SECRET-KEY-…): " identity
         echo >&2
     else
         identity=$(cat)
@@ -177,8 +180,14 @@ else
     sha256_check() { shasum -a 256 -c --quiet "$@"; }
 fi
 
+# Progress for the download: same rule as snapshot-offsite.sh, aws's bar only
+# when stdout is a terminal and MINERVA_SNAPSHOT_QUIET is unset.
+quiet=(--only-show-errors)
+if [[ -t 1 && -z "${MINERVA_SNAPSHOT_QUIET:-}" ]]; then
+    quiet=()
+fi
 echo "$name: downloading from $src/" >&2
-"${aws_cmd[@]}" s3 cp --recursive --only-show-errors "$src/" "$partial/"
+"${aws_cmd[@]}" s3 cp --recursive ${quiet[@]+"${quiet[@]}"} "$src/" "$partial/"
 
 shopt -s nullglob
 compressed=("$partial"/*.zst "$partial"/*.zst.age)

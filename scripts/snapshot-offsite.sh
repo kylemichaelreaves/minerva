@@ -13,6 +13,8 @@
 #   MINERVA_SNAPSHOT_REMOTE       s3://<bucket>/snapshots   (required)
 #   MINERVA_SNAPSHOT_AWS_PROFILE  AWS CLI profile to use     (optional)
 #   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key (age1…)   (optional)
+#   MINERVA_SNAPSHOT_QUIET        set: no transfer progress  (optional;
+#                                 snapshot-db.sh sets it for rotation pushes)
 #
 # With MINERVA_SNAPSHOT_AGE_RECIPIENT set, each compressed file is encrypted
 # with `age -r <recipient>` before it leaves the machine (#964). The snapshots
@@ -155,8 +157,17 @@ done
     echo "uploaded_utc: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 } > "$staging/OFFSITE.txt"
 
+# Progress: aws's own transfer bar, but only when someone is watching, i.e.
+# stdout is a terminal and the caller isn't snapshot-db.sh's rotation, which
+# sets MINERVA_SNAPSHOT_QUIET so its log keeps one line per snapshot. The
+# `${a[@]+…}` form expands an empty array safely under `set -u` in bash 3.2.
+quiet=(--only-show-errors)
+if [[ -t 1 && -z "${MINERVA_SNAPSHOT_QUIET:-}" ]]; then
+    quiet=()
+fi
+
 echo "$name: uploading $(du -sh "$staging" | cut -f1) to $dest/" >&2
-"${aws_cmd[@]}" s3 cp --recursive --only-show-errors --exclude OFFSITE.txt "$staging/" "$dest/"
+"${aws_cmd[@]}" s3 cp --recursive ${quiet[@]+"${quiet[@]}"} --exclude OFFSITE.txt "$staging/" "$dest/"
 # The completion marker, last. See the header.
 "${aws_cmd[@]}" s3 cp --only-show-errors "$staging/OFFSITE.txt" "$dest/OFFSITE.txt"
 
