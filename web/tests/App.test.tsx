@@ -6,6 +6,7 @@ import App from "~/App";
 import { _resetToastsForTesting } from "~/utils/apiError";
 import { okResponse } from "./helpers/testRouting";
 import { must } from "./helpers/must";
+import { fakeMediaQueryList } from "./helpers/matchMedia";
 
 let fetchMock: MockedFunction<typeof fetch>;
 
@@ -205,5 +206,58 @@ describe("<App />", () => {
     expect(scrim.tabIndex).toBe(-1);
     fireEvent.click(scrim);
     expect(document.body.dataset.mobileDrawer).toBeUndefined();
+  });
+
+  // #1000: the drawer is the one mobile overlay that did not close on Escape.
+  // On a settled chat the press fell through to the return-to-landing instead,
+  // and the page behind the drawer left.
+  describe("Escape with the mobile drawer open (#1000)", () => {
+    async function openDrawerOverChat() {
+      window.matchMedia = vi
+        .fn()
+        .mockImplementation((query: string) =>
+          fakeMediaQueryList(query, query.includes("max-width: 768px")),
+        );
+      // Left set, not restored as `withHash` does: restoring it is itself a
+      // navigation, which takes the chat away a tick later with no Escape.
+      window.history.replaceState(null, "", "#/c/thread-1");
+      render(() => <App />);
+      await waitFor(() => {
+        expect(screen.getByText("What is virtue?")).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+      expect(document.body.dataset.mobileDrawer).toBe("open");
+    }
+    afterEach(() => {
+      window.history.replaceState(null, "", "#");
+    });
+    // At the body, where a real keypress lands, so a capture-phase listener
+    // on `window` runs before the bubble-phase ones.
+    const escape = () => {
+      fireEvent.keyDown(document.body, { key: "Escape" });
+    };
+
+    it("closes the drawer and leaves the chat where it is", async () => {
+      await openDrawerOverChat();
+      escape();
+      expect(document.body.dataset.mobileDrawer).toBeUndefined();
+      // Past the deferred tick `useUnclaimedEscape` waits before returning
+      // to the landing, and past a whole return.
+      await new Promise((r) => setTimeout(r, 1000));
+      expect(screen.getByText("What is virtue?")).toBeInTheDocument();
+      expect(document.querySelector(".landing")).toBeNull();
+      expect(window.location.hash).toBe("#/c/thread-1");
+    });
+
+    it("lets a dialog opened from the drawer take the first Escape", async () => {
+      await openDrawerOverChat();
+      fireEvent.click(must(document.querySelector(".history-delete")));
+      expect(screen.getByText("Delete this conversation?")).toBeInTheDocument();
+      escape();
+      expect(screen.queryByText("Delete this conversation?")).toBeNull();
+      expect(document.body.dataset.mobileDrawer).toBe("open");
+      escape();
+      expect(document.body.dataset.mobileDrawer).toBeUndefined();
+    });
   });
 });

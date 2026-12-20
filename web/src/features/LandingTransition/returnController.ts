@@ -126,6 +126,8 @@ export function createReturnTransition(env: ReturnEnv = defaultReturnEnv()): {
   phase: Accessor<ReturnPhase>;
   begin(go: () => void): void;
   cancel(): void;
+  /** `cancel` from the owner's cleanup: no phase write (#999). */
+  dispose(): void;
 } {
   const m = createFlightMachine<"return" | "fade">({
     unstage: () => env.setStage("idle"),
@@ -184,5 +186,5 @@ export function createReturnTransition(env: ReturnEnv = defaultReturnEnv()): {
 
   /** Something else moved the page mid-flight (a sidebar pick, New
    *  conversation): stop, and do not navigate on top of it. */
-  return { phase: m.phase, begin, cancel: m.cancel };
+  return { phase: m.phase, begin, cancel: m.cancel, dispose: m.dispose };
 }

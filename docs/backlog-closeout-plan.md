@@ -5061,3 +5061,33 @@ waiting on its owner look.
 |---|---|---:|---|
 | 14d-ter Return-transition teardown | #999 | 1 | `end()` writes the phase signal during disposal, before it unstages. The lift shares the machine, which is unmeasured |
 | 14d-quater Drawer Escape | #1000 | 1 | needs to claim the key ahead of `useUnclaimedEscape`'s return-to-landing and the Reader's exit |
+
+### 14d-ter + 14d-quater outcome (2026-12-19)
+
+One PR closes #999 and #1000.
+
+- **#999, CORRECTED on severity, fixed as filed.** The production build of
+  `@solidjs/signals` has no owned-scope check (`dist/prod/core/core.js`
+  `setSignal`), so the throw and the stranded staging are dev-server and
+  test only. The lift fails the same way: unmounting mid-fade throws and
+  leaves the `--lt-*` timing variables on `<html>`. Both machines share
+  `end()`, so one fix covers both directions. The issue left open whether a
+  disposed route still needs the phase to read `idle`. Both controllers live
+  inside `ChatRoute` and only it reads them, so it doesn't. `FlightMachine`
+  gained `dispose()`: `end()` without the phase write. `ChatRoute`'s
+  `onCleanup` calls it. `end()`'s documented order is unchanged.
+- **#1000, CONFIRMED in all three places, and its own Hypothesis was half
+  wrong.** It said a drawer handler must `preventDefault`. That stops only
+  `useUnclaimedEscape` (the chat's return to the landing), which checks
+  `defaultPrevented`. `useEscape` does not check it, so the Reader's exit
+  would still have fired behind the drawer. Measured before the fix: over a
+  chat, Escape returned it to the landing; over the Reader, Escape exited it
+  (the drawer only closed because the route changed). The fix is a
+  capture-phase `window` listener that claims Escape while the drawer is
+  open. It stands down while the delete dialog, the only thing the drawer
+  opens, is up.
+- **Harness trap, recorded here because it nearly produced a false
+  baseline:** App.test's `withHash` restores the old hash after rendering.
+  That restore is itself a navigation, so a chat rendered through it leaves
+  a tick later with no keypress at all. The #1000 tests set the hash and
+  reset it in `afterEach` instead, as `readerEscape.test.tsx` does.

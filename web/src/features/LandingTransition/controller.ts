@@ -132,6 +132,8 @@ export function createLandingTransition(env: TransitionEnv = defaultEnv()): {
   phase: Accessor<Phase>;
   begin(text: string, send: (text: string) => void): void;
   cancel(): void;
+  /** `cancel` from the owner's cleanup: no phase write (#999). */
+  dispose(): void;
 } {
   const m = createFlightMachine<"lift" | "fade">({
     unstage: () => env.setStage(false),
@@ -186,5 +188,5 @@ export function createLandingTransition(env: TransitionEnv = defaultEnv()): {
     else send(text);
   }
 
-  return { phase: m.phase, begin, cancel: m.cancel };
+  return { phase: m.phase, begin, cancel: m.cancel, dispose: m.dispose };
 }

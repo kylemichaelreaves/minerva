@@ -134,6 +134,13 @@ export interface FlightMachine<P extends string> {
   after: (ms: number, done: () => void) => void;
   /** `end`, unless already idle. */
   cancel: () => void;
+  /** `cancel` for an owner that is being disposed: stops the flight and
+   *  unstages, but leaves the phase signal alone. Solid's dev build throws on
+   *  a signal write inside a cleanup, and the throw used to land before
+   *  `unstage`, leaving the staging on `<html>` after the route was gone
+   *  (#999). Nothing outlives the owner to read the phase, so the write was
+   *  never needed. */
+  dispose: () => void;
 }
 
 export function createFlightMachine<P extends string>(opts: {
@@ -147,7 +154,7 @@ export function createFlightMachine<P extends string>(opts: {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unwatch: (() => void) | undefined;
 
-  function end() {
+  function stop(): Flight | null {
     clearTimeout(timer);
     timer = undefined;
     unwatch?.();
@@ -155,6 +162,11 @@ export function createFlightMachine<P extends string>(opts: {
     const running = flight;
     flight = null;
     current = "idle";
+    return running;
+  }
+
+  function end() {
+    const running = stop();
     setPhase("idle");
     opts.unstage();
     running?.cancel();
@@ -184,6 +196,12 @@ export function createFlightMachine<P extends string>(opts: {
     },
     cancel: () => {
       if (current !== "idle") end();
+    },
+    dispose: () => {
+      if (current === "idle") return;
+      const running = stop();
+      opts.unstage();
+      running?.cancel();
     },
   };
 }

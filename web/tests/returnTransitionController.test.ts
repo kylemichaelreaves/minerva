@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { flush } from "solid-js";
+import { createRoot, flush, onCleanup } from "solid-js";
 import { FADE_MS, GRACE_MS, LIFT_MS, type Flight } from "~/features/LandingTransition/controller";
 import {
   createReturnTransition,
@@ -220,6 +220,37 @@ describe("createReturnTransition", () => {
   it("cancel while idle does nothing", () => {
     const { env } = fakeEnv();
     createReturnTransition(env).cancel();
+    expect(env.setStage).not.toHaveBeenCalled();
+  });
+
+  // #999: `cancel` writes the phase signal, which Solid's dev build refuses
+  // inside a cleanup. `dispose` is the owner's-cleanup form, so it is driven
+  // from a real disposal here, not called bare.
+  it("dispose, from the owner's cleanup, stops the flight and unstages", async () => {
+    const { env, cancel, done, unwatch } = fakeEnv();
+    const go = vi.fn();
+    const t = createRoot((disposeRoot) => {
+      const t = createReturnTransition(env);
+      onCleanup(() => {
+        t.dispose();
+      });
+      return { ...t, disposeRoot };
+    });
+    t.begin(go);
+    env.setStage.mockClear();
+
+    expect(t.disposeRoot).not.toThrow();
+    expect(env.setStage).toHaveBeenCalledExactlyOnceWith("idle");
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(unwatch).toHaveBeenCalledOnce();
+    done.resolve();
+    await vi.advanceTimersByTimeAsync(LIFT_MS + GRACE_MS);
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it("dispose while idle does nothing", () => {
+    const { env } = fakeEnv();
+    createReturnTransition(env).dispose();
     expect(env.setStage).not.toHaveBeenCalled();
   });
 
