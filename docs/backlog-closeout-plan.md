@@ -5086,8 +5086,13 @@ One PR closes #999 and #1000.
   capture-phase `window` listener that claims Escape while the drawer is
   open. It stands down while the delete dialog, the only thing the drawer
   opens, is up.
-- **Harness trap, recorded here because it nearly produced a false
-  baseline:** App.test's `withHash` restores the old hash after rendering.
-  That restore is itself a navigation, so a chat rendered through it leaves
-  a tick later with no keypress at all. The #1000 tests set the hash and
-  reset it in `afterEach` instead, as `readerEscape.test.tsx` does.
+- **Harness trap, which nearly produced a false baseline:** App.test's
+  `withHash` restores the old hash after rendering, and a chat rendered
+  through it is gone a second later with no keypress at all. Which write
+  acts on the restored hash is not established. The #1000 tests set the
+  hash and reset it in `afterEach` instead, as `readerEscape.test.tsx` does.
+  Filed as #1003.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14d-quinquies withHash restore | #1003 | 1 | App.test's helper restores the hash after render. A rendered chat then leaves with no input; the mechanism is unestablished |

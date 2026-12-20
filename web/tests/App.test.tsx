@@ -218,8 +218,8 @@ describe("<App />", () => {
         .mockImplementation((query: string) =>
           fakeMediaQueryList(query, query.includes("max-width: 768px")),
         );
-      // Left set, not restored as `withHash` does: restoring it is itself a
-      // navigation, which takes the chat away a tick later with no Escape.
+      // Left set, not restored as `withHash` does: rendered through it, the
+      // chat is gone a second later with no Escape at all (#1003).
       window.history.replaceState(null, "", "#/c/thread-1");
       render(() => <App />);
       await waitFor(() => {
