@@ -260,24 +260,30 @@ class TestVerseCanonModule:
 
 
 class TestSpinozaRegistersScriptureRules:
-    def test_both_latin_rules_are_registered(self) -> None:
+    def test_spinozas_own_rule_replaces_the_generic_ones(self) -> None:
+        # 13g registered both generic Latin rules. Batch 14i replaced them
+        # with one rule for Spinoza's `cap. N v. M` convention (#809).
         from minerva.refs.rules import spinoza
+        from minerva.refs.rules.scripture_cite import ScriptureCiteRuleSpinoza
 
         kinds = {type(r) for r in spinoza.RULES}
-        assert ScriptureCiteRule in kinds
-        assert ScriptureCiteRuleLatRoman in kinds
+        assert ScriptureCiteRuleSpinoza in kinds
+        assert ScriptureCiteRule not in kinds
+        assert ScriptureCiteRuleLatRoman not in kinds
 
     def test_a_spinoza_cite_fires(self) -> None:
         from minerva.refs.rules import spinoza
 
-        chunk = _chunk("ut Gen. v. 18-20 narratur", lang="lat", author="Spinoza")
+        # This test used to assert Gen 5:18 here: `v.` read as the Roman
+        # chapter 5. In Spinoza it is *versus*, and the chapter is 14.
+        chunk = _chunk("Cap. 14 Gen. v. 18-20 narratur", lang="lat", author="Spinoza")
         locs = [
             c.target_locator
             for r in spinoza.RULES
             for c in r.scan(chunk)
             if c.target_author == "Vulgate"
         ]
-        assert locs == ["Gen 5:18"]
+        assert locs == ["Gen 14:18"]
 
 
 class TestTheCanonFeedsTheRulesFingerprint:

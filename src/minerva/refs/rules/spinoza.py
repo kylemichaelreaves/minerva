@@ -13,7 +13,7 @@ often and at lower confidence by default.
 from __future__ import annotations
 
 from . import AuthorMentionRule, StrongMentionRule, _figures
-from .scripture_cite import ScriptureCiteRule, ScriptureCiteRuleLatRoman
+from .scripture_cite import ScriptureCiteRuleSpinoza
 
 RULES = (
     StrongMentionRule(
@@ -80,12 +80,11 @@ RULES = (
         langs=("lat",),
     ),
     # ── Latin Vulgate cites. The *Tractatus Theologico-Politicus* is a
-    # book of biblical criticism, and until #576 the corpus recorded
-    # none of its scripture citations. These two read the shapes the
-    # Aquinas and Hobbes rules already know — "Psal. 73", "Gen. v.
-    # 18-20" — which is 25 candidates over Spinoza's 1,522 Latin chunks,
-    # 21 of them chapter-only. Spinoza's own convention, "Gen. cap. 20
-    # v. 6", is several hundred more and neither rule reads it: #809.
-    ScriptureCiteRule(name="spinoza_scripture_cite_lat"),
-    ScriptureCiteRuleLatRoman(name="spinoza_scripture_cite_lat_roman"),
+    # book of biblical criticism, and until #576 the corpus recorded none
+    # of its scripture citations. #576 registered the two generic Latin
+    # rules: 25 candidates, 21 of them chapter-only, and the Roman rule's
+    # four all misread Spinoza's `v.` (versus) as chapter 5. His own
+    # convention, "Gen. cap. 20 v. 6", needs its own rule (#809), which
+    # also covers the shapes the generic rules caught.
+    ScriptureCiteRuleSpinoza(name="spinoza_scripture_cite_lat"),
 )

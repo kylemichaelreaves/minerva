@@ -255,19 +255,23 @@ class ScriptureCiteRuleFr(BaseScriptureCiteRule):
 # converts the Roman token; the lexicon gate on the book abbreviation
 # keeps stray letter-runs from firing (a match needs a recognized
 # book name AND a following digit verse).
-_CITE_RE_FR_ROMAN = re.compile(
-    # Chapters appear in lowercase ("Luc, xxiii") AND uppercase
-    # ("Matth., XXIV") roman — the two alternates below don't allow
-    # mixed case (mixed-case runs are OCR noise). Verses stay
-    # digits-only: a roman verse group would swallow French "il"
-    # ("Marc, ii, il dit…" → Mark 2:49).
-    _PREFIX_FR + r"\b(?P<abbr>[A-ZÉÈÀ][A-Za-zéèàç]{1,8})\.?,?"
-    r"\s+"
-    r"(?P<chap>\d{1,3}|[ivxlc]{1,7}|[IVXLC]{1,7})"
-    r"\s*[,:.]\s*"
-    r"(?P<verse>\d{1,3})"
-    r"(?:\s*[-–]\s*\d{1,3})?"
-)
+def _cite_re_fr_roman(min_abbr: int) -> re.Pattern[str]:
+    return re.compile(
+        # Chapters appear in lowercase ("Luc, xxiii") AND uppercase
+        # ("Matth., XXIV") roman — the two alternates below don't allow
+        # mixed case (mixed-case runs are OCR noise). Verses stay
+        # digits-only: a roman verse group would swallow French "il"
+        # ("Marc, ii, il dit…" → Mark 2:49).
+        _PREFIX_FR + rf"\b(?P<abbr>[A-ZÉÈÀ][A-Za-zéèàç]{{{min_abbr - 1},8}})\.?,?"
+        r"\s+"
+        r"(?P<chap>\d{1,3}|[ivxlc]{1,7}|[IVXLC]{1,7})"
+        r"\s*[,:.]\s*"
+        r"(?P<verse>\d{1,3})"
+        r"(?:\s*[-–]\s*\d{1,3})?"
+    )
+
+
+_CITE_RE_FR_ROMAN = _cite_re_fr_roman(min_abbr=2)
 
 
 @dataclass(frozen=True)
@@ -284,6 +288,50 @@ class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
     lexicon = _LEXICON_FR
     cite_re = _CITE_RE_FR_ROMAN
     ambiguous_bare = _AMBIGUOUS_BARE_FR
+
+
+# The Vulgate numbers the four books of Kings straight through: its I–II
+# Rois are 1–2 Samuel, its III–IV Rois are 1–2 Kings. Sacy, Port-Royal's
+# Bible, keeps that numbering, and so does Pascal, who read it: "I.R. xv,
+# 22" is "obedience is better than sacrifice", 1 Sam 15:22, and "III. R.
+# xiii, 2" is the prophecy against Jeroboam's altar, 1 Kgs 13:2.
+# `_LEXICON_FR` is Renan's convention, where `I Sam.` is Samuel and `I
+# Rois` is 1 Kings — right for him and wrong for Pascal, so the override
+# is a second table, not an edit of the first (#808).
+#
+# Pascal also abbreviates Rois to one letter ("III. R. xiii, 2", "I.R. xv,
+# 22"). The shared pattern requires two, so every one-letter key in
+# `_LEXICON_FR` (`1 R`, `2 S`, `1 P`, `1 M`) is unreachable from it.
+# Widened here only: over every other `fra` chunk the one-letter pattern
+# finds 0 cites (2026-12-20), so the shared one gains nothing by it.
+_VULGATE_KINGS_FR = (
+    ("I", "1", "1 Samuel"),
+    ("II", "2", "2 Samuel"),
+    ("III", "3", "1 Kings"),
+    ("IV", "4", "2 Kings"),
+)
+_LEXICON_FR_VULGATE: dict[tuple[str | None, str], str] = {
+    **_LEXICON_FR,
+    **{
+        (prefix, abbr): book
+        for roman, arabic, book in _VULGATE_KINGS_FR
+        for prefix in (roman, arabic)
+        for abbr in ("R", "Rois")
+    },
+}
+
+
+@dataclass(frozen=True)
+class ScriptureCiteRuleFrRomanVulgate(ScriptureCiteRuleFrRoman):
+    """`ScriptureCiteRuleFrRoman` for an author who numbers Kings as the
+    Vulgate does — Pascal. The same pattern, so Arabic and Roman chapters
+    both read, except that it admits a one-letter abbreviation ("III. R.");
+    otherwise only the Kings keys differ."""
+
+    name: str = "scripture_cite_sacy_fr_roman_vulgate"
+
+    lexicon = _LEXICON_FR_VULGATE
+    cite_re = _cite_re_fr_roman(min_abbr=1)
 
 
 def default_scripture_rules(

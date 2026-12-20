@@ -474,6 +474,71 @@ _WORD_COLLISION: frozenset[str] = frozenset(
     }
 )
 
+# ──────────────────────────────────────────────────────────────────
+# Spinoza's lexicon (#809)
+# ──────────────────────────────────────────────────────────────────
+#
+# The *Tractatus Theologico-Politicus* spells the books its own way,
+# Hebrew-leaning and with a diaeresis (`Shamuëlis`, `Ezechiël`,
+# `Tsephoniae`, `Hezrae`), and reads the Hebrew Bible: its `Regum` are
+# the two books of Kings, never Samuel. "lib. 1 Reg. cap. 7 v. 23" is
+# the molten sea, 1 Kgs 7:23. `_LEXICON` keys `I Reg` to 1 Samuel, the
+# Vulgate's numbering, which is right for Aquinas and wrong here.
+#
+# Every addition below was read off the TTP's `<Book> cap. N` matches
+# (226 of them, 2026-12-20). Words that also sit before `cap.` and are
+# not books stay out — `Nam`, `Deinde`, `Et`, `Idem`, `Est` (the verb),
+# `Jacob` (the patriarch), `Antiq` (Josephus) — and the lexicon gate is
+# what keeps them from firing.
+_SPINOZA_SAMUEL = ("Shamuelis", "Shamuëlis", "Shamuël", "Samuël", "Samuëlis", "Samuelis", "Sam")
+_SPINOZA_KINGS = ("Regum", "Reg")
+_SPINOZA_CORINTHIANS = ("Corinthios",)
+_LEXICON_SPINOZA: dict[tuple[str | None, str], str] = {
+    **_LEXICON,
+    **{(None, a): "1 Samuel" for a in _SPINOZA_SAMUEL},
+    **{(p, a): "1 Samuel" for a in _SPINOZA_SAMUEL for p in ("1", "I")},
+    **{(p, a): "2 Samuel" for a in _SPINOZA_SAMUEL for p in ("2", "II")},
+    **{(None, a): "1 Kings" for a in _SPINOZA_KINGS},
+    **{(p, a): "1 Kings" for a in _SPINOZA_KINGS for p in ("1", "I")},
+    **{(p, a): "2 Kings" for a in _SPINOZA_KINGS for p in ("2", "II")},
+    **{(None, a): "1 Corinthians" for a in _SPINOZA_CORINTHIANS},
+    **{(p, a): "1 Corinthians" for a in _SPINOZA_CORINTHIANS for p in ("1", "I")},
+    **{(p, a): "2 Corinthians" for a in _SPINOZA_CORINTHIANS for p in ("2", "II")},
+    **{
+        (None, abbr): book
+        for book, abbrs in {
+            "Genesis": ("Genes", "Geneseos"),
+            "Exodus": ("Exodo",),
+            "Leviticus": ("Levitico",),
+            "Numbers": ("Numeri",),
+            "Deuteronomy": ("Deuter",),
+            "Joshua": ("Josuae",),
+            "Judges": ("Judicum", "Judic"),
+            "Ezra": ("Hezrae",),
+            "Nehemiah": ("Nehem", "Nehemiae", "Nehemias"),
+            "Job": ("Jobi",),
+            "Ecclesiastes": ("Eccl",),
+            "Isaiah": ("Esaiae", "Esaias"),
+            "Jeremiah": ("Jerem", "Jeremiae", "Jeremias"),
+            "Lamentations": ("Lament",),
+            "Ezekiel": ("Ezechiel", "Ezechiël", "Ezechiëlis"),
+            "Hosea": ("Hoseae",),
+            "Amos": ("Hamos",),
+            "Micah": ("Michae", "Michaeas"),
+            "Zephaniah": ("Tsephoniae",),
+            "Haggai": ("Hagaeus",),
+            "Zechariah": ("Zachar", "Zacharias"),
+            "Malachi": ("Malachias",),
+            "Galatians": ("Galatas",),
+            "John": ("Johannis",),
+        }.items()
+        for abbr in abbrs
+    },
+}
+_AMBIGUOUS_BARE_SPINOZA: frozenset[str] = _AMBIGUOUS_BARE | frozenset(
+    (*_SPINOZA_SAMUEL, *_SPINOZA_CORINTHIANS)
+)
+
 _CONF_FULL = 0.90  # book + chapter + verse, unambiguous
 _CONF_AMBIGUOUS = 0.65  # ambiguous bare abbrev (Cor without I/II)
 _CONF_CHAPTER_ONLY = 0.75  # book + chapter, no verse — chunk-level only
