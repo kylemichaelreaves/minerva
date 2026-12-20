@@ -1185,3 +1185,91 @@ class TestMaxRows:
             populated_db, _CapturingBackend(), skip_short_chunks=False, max_rows=5, verbose=True
         )
         assert "--max-rows" not in capsys.readouterr().out
+
+
+# ════════════════════════════════════════════════════════════════════
+# Scoped runs keep their own checkpoint (#802)
+# ════════════════════════════════════════════════════════════════════
+
+
+class TestScopedCheckpoint:
+    """A run narrowed by a filter judges a subset of the eligible rows, so
+    its last row id says nothing about the rows outside the subset. Before
+    #802 it overwrote the corpus-wide checkpoint anyway (78708 → 15114 live),
+    and the next unscoped ``--resume`` skipped every unjudged row below the
+    scoped run's last id."""
+
+    # _seed_rows order: four Plato chunks, then Aristotle, then Hegel.
+    PLATO = slice(0, 4)
+    ARISTOTLE = 4
+
+    def test_a_scoped_run_leaves_the_unscoped_checkpoint_alone(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = _seed_rows(populated_db, 6)
+        llm_verify._write_checkpoint(populated_db, ids[0])
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), skip_short_chunks=False, source_author="Aristotle"
+        )
+        assert llm_verify._read_checkpoint(populated_db) == ids[0]
+
+    def test_an_unscoped_resume_after_a_scoped_run_misses_no_row(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = _seed_rows(populated_db, 6)
+        llm_verify._write_checkpoint(populated_db, ids[0])
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), skip_short_chunks=False, source_author="Aristotle"
+        )
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(populated_db, backend, skip_short_chunks=False, resume=True)
+        # Everything above the checkpoint except the row the scoped run
+        # already judged.
+        assert _examined_ids(backend) == [*ids[1:4], ids[5]]
+
+    def test_a_scoped_resume_resumes_its_own_scope(self, populated_db: sqlite3.Connection) -> None:
+        ids = _seed_rows(populated_db, 6)
+        llm_verify.verify_rows_with_llm(
+            populated_db,
+            _CapturingBackend(),
+            skip_short_chunks=False,
+            source_author="Plato",
+            max_rows=1,
+        )
+        # A different scope runs in between and ends on a higher id.
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), skip_short_chunks=False, source_author="Aristotle"
+        )
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(
+            populated_db,
+            backend,
+            skip_short_chunks=False,
+            source_author="Plato",
+            resume=True,
+            max_rows=1,
+        )
+        assert _examined_ids(backend) == [ids[1]]
+
+    def test_min_confidence_is_a_scope(self, populated_db: sqlite3.Connection) -> None:
+        ids = _seed_rows(populated_db, 6)
+        populated_db.execute("UPDATE cross_references SET confidence = 0.9 WHERE id = ?", (ids[5],))
+        llm_verify._write_checkpoint(populated_db, ids[0])
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), skip_short_chunks=False, min_confidence=0.8
+        )
+        assert llm_verify._read_checkpoint(populated_db) == ids[0]
+
+    def test_a_scoped_rejudge_leaves_the_unscoped_rejudge_checkpoint_alone(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        plato = _seed_judged_row(
+            populated_db, chunk_id="rep-509d", cite="Matth. xiii. 3", past_head=True
+        )
+        _seed_judged_row(populated_db, chunk_id="ne-1097b", cite="Matth. xiii. 4", past_head=True)
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), rejudge_blind=True, source_author="Aristotle"
+        )
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(populated_db, backend, rejudge_blind=True)
+        assert _examined_ids(backend) == [plato]

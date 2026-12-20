@@ -346,6 +346,25 @@ def insert_candidate(
 _RULE_TIERS = frozenset({"rule_strong", "rule_weak"})
 
 
+def bind_target_chunk(conn: sqlite3.Connection, cand: Candidate) -> str | None:
+    """The target chunk a candidate is emitted with: its own pin, else the
+    chunk its locator names, else None. A miss is fine — downstream
+    embed/llm verifiers can take a shot."""
+
+    if cand.target_chunk_id is not None or not (cand.target_locator and cand.target_work):
+        return cand.target_chunk_id
+    row = conn.execute(
+        "SELECT chunk_id FROM chunks_full "
+        "WHERE author = ? AND work = ? AND section = ? "
+        # Deterministic pick when a (author, work, section) maps to more
+        # than one chunk, so re-runs bind the same chunk_id and don't grow
+        # parallel auto-rows through the dedup key.
+        "ORDER BY chunk_id LIMIT 1",
+        (cand.target_author, cand.target_work, cand.target_locator),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
 def upsert_candidate(
     conn: sqlite3.Connection,
     cand: Candidate,
@@ -376,7 +395,9 @@ def upsert_candidate(
 
     Dedup key: ``(source_chunk_id, target_id, reference_type,
     source_form_snapshot, quoted_phrase, target_chunk_id)`` with
-    NULL-safe equality. ``target_chunk_id`` is included so author-level
+    NULL-safe equality, where the type and the chunk are the ones the row
+    was *emitted* with (``emitted_*``, #801), not the ones a verifier
+    has since written. ``target_chunk_id`` is included so author-level
     allusion candidates that share every other field don't collapse to
     a single row (issue #44). This means a curator-approved manual row
     at the same logical site is preserved unchanged
@@ -403,19 +424,7 @@ def upsert_candidate(
     # bind the target chunk_id by exact (author, work, section)
     # lookup. A miss is fine — leave NULL and downstream
     # embed/llm verifiers can take a shot.
-    bound_chunk_id = cand.target_chunk_id
-    if bound_chunk_id is None and cand.target_locator and cand.target_work:
-        row = conn.execute(
-            "SELECT chunk_id FROM chunks_full "
-            "WHERE author = ? AND work = ? AND section = ? "
-            # Deterministic pick when a (author, work, section) maps to
-            # more than one chunk, so re-runs bind the same chunk_id and
-            # don't grow parallel auto-rows through the dedup key below.
-            "ORDER BY chunk_id LIMIT 1",
-            (cand.target_author, cand.target_work, cand.target_locator),
-        ).fetchone()
-        if row is not None:
-            bound_chunk_id = row[0]
+    bound_chunk_id = bind_target_chunk(conn, cand)
 
     # ``target_chunk_id`` is part of the dedup identity: author-level
     # allusion candidates (target_work="*") share target_id / type /
@@ -423,20 +432,31 @@ def upsert_candidate(
     # dropping the other top-k chunk matches (issue #44). Including the
     # bound chunk keeps distinct target chunks distinct; it can only
     # make rows MORE distinct, never merge previously-separate ones.
+    #
+    # The type and the chunk are matched on what the row was *emitted*
+    # as, because a verifier rewrites the live columns: llm-verify retypes,
+    # embed-verify Pass A rebinds. Matching on those made the rule's next
+    # emission miss the verified row and insert a duplicate beside it
+    # (#801). A row whose emission was never recorded (verified before
+    # migration 0042) matches on its live columns, as it always did.
     existing = conn.execute(
         "SELECT id FROM cross_references "
         "WHERE source_chunk_id = ? "
         "  AND target_id = ? "
-        "  AND reference_type = ? "
         "  AND source_form_snapshot IS ? "
         "  AND quoted_phrase IS ? "
-        "  AND target_chunk_id IS ?",
+        "  AND CASE WHEN emitted_reference_type IS NULL "
+        "      THEN reference_type = ? AND target_chunk_id IS ? "
+        "      ELSE emitted_reference_type = ? AND emitted_target_chunk_id IS ? END "
+        "ORDER BY id LIMIT 1",
         (
             cand.source_chunk_id,
             target.id,
-            cand.reference_type,
             cand.source_form_snapshot,
             cand.quoted_phrase,
+            cand.reference_type,
+            bound_chunk_id,
+            cand.reference_type,
             bound_chunk_id,
         ),
     ).fetchone()
@@ -491,6 +511,75 @@ def upsert_candidate(
         curator_note=None,
     )
     return "inserted", new_id
+
+
+_PRUNE_NOTE = "Its rule no longer emits this citation (refs build --prune, #810)."
+
+
+def emitted_sites(
+    conn: sqlite3.Connection, candidates: Iterable[Candidate]
+) -> set[tuple[int, str | None, str | None]]:
+    """``(target_id, form, quoted_phrase)`` of each candidate whose target
+    exists: where on a chunk the rules emit, regardless of what as."""
+
+    sites = set()
+    for cand in candidates:
+        target = refs_schema.find_target_by_author_work(
+            conn, canonical_author=cand.target_author, canonical_work=cand.target_work or "*"
+        )
+        if target is not None:
+            sites.add((target.id, cand.source_form_snapshot, cand.quoted_phrase))
+    return sites
+
+
+def prune_chunk(
+    conn: sqlite3.Connection,
+    chunk_id: str,
+    still_emitted: set[int],
+    sites: set[tuple[int, str | None, str | None]],
+) -> dict[str, int]:
+    """Remove the rule rows on ``chunk_id`` that today's rules no longer
+    emit (#810): every rule-origin row not in ``still_emitted``, the ids
+    this chunk's candidates just matched or inserted.
+
+    A rule row is one with a form that no curator owns: Pass B's rows
+    have none, and ``manual`` / ``approved`` / ``curated_by='human'`` are
+    a person's. Of those, an unverified row is deleted; a verified one is
+    rejected with a note ahead of its own, so the judge's reasoning
+    survives; one already rejected, by anyone, is left as it is.
+
+    A row whose emission was never recorded (migration 0042) may carry a
+    verifier's type or chunk, so it is absent only when no candidate emits
+    anything at its site (``sites``: target, form, quoted phrase).
+    Otherwise it is counted and left alone."""
+
+    rows = conn.execute(
+        "SELECT id, source_method, curator_status, curated_by, "
+        "       emitted_reference_type IS NULL, target_id, source_form_snapshot, quoted_phrase "
+        "FROM cross_references "
+        "WHERE source_chunk_id = ? AND source_form_snapshot IS NOT NULL "
+        "  AND source_method <> 'manual' "
+        "  AND curator_status NOT IN ('manual', 'approved') "
+        "  AND curated_by IS NOT 'human'",
+        (chunk_id,),
+    ).fetchall()
+    counts = {"deleted": 0, "rejected": 0, "unrecorded": 0}
+    for rid, method, status, curated_by, unrecorded, *site in rows:
+        if rid in still_emitted or status == "rejected":
+            continue
+        if unrecorded and tuple(site) in sites:
+            counts["unrecorded"] += 1
+        elif method in _RULE_TIERS and curated_by is None:
+            conn.execute("DELETE FROM cross_references WHERE id = ?", (rid,))
+            counts["deleted"] += 1
+        else:
+            conn.execute(
+                "UPDATE cross_references SET curator_status = 'rejected', "
+                "curator_note = ? || COALESCE(' ' || curator_note, '') WHERE id = ?",
+                (_PRUNE_NOTE, rid),
+            )
+            counts["rejected"] += 1
+    return counts
 
 
 def _refresh_matched(conn: sqlite3.Connection, row_id: int, cand: Candidate) -> bool:

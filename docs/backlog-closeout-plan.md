@@ -5091,3 +5091,41 @@ One PR closes #999 and #1000.
   That restore is itself a navigation, so a chat rendered through it leaves
   a tick later with no keypress at all. The #1000 tests set the hash and
   reset it in `afterEach` instead, as `readerEscape.test.tsx` does.
+
+### 14-II refs row lifecycle outcome (2026-12-19)
+
+One PR closes #801, #810 and #802. #746 was left out by owner decision: it
+needs a paid measurement first (~60 calls), to see whether `confidence`
+predicts a flip.
+
+- **#801, CONFIRMED.** The fix is the one the owner picked from the issue's
+  two options. Migration 0042 adds `emitted_reference_type` /
+  `emitted_target_chunk_id`, which no verifier writes, and the rules pass
+  dedups on them. `scripts/repair_xref_emitted_keys.py` records the emission
+  of rows verified before 0042 by re-running their rules, then merges the
+  duplicates. The issue's query undercounted those, because it grouped on the
+  live type and chunk and left out `embed_only`. On a clone of the live
+  index, the repair recorded 20,299 of 20,354 unrecorded emissions and
+  deleted 3,143 rows in 1,439 groups. Every deleted row sat at its keeper's
+  span. A full `--rescan-all` then inserted 0 rows; before the fix the
+  simulation projected 119 duplicates.
+- **#810, CORRECTED (108 → 70 rows; 13g's hand delete was partial).**
+  `refs build --prune`. Verified rows are rejected with a note rather than
+  deleted (owner decision). On the clone it deleted 73 rows and rejected 48.
+  Superseded scripture rows went from 70 to 15, and all 15 are now
+  `rejected`. A second rescan with `--prune` changed nothing.
+- **#802, CORRECTED.** `--max-rows` is not a scope, and `--min-confidence`
+  is. The issue's option (b) cannot cover `--rejudge-blind`, which always
+  resumes, so the owner chose (a): a checkpoint key per scope.
+
+**Live window, in order:** run `scripts/snapshot-db.sh pre-14ii`, then
+`scripts/repair_xref_emitted_keys.py --execute`, then
+`refs build --strategy rules --rescan-all --prune`. No verify pass is needed
+afterwards: the rescan inserts nothing.
+
+**Finding:** #1005. Pass A's lexical branch rebinds `target_chunk_id` but
+writes no `curated_by`, so 116 `rule+embed` rows read as unjudged.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14-II-bis Pass A verdict attribution | #1005 | 1 | one branch of `embed_verify.py`, plus a backfill that has to tell the lexical promotions apart |

@@ -313,6 +313,16 @@ skips straight to the tail instead of re-scanning the filtered
 candidate set. An interrupted run wastes at most one batch's worth
 of rows.
 
+The checkpoint is per scope (#802). A run narrowed by `--source-author`,
+`--source-work`, `--target-author` or `--min-confidence` reads and advances
+its own key, `meta.refs.llm_verify.last_row_id:<scope>`, and never touches
+the corpus-wide one. Before this, every scoped run overwrote the corpus-wide
+key with its own last id. Two scoped runs in 13d's live window moved it from
+78708 to 15114, and an unscoped `--resume` from there would have skipped
+every unjudged row below. `--max-rows` is not a scope: a capped run judges a
+prefix of the same ordered rows, so its checkpoint is where the unscoped run
+should resume (#572). `--rejudge-blind` keys its checkpoint the same way.
+
 Every batch commits its verdicts. The checkpoint is the part that
 gets held back: once any batch fails, it stops advancing, so a
 `--resume` run re-reads the failed rows rather than skipping them
@@ -542,16 +552,38 @@ now refreshed: an unverified rule-tier row (`rule_strong`/`rule_weak`,
 a span is moved when its slice no longer reads the snapshot but the
 candidate's does. Verified and curated rows keep their verdict.
 
-The cache cannot tell that this changed, because it fingerprints the
+The type and the target chunk in the dedup key are the ones the rule
+*emitted* (`emitted_reference_type`, `emitted_target_chunk_id`, migration
+0042), not the live columns. llm-verify retypes rows and embed-verify Pass A
+rebinds them. While the key read the live columns, a rescan's candidate
+missed the verified row and was inserted again beside it: 579 groups and
+1,730 surplus rows by #801's count, and every fingerprint change to a shared
+rule base class added a wave more. A row verified before migration 0042
+has no recorded emission and keeps matching on its live columns until
+`scripts/repair_xref_emitted_keys.py` re-runs its rule. That script also
+deletes the duplicates the old key let in. Run it once, before the next
+`--rescan-all` or `--prune`.
+
+The cache cannot tell that the refresh changed, because it fingerprints the
 rules, not the insert path, so the next ordinary build visits none of the
-affected chunks. `--rescan-all` would, but it also re-inserts #801's
-duplicates. Apply a refresh with `--refresh-only` instead: it rescans the
+affected chunks. `--rescan-all` does. Since #801 it no longer inserts
+duplicates of rows with a recorded emission. `--refresh-only` rescans the
 scope, refreshes what it matches, inserts nothing, and leaves
 `refs_scan_state` alone. Snapshot first.
+
+A rescan does not remove a row the rules stopped emitting unless you pass
+`--prune` (#810). On each chunk the run scans, `--prune` deletes an
+unverified rule row nobody emits any more. It rejects a verified one, with
+a note ahead of the judge's. It leaves curator rows, Pass B rows and
+rejected rows alone. A row with no recorded emission counts as absent only
+when nothing at all is emitted at its site (target, form, quoted phrase);
+otherwise it is left alone and counted. It prunes only the chunks the run
+visits, so a full prune needs `--rescan-all`.
 
 ```sh
 scripts/snapshot-db.sh refs-refresh
 .venv/bin/minerva refs build --strategy rules --refresh-only [--source-author X]
+.venv/bin/minerva refs build --strategy rules --rescan-all --prune [--source-author X]
 ```
 
 `--limit` is a rules-only flag: it caps the chunks *fetched*, before the

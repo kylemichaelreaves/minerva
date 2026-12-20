@@ -582,6 +582,28 @@ def _write_checkpoint(
     conn.execute("INSERT OR REPLACE INTO meta(key, value) VALUES (?, ?)", (key, str(row_id)))
 
 
+# The filters that narrow the eligible set (#802). A run under any of them
+# judges a subset, so its last row id says nothing about the rows outside
+# it, and it keeps a checkpoint of its own. `--max-rows` is not here: a
+# capped run judges a prefix of the same ordered set, and its checkpoint is
+# exactly where the unscoped run should resume (#572). The skip_* flags
+# only widen the set, so a run without them has passed every
+# default-eligible row below its last id.
+_NARROWING_FILTERS = ("source_author", "source_work", "target_author", "min_confidence")
+
+
+def _checkpoint_key(*, rejudge_blind: bool, **filters: Any) -> str:
+    """The meta key a run reads with ``--resume`` and advances. An
+    unscoped run uses the base key unchanged; a narrowed run suffixes it
+    with its scope, so it neither moves nor follows another scope's."""
+
+    base = _REJUDGE_CHECKPOINT_KEY if rejudge_blind else _LLM_VERIFY_CHECKPOINT_KEY
+    scope = [
+        f"{name}={filters[name]}" for name in _NARROWING_FILTERS if filters.get(name) is not None
+    ]
+    return f"{base}:{'|'.join(scope)}" if scope else base
+
+
 def _select_rows(
     conn: sqlite3.Connection,
     *,
@@ -597,7 +619,7 @@ def _select_rows(
     ``_REJUDGE_CHECKPOINT_KEY``).
     """
 
-    checkpoint_key = _REJUDGE_CHECKPOINT_KEY if rejudge_blind else _LLM_VERIFY_CHECKPOINT_KEY
+    checkpoint_key = _checkpoint_key(rejudge_blind=rejudge_blind, **filters)
     resume_from_id: int | None = None
     if resume or rejudge_blind:
         resume_from_id = _read_checkpoint(conn, checkpoint_key)
@@ -666,7 +688,10 @@ def verify_rows_with_llm(
     pick up the tail efficiently instead of re-issuing the
     already-llm-verified-filtered SQL over the whole table. The
     checkpoint is updated after every batch so an interrupted run
-    only re-does at most one batch's worth of rows.
+    only re-does at most one batch's worth of rows. A run narrowed by a
+    scope filter reads and advances its own key instead (#802; see
+    :func:`_checkpoint_key`), so it can neither move nor follow the
+    corpus-wide position.
 
     ``rejudge_blind=True`` (#714) re-judges the rows rejected before #713
     without their cite in the excerpt, instead of the unjudged rows. It
