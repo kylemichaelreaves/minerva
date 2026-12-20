@@ -8,7 +8,7 @@
 
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import Review from "~/features/Refs/components/Review";
-import type { ReviewQueueResponse } from "~/api/refsApi";
+import type { RefsSourcesResponse, ReviewQueueResponse } from "~/api/refsApi";
 import { withTheme } from "../../../../.storybook/decorators";
 
 // ─── fixture ──────────────────────────────────────────────────────
@@ -113,9 +113,26 @@ const SAMPLE_QUEUE: ReviewQueueResponse = {
 
 // ─── fetch interceptor ────────────────────────────────────────────
 
+// The source-author filter's options. Answered here so the story never
+// reaches a local backend for them (#993).
+const SAMPLE_SOURCES: RefsSourcesResponse = {
+  sources: [
+    ...new Set(SAMPLE_QUEUE.references.flatMap((r) => (r.source.author ? [r.source.author] : []))),
+  ].sort((a, b) => a.localeCompare(b)),
+  targets: [...new Set(SAMPLE_QUEUE.references.map((r) => r.target.author))].sort((a, b) =>
+    a.localeCompare(b),
+  ),
+};
+
 const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  if (url.includes("/api/references/sources")) {
+    return new Response(JSON.stringify(SAMPLE_SOURCES), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
   // GET /api/references/review_queue → static fixture.
   if (url.includes("/api/references/review_queue")) {
     return new Response(JSON.stringify(SAMPLE_QUEUE), {

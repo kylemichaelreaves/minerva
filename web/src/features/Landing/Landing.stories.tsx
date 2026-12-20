@@ -1,6 +1,30 @@
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import Landing from "~/features/Landing";
+import type { LandingStats } from "~/api/landingApi";
 import { withTheme } from "../../../.storybook/decorators";
+
+// The stats line under the composer fetches `/api/landing/stats` itself. Left
+// alone, that reached the developer's local backend: the story showed their
+// corpus's counts, or "—" with no server running (#993). Answered from a
+// fixture at module load, the TermCard.stories.tsx pattern.
+const SAMPLE_STATS: LandingStats = { authors: 52, works: 866, xrefs: 65_899 };
+
+const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
+globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+  const url = urlOf(input);
+  if (url.includes("/api/landing/stats")) {
+    return new Response(JSON.stringify(SAMPLE_STATS), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  return ORIGINAL_FETCH(input, init);
+};
 
 const meta: Meta<typeof Landing> = {
   title: "Chat/Landing",

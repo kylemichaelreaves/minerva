@@ -9,7 +9,7 @@
 
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import Refs from "~/features/Refs";
-import type { ReferencesListResponse } from "~/api/refsApi";
+import type { ReferencesListResponse, RefsSourcesResponse } from "~/api/refsApi";
 import { withTheme } from "../../../.storybook/decorators";
 
 // ─── fixture data ─────────────────────────────────────────────────
@@ -212,6 +212,18 @@ const SAMPLE: ReferencesListResponse = {
 //
 // Same pattern as TermCard.stories.tsx — override globalThis.fetch
 // once at module load. Non-/api/references requests pass through.
+//
+// `/sources` feeds the two author filters. It used to pass through to the
+// developer's local backend, so the "Default" story's dropdowns listed
+// whatever corpus happened to be on :8000, or fell back to the rows when
+// nothing was (#993). It answers from the fixture now.
+
+const authors = (names: (string | null)[]): string[] =>
+  [...new Set(names.filter((n): n is string => n !== null))].sort((a, b) => a.localeCompare(b));
+const SAMPLE_SOURCES: RefsSourcesResponse = {
+  sources: authors(SAMPLE.references.map((r) => r.source.author)),
+  targets: authors(SAMPLE.references.map((r) => r.target.author)),
+};
 
 const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -221,7 +233,13 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
       : input instanceof URL
         ? input.href
         : input.url;
-  if (url.includes("/api/references") && !url.includes("/sources")) {
+  if (url.includes("/api/references/sources")) {
+    return new Response(JSON.stringify(SAMPLE_SOURCES), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
+  if (url.includes("/api/references")) {
     // Tiny client-side filter so the stories' filter selects make
     // visible changes against the mock.
     const u = new URL(url, "http://localhost");

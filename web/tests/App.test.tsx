@@ -194,5 +194,16 @@ describe("<App />", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
     expect(document.body.dataset.mobileDrawer).toBe("open");
+
+    // #990: the scrim was a focusable <button> with no name, so a keyboard or
+    // screen-reader user landed on an unnamed control. It is a pointer-only
+    // affordance — the drawer's own "Close menu" button is the named way out —
+    // so it leaves the tab order and the accessibility tree, and still closes
+    // the drawer on a tap.
+    expect(screen.queryAllByRole("button", { name: "" })).toEqual([]);
+    const scrim = must(document.querySelector<HTMLElement>(".mobile-scrim"));
+    expect(scrim.tabIndex).toBe(-1);
+    fireEvent.click(scrim);
+    expect(document.body.dataset.mobileDrawer).toBeUndefined();
   });
 });

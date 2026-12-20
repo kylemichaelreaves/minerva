@@ -62,6 +62,42 @@ test("every story renders without an error", async ({ page, request }) => {
   expect(broken).toEqual([]);
 });
 
+// #993: answering `/api` with a 503 above makes the render gate the same on
+// every machine, but not the stories: opened in `storybook dev`, a story that
+// fetches shows whatever the developer's local `minerva serve` returns, or its
+// failed-fetch state when none is running. Every story must render from data
+// it was handed. Any `/api` request a story issues is a failure here.
+test("no story fetches the backend", async ({ page, request }) => {
+  const index = (await (await request.get("/index.json")).json()) as {
+    entries: Record<string, IndexEntry>;
+  };
+  const ids = Object.values(index.entries)
+    .filter((e) => e.type === "story")
+    .map((e) => e.id);
+  expect(ids.length).toBeGreaterThan(100);
+
+  let hits: string[] = [];
+  await page.route("**/api/**", (route) => {
+    hits.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ status: 503, body: "" });
+  });
+
+  const fetching: string[] = [];
+  for (const id of ids) {
+    hits = [];
+    await page.goto(`/iframe.html?id=${id}&viewMode=story`);
+    await page.waitForFunction(() => {
+      const c = document.body.classList;
+      return (
+        !c.contains("sb-show-preparing-story") &&
+        (c.contains("sb-show-main") || c.contains("sb-show-errordisplay"))
+      );
+    });
+    if (hits.length) fetching.push(`${id}: ${[...new Set(hits)].join(", ")}`);
+  }
+  expect(fetching).toEqual([]);
+});
+
 // #945: Storybook 9 moved viewports to the globals API. Under the pre-9
 // `parameters.viewport.viewports` / `defaultViewport` keys every story's
 // frame stayed at the manager's full width (1100px here), so the "mobile"
