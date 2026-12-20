@@ -5140,3 +5140,63 @@ writes no `curated_by`, so 116 `rule+embed` rows read as unjudged.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14-II-bis Pass A verdict attribution | #1005 | 1 | one branch of `embed_verify.py`, plus a backfill that has to tell the lexical promotions apart |
+
+### 14i scripture-cite rules outcome (2026-12-20)
+
+One PR covers 14i. It closes #807, #808, #809 and #576. #811 gets a stopgap
+only and stays open.
+
+- **#807, CORRECTED (24 → 29 tokens).** #519's verse canon already refused
+  24 of the 29. The 5 it could not refuse are worse: each bound a real verse
+  of a different chapter (`Jér., xxxviil. 4` → Jer 13:4). `_parse_cite_num`
+  now refuses a Roman token that is not the canonical spelling of its number.
+  The repair the issue set aside is #1007.
+- **#808, CORRECTED, and the scope grew (owner decision).** The Kings
+  numbering was right, but Pascal had no working scripture rule at all.
+  Every cite he makes uses a Roman chapter, and his only rule read Arabic
+  ones, so he had 0 rows. Pascal now runs `ScriptureCiteRuleFrRomanVulgate`,
+  which reads Kings the Vulgate's way and admits his one-letter `R.`. 6 of
+  his 8 Kings cites bind. The other 2 carry no verse, and no French rule
+  reads a chapter-only cite.
+- **#811, CORRECTED, and the scope grew (owner decision: stopgap).** The
+  refusals were the visible part. 41 of Renan's 47 emitted Psalm cites fell
+  in 10–147, and every live one bound the neighbouring psalm. For example,
+  "Ps. XLII, 3" bound Sacy's 42:3, which is Hebrew 43:3. A rule flagged
+  `hebrew_psalms` now refuses Psalms 10–147 against Sacy or the Vulgate.
+  That covers Renan, and Spinoza, who numbers the same way ("Psal. 33 v.
+  6"). The versification map is still owed, so the PR carries `Refs`.
+- **#809, CONFIRMED (226 / 190).** `ScriptureCiteRuleSpinoza` reads
+  `<Book> cap. N v. M` in three orders: book first, chapter first, verse
+  first. The ordinal can sit on either side of the book, written in digits,
+  Roman or words. It has its own lexicon, where `Regum` means Kings, because
+  Spinoza reads the Hebrew Bible. It replaces both generic Latin rules,
+  which also closes #576. **Correction to 13g:** the Roman rule that 13g
+  registered for Spinoza read `v.` (versus) as chapter 5. All 4 of its rows
+  were wrong (`Cap. 14 Gen. v. 18-20` → Gen 5:18).
+
+**Measured.** Every scripture candidate over the whole index, old rules
+against new: 70 removed (Renan 45, Spinoza 25), 335 added (Spinoza 238,
+Pascal 97). No other author moved. On a `.backup` clone of the live index
+(65,212 xrefs), `refs build --strategy rules --prune` ran per author:
+
+| author | rule rows before | after | bound | pruned |
+|---|---:|---:|---:|---:|
+| Renan → Sacy | 1,741 | 1,696 | 1,683 | 45 deleted |
+| Pascal → Sacy | 0 | 97 | 96 | 0 |
+| Spinoza → Vulgate | 23 | 237 | 206 | 23 deleted |
+
+All the pruned rows were unverified `auto`, so `--prune` deleted them and
+rejected none. A second `--rescan-all --prune` changed nothing.
+
+**Live window, in order:** `scripts/snapshot-db.sh pre-14i`, then `refs
+build --strategy rules --prune` for Renan, Pascal and Spinoza. After that,
+`embed-verify` and `llm-verify` scoped to Pascal and Spinoza, the 334 new
+rows. The verify pass is the paid step and needs the owner's go.
+
+**Findings:** #1007 (repair the OCR `l`-for-`i` chapters), #1008 (`I Regum`
+is 1 Kings but `I Reg` is 1 Samuel in `_LEXICON`; 0 live rows), #1009
+(Spinoza's chapter-first cites with no verse, about 4).
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14i-bis Scripture-cite follow-ups | #1007 #1008 #1009 #811 (map) | 4 | each is a small rule edit plus a `--prune` window on one or two authors; #811's map needs a sourced Hebrew↔Vulgate table first |

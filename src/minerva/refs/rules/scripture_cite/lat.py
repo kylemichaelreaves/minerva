@@ -9,7 +9,14 @@ from functools import cache
 
 from .. import Candidate, ChunkInfo
 from ._base import BaseScriptureCiteRule
-from .lexicon import _AMBIGUOUS_BARE, _CITE_RE, _LEXICON, _WORD_COLLISION
+from .lexicon import (
+    _AMBIGUOUS_BARE,
+    _AMBIGUOUS_BARE_SPINOZA,
+    _CITE_RE,
+    _LEXICON,
+    _LEXICON_SPINOZA,
+    _WORD_COLLISION,
+)
 
 
 @dataclass(frozen=True)
@@ -116,6 +123,133 @@ class ScriptureCiteRuleLatRoman(BaseScriptureCiteRule):
     @classmethod
     def canonical_abbr(cls, abbr: str) -> str:
         return abbr[:1].upper() + abbr[1:]
+
+
+# ──────────────────────────────────────────────────────────────────
+# Spinoza's `cap. N v. M` (#809)
+# ──────────────────────────────────────────────────────────────────
+#
+# The *Tractatus Theologico-Politicus* is a book of biblical criticism,
+# and it cites in a convention neither rule above reads:
+#
+#     Gen. cap. 20 v. 6              ut constat ex Exodo cap. 25 v. 22
+#     lib. 2 Regum cap. 17 v. 25     Regum Lib. 1 cap. 22 v. 23
+#     Shamuëlis I cap. 30 v. 12      Paral. lib. 2. cap. 26. v. 22.
+#     Cap. 14 Gen. v. 18-20          Psal. 135 v. 17
+#     v. 37 cap. 13 Sam. 2           ad Corinthios 1, cap. 14 v. 6
+#
+# `v.` is *versus*. `ScriptureCiteRuleLatRoman` read it as the Roman
+# chapter 5, so "cap. 14 Gen. v. 18-20" bound Gen 5:18; every row that
+# rule produced for Spinoza was one of these. This rule replaces both
+# generic Latin rules for him rather than sitting beside them, because
+# the Arabic rule fires on the head of "Psal. 135 v. 17" and would emit
+# a chapter-only twin of the same cite.
+#
+# The book's ordinal is written before the book or after it,
+# in digits, Roman or words ("primo Regum", "Primi Regum"), with or
+# without `lib.`. `cap.` is optional, since "Psal. 135 v. 17" and
+# "Psal. 73" omit it, and the lexicon gate is what keeps sentence words
+# ("Nam cap. 3") out. Spinoza numbers the Psalms as the Hebrew Bible
+# does, so `hebrew_psalms` defaults on (#811).
+_SPINOZA_ORDINAL = r"[1-4]|I{1,2}|[Pp]rim(?:us|um|o|i)|[Ss]ecund(?:us|um|o|i)"
+_SPINOZA_LIB = r"(?:[Ll]ib(?:ri|ro|rum|r)?\.?\s*)"
+_SPINOZA_BOOK = r"(?P<abbr>[A-Z][a-zëæœ]{1,15})\.?"
+_SPINOZA_VERSE = r"(?:,?\s*v(?:ers)?\.\s*(?P<verse>\d{1,3}))"
+_CITE_RE_SPINOZA = re.compile(
+    rf"(?:\b{_SPINOZA_LIB}?(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
+    rf"\b{_SPINOZA_BOOK}"
+    rf"(?:,?\s+{_SPINOZA_LIB}?(?P<post>{_SPINOZA_ORDINAL})\.?)?"
+    r",?\s+(?:(?P<cap>cap\.)\s*)?(?P<chap>\d{1,3})\b\.?"
+    rf"{_SPINOZA_VERSE}?"
+    r"(?:\s*[-–]\s*\d{1,3})?"
+)
+# The chapter before the book: "ex cap. 4 Gen. v. 7". The verse is
+# required here — without it "cap. 8 Regum lege 11" (Maimonides' Laws of
+# Kings) would read as 1 Kings 8.
+_CITE_RE_SPINOZA_CHAPTER_FIRST = re.compile(
+    r"\b[Cc]ap\.\s*(?P<chap>\d{1,3})\.?\s+"
+    rf"(?:(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
+    rf"{_SPINOZA_BOOK}"
+    rf"{_SPINOZA_VERSE}"
+    r"(?:\s*[-–]\s*\d{1,3})?"
+)
+# Verse first: "v. 37 cap. 13 Sam. 2", "ex v. 17 cap. 18 lib. 2 Regum".
+_CITE_RE_SPINOZA_VERSE_FIRST = re.compile(
+    r"\bv(?:ers)?\.\s*(?P<verse>\d{1,3})\.?\s+cap\.\s*(?P<chap>\d{1,3})\.?\s+"
+    rf"(?:{_SPINOZA_LIB}?(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
+    rf"{_SPINOZA_BOOK}"
+    rf"(?:\s+(?P<post>{_SPINOZA_ORDINAL})\b)?"
+)
+_SPINOZA_PATTERNS = (_CITE_RE_SPINOZA, _CITE_RE_SPINOZA_CHAPTER_FIRST, _CITE_RE_SPINOZA_VERSE_FIRST)
+
+
+def _normalize_ordinal(raw: str | None) -> str | None:
+    """`_SPINOZA_ORDINAL`'s match as the lexicon's Arabic key."""
+
+    if raw is None or raw.isdigit():
+        return raw
+    if raw in ("I", "II"):
+        return str(len(raw))
+    return "1" if raw.lower().startswith("prim") else "2"  # prim- or secund-
+
+
+@dataclass(frozen=True)
+class ScriptureCiteRuleSpinoza(BaseScriptureCiteRule):
+    """Spinoza's own citation convention, `<Book> cap. N v. M`, in either
+    order and with the ordinal on either side of the book."""
+
+    name: str = "scripture_cite_vulgate_spinoza"
+    target_author: str = "Vulgate"
+    langs: tuple[str, ...] = ("lat",)
+    hebrew_psalms: bool = True
+
+    lexicon = _LEXICON_SPINOZA
+    cite_re = _CITE_RE_SPINOZA
+    ambiguous_bare = _AMBIGUOUS_BARE_SPINOZA
+    word_collision = _WORD_COLLISION
+
+    def scan(self, chunk: ChunkInfo) -> Iterable[Candidate]:
+        if self.langs and chunk.lang not in self.langs:
+            return
+        found = sorted(
+            (c for pattern in _SPINOZA_PATTERNS for c in self._scan_pattern(chunk, pattern)),
+            key=lambda c: (c.source_span_start, -c.source_span_end),
+        )
+        end = -1
+        for cand in found:
+            if cand.source_span_start >= end:
+                end = cand.source_span_end
+                yield cand
+
+    def _number_is_the_books(
+        self, prefix: str | None, abbr: str, groups: dict[str, str | None]
+    ) -> bool:
+        """ "Samuëlis 1", "Samuël. 2 in libr.": with no ordinal, no `cap.` and
+        no verse, the number after a numbered book is the book's ordinal,
+        and there is no chapter to bind. Only the book-first pattern can
+        omit `cap.`, so only it carries the group."""
+
+        bare_numbered = prefix is None and abbr in self.ambiguous_bare
+        return (
+            bare_numbered and "cap" in groups and groups["cap"] is None and groups["verse"] is None
+        )
+
+    def _resolve_book(self, m: re.Match[str]) -> tuple[str | None, str, str, int] | None:
+        groups = m.groupdict()
+        raw = groups.get("prefix") or groups.get("post")
+        prefix = _normalize_ordinal(raw)
+        abbr = m.group("abbr")
+        if self._number_is_the_books(prefix, abbr, groups):
+            return None
+        book = self.lexicon.get((prefix, abbr))
+        if book is not None:
+            return prefix, abbr, book, m.start()
+        if prefix is None or abbr in self.ambiguous_bare:
+            return None
+        book = self.lexicon.get((None, abbr))
+        if book is None:
+            return None
+        return None, abbr, book, m.start("abbr")
 
 
 # ──────────────────────────────────────────────────────────────────

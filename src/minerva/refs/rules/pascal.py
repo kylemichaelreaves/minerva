@@ -29,15 +29,19 @@ are not in our ingest of the *Pensées*.
 from __future__ import annotations
 
 from . import AuthorMentionRule, StrongMentionRule, _figures
-from .scripture_cite import ScriptureCiteRuleFr
+from .scripture_cite import ScriptureCiteRuleFrRomanVulgate
 
 RULES = (
     # ── French scripture cites → Sacy (the Jansenist Port-Royal
     # translation Pascal cites). Pensées is densely biblical — both
-    # explicit cites and unattributed allusions. Pascal mixes French
-    # and Latin abbrevs ("Rom. 1, 18" alongside "Romanos 1:18"); the
-    # rule tolerates both separators.
-    ScriptureCiteRuleFr(name="pascal_scripture_cite_fr"),
+    # explicit cites and unattributed allusions.
+    #
+    # The chapter is in Roman ("Is., xxviii, 16", "I Rois, xiv, 15").
+    # This used to be `ScriptureCiteRuleFr`, whose chapter is Arabic-only,
+    # and it matched none of Pascal's cites: 0 rows (#808). The Roman
+    # rule reads both, and its Vulgate table reads Pascal's four books of
+    # Kings the way he numbered them.
+    ScriptureCiteRuleFrRomanVulgate(name="pascal_scripture_cite_fr"),
     # Augustine — Pascal's central theological authority. Strong
     # rule because the references are explicit and the Jansenist /
     # Augustinian framework makes "saint Augustin" essentially

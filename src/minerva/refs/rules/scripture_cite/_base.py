@@ -39,6 +39,27 @@ from .verse_canon import load_canon
 _VERSE_CANON = load_canon()
 
 _ROMAN_VALUES = {"i": 1, "v": 5, "x": 10, "l": 50, "c": 100}
+_ROMAN_DIGITS = (
+    (100, "c"),
+    (90, "xc"),
+    (50, "l"),
+    (40, "xl"),
+    (10, "x"),
+    (9, "ix"),
+    (5, "v"),
+    (4, "iv"),
+    (1, "i"),
+)
+
+
+def _to_roman(n: int) -> str:
+    """The canonical lowercase spelling of ``n`` (1–399)."""
+
+    out = []
+    for value, digits in _ROMAN_DIGITS:
+        count, n = divmod(n, value)
+        out.append(digits * count)
+    return "".join(out)
 
 
 def _parse_cite_num(raw: str) -> int | None:
@@ -46,15 +67,24 @@ def _parse_cite_num(raw: str) -> int | None:
     numerals in either case — 19th-c French editions cite chapters in
     lowercase Roman ("Luc, xxiii, 34" = Luke 23:34). Returns None for
     malformed or implausible values (0, or beyond Ps 150) so the
-    caller can skip the match instead of emitting garbage."""
+    caller can skip the match instead of emitting garbage.
+
+    A Roman token must also be the canonical spelling of the number it
+    folds to. The fold alone turns any run of ``ivxlc`` into *some*
+    integer, and OCR misreads ``i`` as ``l``: Renan's ``xxxviil`` (38)
+    folded to 13 and ``vil`` (7) to 44 — real chapters, so the verse
+    canon (#519) could not catch them, and the cite bound a different
+    passage (#807). A token that does not round-trip is refused, not
+    repaired."""
 
     raw = raw.strip()
     if raw.isdigit():
         n = int(raw)
         return n if 1 <= n <= 176 else None  # Ps 119 has 176 verses
+    token = raw.lower()
     total = 0
     prev = 0
-    for ch in reversed(raw.lower()):
+    for ch in reversed(token):
         val = _ROMAN_VALUES.get(ch)
         if val is None:
             return None
@@ -63,7 +93,17 @@ def _parse_cite_num(raw: str) -> int | None:
         else:
             total += val
             prev = val
-    return total if 1 <= total <= 176 else None
+    if not 1 <= total <= 176:
+        return None
+    return total if _to_roman(total) == token else None
+
+
+# Targets whose psalter follows the Septuagint/Vulgate numbering. Hebrew
+# Ps 10 is the second half of their Ps 9, and they run one behind until
+# Hebrew 147 splits into their 146–147; Psalms 1–9 and 148–150 carry the
+# same numbers in both. The KJV and Luther follow the Hebrew.
+_VULGATE_PSALTER = frozenset({"Vulgate", "Sacy"})
+_HEBREW_PSALMS_OFFSET = range(10, 148)
 
 
 def _abbr_carried_period(m: re.Match[str]) -> bool:
@@ -109,6 +149,14 @@ class BaseScriptureCiteRule:
     name: str = ""
     target_author: str = ""
     langs: tuple[str, ...] = ()
+    # The author numbers the Psalms as the Hebrew Bible does (Renan,
+    # Spinoza). Against a Vulgate-numbered psalter, Psalms 10–147 then name
+    # the neighbouring psalm, and almost always one that exists, so the
+    # verse canon passes them and they bind the wrong text: Renan's "Ps.
+    # XLII, 3" bound Sacy's 42:3, which is Hebrew 43:3 (#811). They are
+    # refused until a versification map can translate them — a stopgap,
+    # because refusing loses a real cite where a map would bind it.
+    hebrew_psalms: bool = False
 
     # Per-language configuration — set as plain class attributes on
     # subclasses, never per-instance.
@@ -192,6 +240,14 @@ class BaseScriptureCiteRule:
         found = _verse_exists(_VERSE_CANON, self.target_author, sbl, chap, verse)
         return sbl if found is not False else None
 
+    def _psalm_numbering_differs(self, book: str, chap: int) -> bool:
+        return (
+            self.hebrew_psalms
+            and book == "Psalms"
+            and self.target_author in _VULGATE_PSALTER
+            and chap in _HEBREW_PSALMS_OFFSET
+        )
+
     def _locate(
         self, prefix: str | None, abbr: str, book: str, chap: int, verse: int | None
     ) -> tuple[str, str] | None:
@@ -203,6 +259,8 @@ class BaseScriptureCiteRule:
         because 1 Cor 5 has 13 verses. Two or more fits, or none, and the
         cite is refused rather than guessed (#519)."""
 
+        if self._psalm_numbering_differs(book, chap):
+            return None
         sbl = self._in_canon(book, chap, verse)
         if sbl is not None:
             return book, sbl
@@ -223,7 +281,9 @@ class BaseScriptureCiteRule:
         # quoting Genesis isn't a useful cross-reference.
         if chunk.author == self.target_author:
             return
+        yield from self._scan_pattern(chunk, self.cite_re)
 
+    def _scan_pattern(self, chunk: ChunkInfo, pattern: re.Pattern[str]) -> Iterable[Candidate]:
         # Not `finditer`: a match that yields nothing must not consume the
         # text after its abbreviation. In "dicitur 2 Cor. 3-18" the Latin
         # regex first matches `dicitur 2` (a lowercase word and a number),
@@ -232,7 +292,7 @@ class BaseScriptureCiteRule:
         # next search starts right after the failed abbreviation instead,
         # so the digit is still there to be read as an ordinal.
         pos = 0
-        while (m := self.cite_re.search(chunk.text, pos)) is not None:
+        while (m := pattern.search(chunk.text, pos)) is not None:
             cand = self._candidate(chunk, m)
             if cand is None:
                 pos = m.end("abbr")
