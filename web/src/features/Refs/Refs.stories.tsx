@@ -219,7 +219,7 @@ const SAMPLE: ReferencesListResponse = {
 // nothing was (#993). It answers from the fixture now.
 
 const authors = (names: (string | null)[]): string[] =>
-  [...new Set(names.filter((n): n is string => n !== null))].sort();
+  [...new Set(names.filter((n): n is string => n !== null))].sort((a, b) => a.localeCompare(b));
 const SAMPLE_SOURCES: RefsSourcesResponse = {
   sources: authors(SAMPLE.references.map((r) => r.source.author)),
   targets: authors(SAMPLE.references.map((r) => r.target.author)),

@@ -118,8 +118,10 @@ const SAMPLE_QUEUE: ReviewQueueResponse = {
 const SAMPLE_SOURCES: RefsSourcesResponse = {
   sources: [
     ...new Set(SAMPLE_QUEUE.references.flatMap((r) => (r.source.author ? [r.source.author] : []))),
-  ].sort(),
-  targets: [...new Set(SAMPLE_QUEUE.references.map((r) => r.target.author))].sort(),
+  ].sort((a, b) => a.localeCompare(b)),
+  targets: [...new Set(SAMPLE_QUEUE.references.map((r) => r.target.author))].sort((a, b) =>
+    a.localeCompare(b),
+  ),
 };
 
 const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);

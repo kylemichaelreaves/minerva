@@ -10,8 +10,13 @@ import { withTheme } from "../../../.storybook/decorators";
 const SAMPLE_STATS: LandingStats = { authors: 52, works: 866, xrefs: 65_899 };
 
 const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);
+function urlOf(input: RequestInfo | URL): string {
+  if (typeof input === "string") return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const url = urlOf(input);
   if (url.includes("/api/landing/stats")) {
     return new Response(JSON.stringify(SAMPLE_STATS), {
       status: 200,
