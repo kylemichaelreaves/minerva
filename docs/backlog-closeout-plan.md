@@ -5123,6 +5123,17 @@ predicts a flip.
 `refs build --strategy rules --rescan-all --prune`. No verify pass is needed
 afterwards: the rescan inserts nothing.
 
+**The live window ran on 2026-12-20,** after PR #1004 merged. The snapshot is
+`data/snapshots/20261220T014723Z-pre-14ii-emitted-keys` (68,428 xrefs,
+`quick_check` ok). Every count matched the clone exactly. The repair
+recorded 15,159 emissions from today's rules and 5,140 as Pass B. It merged
+1,439 groups, deleting 3,143 rows, and left 55 unrecorded. The rescan
+inserted 0 rows, and `--prune` deleted 73 and rejected 48, leaving 65,212
+xrefs. Superseded scripture rows went from 70 to 15, all of them `rejected`.
+#801's own query now finds 2 groups (3 rows): already-rejected rows whose
+rule no longer fires. `foreign_key_check` is clean. A second `--rescan-all
+--prune` changed nothing.
+
 **Finding:** #1005. Pass A's lexical branch rebinds `target_chunk_id` but
 writes no `curated_by`, so 116 `rule+embed` rows read as unjudged.
 
