@@ -5027,3 +5027,37 @@ group pattern.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14h-bis Storybook lock file | #997 | 1 | commit or ignore it; check whether a committed copy stays byte-stable across runs |
+
+### 14-bis follow-ups outcome (2026-12-19)
+
+One PR closes four of the 14-I batches' `-bis` rows: #997 (14h-bis), #993
+(14e-bis), #990 (half of 14d-bis) and #974 (14a-bis). #989 stays at 14d-bis,
+waiting on its owner look.
+
+- **#997, CONFIRMED, with both open questions answered from storybook
+  11.0.7's writer.** It creates the lock only when missing (`flag: "wx"`), and
+  it writes nothing under CI. A second build and a full `make check` left the
+  committed copy's hash unchanged. So the lock is committed, as Storybook asks.
+- **#993, CONFIRMED exactly (16 of 114).** The fix is neither option the
+  issue offered. The story files already stub `fetch` at module load, and
+  `Refs.stories.tsx` passed `/sources` through on purpose. Fixtures now answer
+  `/sources` and `/landing/stats`. A new render-gate test fails on any `/api`
+  request a story makes, so a new story that fetches is caught too.
+- **#990, CORRECTED.** The defect reproduced, but the drawer has no Escape,
+  which the issue said it had. That is filed as #1000. The scrim went
+  `tabindex={-1}` + `aria-hidden`, the issue's own preference. "Close menu"
+  is the keyboard way out.
+- **#974, CORRECTED.** The environment is happy-dom, not jsdom. The fade path
+  never calls `watchInterrupts`, so the issue's injectable-`ReturnEnv` fix
+  targeted a cause that was not acting. A direct `ChatRoute` render under
+  reduced motion and fake timers covers the branch with no production change.
+  Making `shownScope` ignore `returning()` fails the test.
+- **Finding:** #999. Unmounting `ChatRoute` mid-return throws
+  `REACTIVE_WRITE_IN_OWNED_SCOPE` in `flightMachine.end()`. The throw comes
+  before `unstage()`, so `data-lt-return` stays stuck on `<html>`. Dev build
+  only; production is unmeasured.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14d-ter Return-transition teardown | #999 | 1 | `end()` writes the phase signal during disposal, before it unstages. The lift shares the machine, which is unmeasured |
+| 14d-quater Drawer Escape | #1000 | 1 | needs to claim the key ahead of `useUnclaimedEscape`'s return-to-landing and the Reader's exit |

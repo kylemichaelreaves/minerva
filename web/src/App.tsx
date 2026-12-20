@@ -152,8 +152,15 @@ function AppShell() {
         }
       />
       <Show when={isMobile() && mobileDrawerOpen()}>
+        {/* Pointer-only: out of the tab order and the accessibility tree. The
+            drawer's labelled "Close menu" button is the keyboard and screen-
+            reader way out; naming this one too would put two same-named
+            controls side by side (#990). */}
         <button
+          type="button"
           class="mobile-scrim"
+          tabindex={-1}
+          aria-hidden="true"
           onClick={() => setMobileDrawerOpen(false)}
         />
       </Show>
