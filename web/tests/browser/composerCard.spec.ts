@@ -112,12 +112,22 @@ for (const theme of ["light", "dark"] as const) {
 test("dark: the card is --paper-raised #1b1713 with a hairline-only shadow", async ({ page }) => {
   await setTheme(page, "dark");
   await page.goto("/");
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // `.compose-card` transitions `box-shadow`, and the focus ring is a
+  // box-shadow layer. A single read straight after the blur raced it: CI run
+  // 50561700018 received `…, rgba(201, 122, 101, 0.004) 0px 0px 0px
+  // 0.0733092px`, a ring 2% present. Whether that was the tail of the fade-out
+  // or a late `autofocus` fading in was not established (locally, autofocus
+  // had landed before the blur in 15 of 15 runs). This handles both: wait
+  // for the focus, blur, then poll until the transition settles.
+  const box = page.getByPlaceholder(LANDING_PROMPT_RE);
+  await expect(box).toBeFocused();
+  await box.blur();
   const card = page.locator(".landing-input-wrap");
   await expect(card).toHaveCSS("background-color", "rgb(27, 23, 19)");
-  const shadow = await card.evaluate((el) => getComputedStyle(el).boxShadow);
   // One layer, `0 1px 0`: no blurred drop shadow on a dark page.
-  expect(shadow).toMatch(/^rgb\([^)]*\) 0px 1px 0px 0px$/);
+  await expect
+    .poll(() => card.evaluate((el) => getComputedStyle(el).boxShadow))
+    .toMatch(/^rgb\([^)]*\) 0px 1px 0px 0px$/);
 });
 
 // One focus indication: the card's ring. The global `:focus-visible` rule
