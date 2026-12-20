@@ -25,13 +25,16 @@ Strategy dispatch:
 
 Dedup: every insert goes through :func:`refs.rules.upsert_candidate`,
 which blocks re-creation of an existing logical row (same source +
-target + reference_type + source_form + quoted_phrase + target chunk)
-and never overrides a curator-manual/approved row at the same site.
+target + source_form + quoted_phrase, and the reference_type and target
+chunk the row was *emitted* with, #801) and never overrides a
+curator-manual/approved row at the same site.
 Re-running is idempotent — the row count stabilizes after the first
 pass. A matched row is not left as it was, though: a rule-tier row
 nobody has verified follows the rule's current confidence and tier
 (#518), and a span that no longer reads its snapshot is moved (#715).
 ``--refresh-only`` applies that to a whole scope without inserting.
+``--prune`` removes, on the chunks a run scans, the rule rows the rules
+no longer emit (#810).
 """
 
 from __future__ import annotations
@@ -58,8 +61,10 @@ def _rules_only_flag_misused(args: argparse.Namespace) -> str | None:
             f"--limit applies to --strategy rules only; {args.strategy} never "
             "reads it. Bound an llm-verify run with --max-rows or --max-llm-calls."
         )
-    if getattr(args, "refresh_only", False):
-        return f"--refresh-only applies to --strategy rules only, not {args.strategy}."
+    for flag in ("refresh_only", "prune"):
+        if getattr(args, flag, False):
+            name = "--" + flag.replace("_", "-")
+            return f"{name} applies to --strategy rules only, not {args.strategy}."
     return None
 
 
@@ -103,6 +108,8 @@ class _RulesPass:
         self.conn = conn
         self.args = args
         self.refresh_only = bool(getattr(args, "refresh_only", False))
+        self.prune = bool(getattr(args, "prune", False))
+        self.pruned: dict[str, int] = defaultdict(int)
         self.outcomes: dict[str, int] = defaultdict(int)
         self.n_chunks_scanned = 0
         self.n_candidates = 0
@@ -158,12 +165,22 @@ class _RulesPass:
         candidates = refs_rules.apply_rules_to_chunk(chunk)
         self.n_candidates += len(candidates)
         source["candidates"] += len(candidates)
+        still_emitted: set[int] = set()
         for cand in candidates:
-            outcome, _ = refs_rules.upsert_candidate(self.conn, cand, insert=not self.refresh_only)
+            outcome, row_id = refs_rules.upsert_candidate(
+                self.conn, cand, insert=not self.refresh_only
+            )
             self.outcomes[outcome] += 1
+            if row_id is not None:
+                still_emitted.add(row_id)
             if outcome == "inserted":
                 source["inserted"] += 1
                 self.per_pair[(chunk.author, cand.target_author)] += 1
+        if self.prune:
+            sites = refs_rules.emitted_sites(self.conn, candidates)
+            pruned = refs_rules.prune_chunk(self.conn, chunk.chunk_id, still_emitted, sites)
+            for what, n in pruned.items():
+                self.pruned[what] += n
         # Commit periodically to bound the transaction size. Every
         # 500 chunks is small enough to surface a hard failure quickly
         # but big enough that we're not paying the fsync cost per row.
@@ -195,6 +212,13 @@ class _RulesPass:
             f"{o['unchanged'] + o['blocked']} skipped (already present)"
             + (f", {o['absent']} unmatched (not inserted)" if self.refresh_only else "")
         )
+        if self.prune:
+            p = self.pruned
+            print(
+                f"pruned {p['deleted']} deleted, {p['rejected']} rejected; "
+                f"{p['unrecorded']} rule rows with no recorded emission left alone "
+                "(scripts/repair_xref_emitted_keys.py records them)"
+            )
         if self.per_source:
             print("\nPer source author:")
             for author in sorted(self.per_source):

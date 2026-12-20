@@ -362,8 +362,10 @@ def insert_cross_reference(
             "  reference_type, confidence, source_method, "
             "  curator_status, curator_note, "
             "  source_edition_id, source_translation_id, "
-            "  source_sort_key, source_instance_index"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "  source_sort_key, source_instance_index, "
+            # What the row was emitted as, which no verifier rewrites (#801).
+            "  emitted_reference_type, emitted_target_chunk_id"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 source_chunk_id,
                 source_span_start,
@@ -384,6 +386,8 @@ def insert_cross_reference(
                 src_translation_id,
                 source_sort_key,
                 idx,
+                reference_type,
+                target_chunk_id,
             ),
         )
         return int(cur.lastrowid or 0)

@@ -234,6 +234,20 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         ),
     )
     pb.add_argument(
+        "--prune",
+        action="store_true",
+        help=(
+            "[--strategy rules only] On every chunk this run scans, remove "
+            "the rule rows today's rules no longer emit (#810): an "
+            "unverified one is deleted; a verified one is set to rejected "
+            "with a note, so its verdict history survives. Curator, Pass B "
+            "and rejected rows are left alone, and so is a row with no "
+            "recorded emission while anything is still emitted at its site. "
+            "Chunks the skip cache passes over are not pruned; "
+            "add --rescan-all for a full prune. Snapshot the DB first."
+        ),
+    )
+    pb.add_argument(
         "--rescan-all",
         action="store_true",
         help=(
@@ -253,7 +267,9 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
             "[--strategy llm-verify only] Resume from "
             "meta.refs.llm_verify.last_row_id checkpoint instead of "
             "starting from the top. Useful for picking up after the "
-            "--max-llm-calls budget was exhausted."
+            "--max-llm-calls budget was exhausted. A run narrowed by "
+            "--source-author, --source-work, --target-author or "
+            "--min-confidence keeps its own checkpoint per scope (#802)."
         ),
     )
     pb.add_argument(
