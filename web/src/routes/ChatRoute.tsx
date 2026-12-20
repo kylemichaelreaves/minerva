@@ -87,9 +87,11 @@ export function ChatRoute(props: RouteContextProps) {
       back.cancel();
     },
   );
+  // `dispose`, not `cancel`: this runs inside the disposal, where writing the
+  // phase signal throws in the dev build and stranded the staging (#999).
   onCleanup(() => {
-    transition.cancel();
-    back.cancel();
+    transition.dispose();
+    back.dispose();
   });
 
   return (

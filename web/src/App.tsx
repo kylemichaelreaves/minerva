@@ -66,6 +66,30 @@ function AppShell() {
     },
   );
 
+  // Escape closes the open drawer, and only the drawer (#1000). The routes
+  // behind it answer Escape from bubble-phase `window` listeners — the chat's
+  // return to the landing, the Reader's exit — which `useEscape`'s
+  // `preventDefault` does not stop, so the drawer listens in the capture
+  // phase and stops the press there. It stands down while the delete dialog,
+  // the one thing the drawer can open, is up: that dialog takes the first
+  // press and the drawer the next.
+  createEffect(
+    () => isMobile() && mobileDrawerOpen() && conversations.deleteTarget() === null,
+    (live) => {
+      if (!live) return;
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key !== "Escape") return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        setMobileDrawerOpen(false);
+      };
+      window.addEventListener("keydown", onKey, { capture: true });
+      return () => {
+        window.removeEventListener("keydown", onKey, { capture: true });
+      };
+    },
+  );
+
   createEffect(
     () => routing.route(),
     () => { setMobileDrawerOpen(false); },

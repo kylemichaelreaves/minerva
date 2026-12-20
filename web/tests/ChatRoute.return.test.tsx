@@ -8,6 +8,7 @@ import { MobileShellProvider } from "~/components/shell/MobileShellContext";
 import { FADE_MS } from "~/features/LandingTransition/flightMachine";
 import { fakeMediaQueryList } from "./helpers/matchMedia";
 import { okResponse } from "./helpers/testRouting";
+import { must } from "./helpers/must";
 
 // #974: while the chat returns to the landing, both scope pills — the chat
 // composer's, which the user watches travel, and the landing's, hidden under
@@ -19,8 +20,8 @@ import { okResponse } from "./helpers/testRouting";
 // plain FADE_MS timer, with no Web Animations and no interrupt watch, so the
 // phase is still up when the assertions run.
 
-function chatRoute(scope: ChatScope) {
-  const [showLanding, setShowLanding] = createSignal(false);
+function chatRoute(scope: ChatScope, { landing = false } = {}) {
+  const [showLanding, setShowLanding] = createSignal(landing);
   const [chatScope, setChatScope] = createSignal<ChatScope | null>(scope);
   const newConversation = vi.fn(() => {
     setChatScope(null);
@@ -36,7 +37,7 @@ function chatRoute(scope: ChatScope) {
       chatScope,
       setChatScope,
       newConversation,
-      startFromLanding: vi.fn(),
+      startFromLanding: vi.fn(() => setShowLanding(false)),
       sendMessage: vi.fn(),
       pinnedChunkIds: () => new Set<string>(),
       togglePin: vi.fn(),
@@ -56,12 +57,12 @@ function chatRoute(scope: ChatScope) {
     onScrollChange: vi.fn(),
     marginNotes: false,
   } as unknown as RouteContextProps;
-  render(() => (
+  const { unmount } = render(() => (
     <MobileShellProvider>
       <ChatRoute {...props} />
     </MobileShellProvider>
   ));
-  return { newConversation };
+  return { newConversation, unmount };
 }
 
 // By label, not by role: the return makes the chat composer `inert`, which
@@ -104,5 +105,43 @@ describe("ChatRoute's return to the landing (#974)", () => {
     flush();
     expect(newConversation).toHaveBeenCalledOnce();
     expect(document.documentElement.dataset.ltReturn).toBeUndefined();
+  });
+
+  // #999: leaving the route mid-flight — a sidebar pick, a link — disposes
+  // ChatRoute, whose cleanup cancels both flights. Cancelling wrote the phase
+  // signal from inside the disposal, which Solid's dev build refuses with a
+  // throw, and the throw landed before the unstage: the route was gone and its
+  // staging stayed on <html>.
+  const staging = () => ({
+    ltReturn: document.documentElement.dataset.ltReturn,
+    style: document.documentElement.getAttribute("style") ?? "",
+  });
+
+  it("leaves nothing staged when the route unmounts mid-return", () => {
+    const { unmount } = chatRoute({ workId: 7, title: "Meno" });
+    flush();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    vi.advanceTimersByTime(0);
+    flush();
+    expect(staging().ltReturn).toBe("fade");
+
+    expect(unmount).not.toThrow();
+    expect(staging()).toEqual({ ltReturn: undefined, style: "" });
+    expect(document.querySelector(".composer-wrap")).toBeNull();
+  });
+
+  it("leaves nothing staged when the route unmounts mid-lift", () => {
+    const { unmount } = chatRoute({ workId: 7, title: "Meno" }, { landing: true });
+    flush();
+    const input = must(document.querySelector<HTMLTextAreaElement>(".landing-input"));
+    input.value = "What is virtue?";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    flush();
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    flush();
+    expect(staging().style).toContain("--lt-fade-d");
+
+    expect(unmount).not.toThrow();
+    expect(staging()).toEqual({ ltReturn: undefined, style: "" });
   });
 });

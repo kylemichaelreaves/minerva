@@ -6,6 +6,7 @@ import { invalidateReads } from "~/api/readCache";
 import { _resetToastsForTesting } from "~/utils/apiError";
 import { okResponse } from "./helpers/testRouting";
 import { must } from "./helpers/must";
+import { fakeMediaQueryList } from "./helpers/matchMedia";
 
 // Escape leaves the Reader — but only when nothing else is using it.
 //
@@ -443,5 +444,24 @@ describe("Escape in the Reader", () => {
     escape();
 
     expect(window.location.hash).toBe("#/");
+  });
+
+  // #1000: on a phone the drawer opens over the Reader, and the Reader's own
+  // Escape is a window listener like the drawer's. The press closes the
+  // drawer and must not also take the Reader away behind it.
+  it("closes the mobile drawer instead of leaving", async () => {
+    vi.stubGlobal("matchMedia", (q: string) =>
+      fakeMediaQueryList(q, q.includes("max-width: 768px")),
+    );
+    await mountReader();
+    fireEvent.click(must(document.querySelector<HTMLElement>('[aria-label="Open menu"]')));
+    expect(document.body.dataset.mobileDrawer).toBe("open");
+    const at = window.location.hash;
+
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    expect(document.body.dataset.mobileDrawer).toBeUndefined();
+    expect(document.querySelector(".reader")).not.toBeNull();
+    expect(window.location.hash).toBe(at);
   });
 });
