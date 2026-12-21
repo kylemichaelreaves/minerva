@@ -5294,3 +5294,32 @@ of 390 rules emit 0 candidates corpus-wide, and no gate notices).
 | 14m Presocratics (extended) | #737 (rest) #796 #1014 | 3 | #1014 is the same Diels parser and OCR |
 | 14q Greek normalisation | #1013 | 1 | an ingest-time map plus a re-ingest window for each of the Septuagint and Diels |
 | 14j-bis Rules that never fire | #1015 | 1 | triage the 81 first, then a baseline-pinned gate or a report |
+
+### 14i + 14j verify pass (2026-12-21)
+
+Both windows left 373 rows unverified, because no llm-verify scope could
+reach them without sweeping in older rows (#1011): Spinoza's 1,253
+`embed_only` allusion rows, and Plato and Aristotle's 333 older Homer rows.
+PR #1018 added `--after-id`. With the owner's go, `scripts/snapshot-db.sh
+pre-verify-14ij` ran first, then:
+
+```
+refs build --strategy llm-verify --after-id 86089 --include-strong --include-short-chunks --max-llm-calls 50
+```
+
+`86089` is the pre-14i snapshot's `max(id)`. The selection was exactly 373
+(330 `rule_strong`, 43 `rule_weak`). Result: 373 examined, 372 promoted, 1
+rejected, 38 calls, 0 errors. Every row the two windows inserted is now
+judged.
+
+**The one rejection was right, and it exposed a 14i rule gap (#1019).**
+Spinoza can put the ordinal before `Epist.`/`ad` (`in 2. Epist. ad Corinth.
+cap. 3. v. 3`). The rule missed it and resolved the bare `Corinth.` to 1
+Corinthians. The same gap bound `2 Epist. Petr. cap. 2 v. 15-16` (Balaam,
+next to Jude 11) to 1 Pet 2:15, and **the judge promoted that one**. The fix
+is a rule edit plus a `--prune` window, which also corrects the wrong
+promotion.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14i-bis Scripture-cite follow-ups (extended) | #1007 #1008 #1009 #811 (map) #1019 | 5 | #1019 joins #1009 as the second Spinoza shape gap; #1011 is partly addressed by #1018's `--after-id` and stays open for tier selection |
