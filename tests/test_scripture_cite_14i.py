@@ -259,3 +259,44 @@ class TestSpinoza:
             text="Gen. cap. 20 v. 6",
         )
         assert list(ScriptureCiteRuleSpinoza().scan(chunk)) == []
+
+
+class TestSpinozaDetachedOrdinal:
+    """#1019: the epistle's number can stand before `Epist.` or `ad`."""
+
+    @pytest.mark.parametrize(
+        ("text", "locators"),
+        [
+            # 2 Cor 3:3: "non atramento, sed Spiritu Dei vivi".
+            (
+                "secundum illud Apostoli in 2. Epist. ad Corinth. cap. 3. v. 3. Dei Epistolam",
+                ["2Cor 3:3"],
+            ),
+            # 2 Pet 2:15-16 is Balaam, which is why Jude 11 follows.
+            (
+                "de eo vide 2 Epist. Petr. cap. 2 v. 15-16 et Judae v. 11), nemo",
+                ["2Pet 2:15"],
+            ),
+            ("sed contra in 1 ad Corinth. cap. 7 v. 40 Paulus", ["1Cor 7:40"]),
+        ],
+    )
+    def test_detached_ordinal_picks_the_epistle(self, text: str, locators: list[str]) -> None:
+        assert _spinoza(text) == locators
+
+    def test_the_ordinal_is_carried_at_full_confidence(self) -> None:
+        chunk = ChunkInfo(
+            chunk_id="t",
+            author="Spinoza",
+            work="w",
+            lang="lat",
+            section=None,
+            text="in 2. Epist. ad Corinth. cap. 3. v. 3. Dei",
+        )
+        (cand,) = apply_rules_to_chunk(chunk)
+        assert cand.confidence == pytest.approx(0.90)
+        assert cand.source_form_snapshot.startswith("2. Epist. ad Corinth")
+
+    def test_a_chapter_number_is_not_taken_for_the_epistle(self) -> None:
+        # "cap. 2" is not an ordinal slot: the bridge must not let the
+        # chapter of one cite become the epistle number of the next.
+        assert _spinoza("Petr. cap. 2 ad Corinth. cap. 7 v. 40") == ["1Pet 2", "1Cor 7:40"]
