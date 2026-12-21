@@ -139,6 +139,34 @@ def _chapter(raw: str) -> tuple[int | None, bool]:
 # same numbers in both. The KJV and Luther follow the Hebrew.
 _VULGATE_PSALTER = frozenset({"Vulgate", "Sacy"})
 _HEBREW_PSALMS_OFFSET = range(10, 148)
+# The Bible in the canon that numbers the Psalms as the Hebrew does, with
+# the superscription counted as a verse: where a Hebrew-numbered cite is
+# checked before it is renumbered.
+_HEBREW_NUMBERED = "Luther Bibel 1912"
+
+
+def _greek_psalm(hebrew: int, verse: int | None) -> int | None:
+    """The Greek (Vulgate, Sacy) psalm a Hebrew-numbered Psalms 10–147
+    cite names, or None when only a verse could say which (#811).
+
+    Hebrew 10 is the second half of Greek 9, and 114–115 are together
+    Greek 113. Hebrew 116 and 147 are each split in two: 116:1–9 is 114
+    and 116:10–19 is 115; 147:1–11 is 146 and 147:12–20 is 147. The rest
+    run one behind. Only the chapter is mapped. The two traditions divide
+    some psalms' bodies differently (Vulgate 2:12–13 is KJV 2:12), so a
+    verse map needs a published versification source, not arithmetic."""
+
+    splits = {116: (9, 114, 115), 147: (11, 146, 147)}
+    if hebrew in splits:
+        last, first_half, second_half = splits[hebrew]
+        if verse is None:
+            return None
+        return first_half if verse <= last else second_half
+    if hebrew == 10:
+        return 9
+    if hebrew in (114, 115):
+        return 113
+    return hebrew - 1
 
 
 def _abbr_carried_period(m: re.Match[str]) -> bool:
@@ -189,8 +217,9 @@ class BaseScriptureCiteRule:
     # the neighbouring psalm, and almost always one that exists, so the
     # verse canon passes them and they bind the wrong text: Renan's "Ps.
     # XLII, 3" bound Sacy's 42:3, which is Hebrew 43:3 (#811). They are
-    # refused until a versification map can translate them — a stopgap,
-    # because refusing loses a real cite where a map would bind it.
+    # renumbered to the target's psalm and emitted chapter-only
+    # (:func:`_greek_psalm`); the verse is dropped, since no verse map can
+    # be derived safely from the corpus.
     hebrew_psalms: bool = False
 
     # Per-language configuration — set as plain class attributes on
@@ -283,6 +312,14 @@ class BaseScriptureCiteRule:
             and chap in _HEBREW_PSALMS_OFFSET
         )
 
+    def _renumber_psalm(self, chap: int, verse: int | None) -> int | None:
+        """The target psalm for a Hebrew-numbered cite, checked first
+        against the Hebrew numbering it was written in."""
+
+        if _verse_exists(_VERSE_CANON, _HEBREW_NUMBERED, "Ps", chap, verse) is False:
+            return None
+        return _greek_psalm(chap, verse)
+
     def _locate(
         self, prefix: str | None, abbr: str, book: str, chap: int, verse: int | None
     ) -> tuple[str, str] | None:
@@ -294,8 +331,6 @@ class BaseScriptureCiteRule:
         because 1 Cor 5 has 13 verses. Two or more fits, or none, and the
         cite is refused rather than guessed (#519)."""
 
-        if self._psalm_numbering_differs(book, chap):
-            return None
         sbl = self._in_canon(book, chap, verse)
         if sbl is not None:
             return book, sbl
@@ -348,6 +383,10 @@ class BaseScriptureCiteRule:
         verse = _parse_cite_num(verse_raw) if verse_raw else None
         if verse_raw and verse is None:
             return None
+        if self._psalm_numbering_differs(book, chap):
+            chap, verse = self._renumber_psalm(chap, verse), None
+            if chap is None:
+                return None
 
         located = self._locate(prefix, abbr, book, chap, verse)
         if located is None:

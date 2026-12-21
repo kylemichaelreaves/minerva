@@ -6,8 +6,8 @@
 * #808 — Pascal cites in Roman chapters and in the Vulgate's four books
   of Kings; his only rule read Arabic chapters, so it emitted nothing.
 * #811 — Renan and Spinoza number the Psalms as the Hebrew Bible does,
-  and Sacy and the Vulgate do not. Psalms 10–147 are refused for them
-  until a versification map exists (the stopgap; #811 stays open).
+  and Sacy and the Vulgate do not. 14i refused Psalms 10–147 for them;
+  14i-ter renumbers them chapter-only (see test_scripture_cite_14i_ter).
 * #809 / #576 — Spinoza's own `<Book> cap. N v. M` convention.
 
 Every case below is a passage from the live corpus, trimmed.
@@ -110,16 +110,13 @@ class TestPascal:
 
 
 # ════════════════════════════════════════════════════════════════════
-# #811 stopgap — Hebrew-numbered Psalms against a Vulgate psalter
+# #811 — Hebrew-numbered Psalms against a Vulgate psalter
 # ════════════════════════════════════════════════════════════════════
 
 
 class TestHebrewPsalms:
-    @pytest.mark.parametrize(
-        "text", ["voir Ps. XLII, 3, et", "voir Ps. cxviii, 6, et", "voir Ps. x, 4, et"]
-    )
-    def test_renan_psalms_10_to_147_are_refused(self, text: str) -> None:
-        assert _renan(text) == []
+    # 14i refused Psalms 10–147 for Hebrew-numbering authors. 14i-ter now
+    # renumbers them chapter-only: tests/test_scripture_cite_14i_ter.py.
 
     @pytest.mark.parametrize(
         ("text", "locator"),
@@ -131,12 +128,6 @@ class TestHebrewPsalms:
     )
     def test_renan_psalms_numbered_alike_are_kept(self, text: str, locator: str) -> None:
         assert _renan(text) == [locator]
-
-    def test_spinoza_psalms_10_to_147_are_refused(self) -> None:
-        assert _spinoza("ad significandum halitum, ut Psal. 135 v. 17,[heb.] etiam") == []
-        assert (
-            _spinoza("nisi tandem veram beatitudinem intellexisset (vide Psal. 73). Salomon") == []
-        )
 
     def test_spinoza_psalm_148_is_kept(self) -> None:
         assert _spinoza("ut in Psal. 148 v. 6 et Jerem. cap. 31 v. 35-36. Philosophus") == [
