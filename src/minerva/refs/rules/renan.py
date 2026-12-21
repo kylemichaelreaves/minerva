@@ -33,7 +33,8 @@ from .scripture_cite import ScriptureCiteRuleFr, ScriptureCiteRuleFrRoman
 RULES = (
     # ── Scripture → Sacy. Renan's dominant citation target by far.
     # He numbers the Psalms as the Hebrew Bible does and Sacy does not,
-    # so Psalms 10–147 are refused rather than bound one psalm off (#811).
+    # so Psalms 10–147 are renumbered to Sacy's psalm and bound chapter-only
+    # rather than one psalm off (#811).
     ScriptureCiteRuleFrRoman(name="renan_scripture_cite_fr_roman", hebrew_psalms=True),
     ScriptureCiteRuleFr(name="renan_scripture_cite_fr", hebrew_psalms=True),
     # ── Quran → the ingested Arabic text. Same century, same numeral

@@ -5457,3 +5457,37 @@ half waits on #1027.
 |---|---|---:|---|
 | 14i-ter Psalms versification map, Vulgate half | #811 | 1 | MT → Vulgate is arithmetic over the corpus's own Bibles; Spinoza's rule can use it at once |
 | 14r Sacy numbering | #1027 | 1 | re-number at ingest (re-mints Sacy chunk ids, so a refs rebuild) or an alignment table; blocks #811's French half |
+
+### 14i-ter Psalms chapter map (2026-12-21)
+
+#811 is cited but stays open (`Refs`). Its chapter half landed; the verse
+half is now #1029. The owner chose chapter-level once the verse map proved
+underivable from the corpus.
+
+**Correction (mine, on #811):** I had posted that MT → Vulgate "is
+arithmetic". The chapter map is, but the verse map is not. The arithmetic
+verse shift disagrees with the best cross-lingual embedding alignment in 16
+of 144 psalms (Ps 2: the Vulgate splits KJV 2:12 into 2:12–13). Embeddings
+can't validate it per verse either, because Ps 1, certainly the identity,
+scores 3 of 6.
+
+**Fix.** A rule with `hebrew_psalms` set no longer refuses Psalms 10–147
+against Sacy or the Vulgate. `_greek_psalm` renumbers the chapter: 10 → 9,
+114–115 → 113, 116:1–9 → 114 and 116:10–19 → 115, 147:1–11 → 146 and
+147:12–20 → 147, the rest one behind. The cite is emitted chapter-only and
+unbound, at 0.75, as `rule_weak`. The Hebrew (h, v) is first checked
+against Luther 1912's numbering. A split psalm cited without a verse is
+refused. `sacy.py`'s false numbering claim (#1027) is corrected in its
+docstring.
+
+**Measured.** Whole-index candidates, main against the branch: 0 removed,
+60 added (Renan 49, Spinoza 11). All 60 are chapter-only, on the Greek
+psalm.
+
+**Live window owed after merge:** snapshot, `refs build --strategy rules
+--prune --rescan-all` for Renan and Spinoza, then `llm-verify --after-id`
+on the 60 new rows.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14i-quater Psalms verse map | #1029 | 1 | needs a published versification source; Renan's half also needs #1027 |
