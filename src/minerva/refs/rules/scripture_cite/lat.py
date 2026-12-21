@@ -155,8 +155,14 @@ _SPINOZA_ORDINAL = r"[1-4]|I{1,2}|[Pp]rim(?:us|um|o|i)|[Ss]ecund(?:us|um|o|i)"
 _SPINOZA_LIB = r"(?:[Ll]ib(?:ri|ro|rum|r)?\.?\s*)"
 _SPINOZA_BOOK = r"(?P<abbr>[A-Z][a-zëæœ]{1,15})\.?"
 _SPINOZA_VERSE = r"(?:,?\s*v(?:ers)?\.\s*(?P<verse>\d{1,3}))"
+# An epistle's number can stand before `Epist.` or `ad`, apart from the
+# book: "in 2. Epist. ad Corinth.", "2 Epist. Petr.", "in 1 ad Corinth."
+# (#1019). Without the bridge the ordinal went unseen, and the bare book
+# fell back to its first epistle at ambiguous confidence, so 2 Pet 2:15
+# (Balaam) bound 1 Pet 2:15.
+_SPINOZA_EPISTLE_BRIDGE = r"(?:Epist(?:ol\w*)?\.?\s+)?(?:ad\s+)?"
 _CITE_RE_SPINOZA = re.compile(
-    rf"(?:\b{_SPINOZA_LIB}?(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
+    rf"(?:\b{_SPINOZA_LIB}?(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+{_SPINOZA_EPISTLE_BRIDGE})?"
     rf"\b{_SPINOZA_BOOK}"
     rf"(?:,?\s+{_SPINOZA_LIB}?(?P<post>{_SPINOZA_ORDINAL})\.?)?"
     r",?\s+(?:(?P<cap>cap\.)\s*)?(?P<chap>\d{1,3})\b\.?"
