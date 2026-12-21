@@ -12,8 +12,8 @@ def test_gobineau_yaml_spec_loads() -> None:
     path = spec_path_for_author("Gobineau")
     rules = load_author_rules_from_yaml(path, prefix="gobineau")
     names = {r.name for r in rules if hasattr(r, "name")}
-    assert "gobineau_boulainvilliers" in names
-    assert "gobineau_hegel" in names
+    assert "gobineau_tacitus" in names
+    assert "gobineau_caesar" in names
 
 
 def test_hegel_rules_come_from_module_not_yaml() -> None:
@@ -52,8 +52,8 @@ def test_gobineau_yaml_rule_scans_chunk() -> None:
         work="Essai",
         lang="fra",
         section="I",
-        text="Comme l'a montré Boulainvilliers, la conquête franque divise deux races.",
+        text="Comme l'a montré Tacite, les Germains vivaient en tribus libres.",
     )
     cands = apply_rules_to_chunk(chunk)
     authors = {c.target_author for c in cands}
-    assert "Boulainvilliers" in authors
+    assert "Tacitus" in authors

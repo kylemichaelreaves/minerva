@@ -1,18 +1,12 @@
 # Gobineau — Essai sur l'inégalité des races humaines (1853-55).
 author: Gobineau
 mentions:
-  - name: gobineau_boulainvilliers
-    target_author: Boulainvilliers
-    target_work: "Histoire de l'ancien gouvernement de la France"
-    forms: [Boulainvilliers, Boulainviller, Boulainvillier]
-    langs: [fra]
-    confidence: 0.90
-    note: "Frankish-conquest two-race thesis — Gobineau's direct predecessor."
-  - name: gobineau_hegel
-    target_author: Hegel
-    forms: [Hegel, Hégel]
-    langs: [fra]
-    confidence: 0.80
+  # No Boulainvilliers or Hegel rule (#794). The Essai never names either,
+  # not even in a mangled form, and it never uses a periphrasis such as
+  # "comte de B…" or "le philosophe allemand" (0 of 4,179 chunks, swept
+  # 2026-12-20). Its one "ancien gouvernement" is "l'ancien gouvernement
+  # monarchique", not the book. A rule that cannot fire validates nothing.
+  # The Boulainvilliers lineage is real but has to come from elsewhere.
   - name: gobineau_tacitus
     target_author: Tacitus
     target_work: Germania

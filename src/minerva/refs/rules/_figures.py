@@ -66,8 +66,11 @@ HOBBES_DEU_ENG: tuple[str, ...] = ("Hobbes", "Hobbes'", "Hobbesisch", "Hobbesisc
 HOBBES_ENG: tuple[str, ...] = ("Hobbes", "Hobbes's", "Hobbist", "Hobbists", "Hobbesian")
 # Homer — eng; shared by aeschylus, aristotle, euripides, plato, sophocles
 HOMER_ENG: tuple[str, ...] = ("Homer", "Homer's", "Homeric")
-# Homer — grc; shared by aeschylus, aristotle, euripides, plato, sophocles
-HOMER_GRC: tuple[str, ...] = ("Ὅμηρος", "Ὁμήρου", "Ὅμηρον", "Ὁμήρῳ")
+# Homer — grc; shared by aeschylus, aristotle, euripides, heraclitus, plato,
+# sophocles, xenophanes. "Ὅμηρός" is the nominative with an enclitic's accent
+# thrown back onto it ("Ὅμηρός θ᾽", Xenophanes B 11); it occurs 3 times in
+# Aristotle and 5 in Plato, which the tuple used to miss (#521, 2026-12-20).
+HOMER_GRC: tuple[str, ...] = ("Ὅμηρος", "Ὅμηρός", "Ὁμήρου", "Ὅμηρον", "Ὁμήρῳ")
 # Locke — deu/eng; shared by hegel, kant
 LOCKE_DEU_ENG: tuple[str, ...] = ("Locke", "Lockes", "Lockesche", "Lockeschen", "lockesch")
 # Parmenides — grc; shared by aristotle, plato

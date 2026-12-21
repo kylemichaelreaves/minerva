@@ -125,6 +125,10 @@ class ChunkInfo:
     lang: str
     section: str | None
     text: str
+    # Who is speaking, when the chunk is a voiced block hosted in another
+    # author's corpus (Descartes's Objections: #522). Defaulted, so every
+    # rule and test that builds a ChunkInfo without it is unaffected.
+    speaker: str | None = None
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -712,7 +716,7 @@ def iter_chunks_for_rules(
     # full-corpus pass forever, since such a DB can never store a hash.
     has_rules_hash = has_scan_state and _has_column(conn, "refs_scan_state", "rules_hash")
 
-    sql = "SELECT chunk_id, author, work, lang, section, text FROM chunks_full "
+    sql = "SELECT chunk_id, author, work, lang, section, text, speaker FROM chunks_full "
     params: list[Any] = []
     if source_author is not None:
         sql += "WHERE author = ? "
@@ -761,6 +765,7 @@ def iter_chunks_for_rules(
             lang=row["lang"],
             section=row["section"],
             text=row["text"],
+            speaker=row["speaker"],
         )
 
 

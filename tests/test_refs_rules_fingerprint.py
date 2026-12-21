@@ -670,11 +670,15 @@ def test_pre_0028_db_falls_back_to_the_text_only_predicate(tmp_path: Path) -> No
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
+        # `speaker` has been on chunks_full since migration 0003, long
+        # before 0028, so a real pre-0028 DB has it too (#522).
         conn.execute(
             "CREATE TABLE chunks_full (chunk_id TEXT, author TEXT, work TEXT, "
-            "lang TEXT, section TEXT, text TEXT)"
+            "lang TEXT, section TEXT, text TEXT, speaker TEXT)"
         )
-        conn.execute("INSERT INTO chunks_full VALUES ('c1', 'Aquinas', 'ST', 'lat', NULL, 'x')")
+        conn.execute(
+            "INSERT INTO chunks_full VALUES ('c1', 'Aquinas', 'ST', 'lat', NULL, 'x', NULL)"
+        )
         conn.execute(
             "CREATE TABLE refs_scan_state (chunk_id TEXT PRIMARY KEY, "
             "text_hash TEXT NOT NULL, scanned_at TEXT DEFAULT CURRENT_TIMESTAMP)"
