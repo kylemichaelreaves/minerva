@@ -209,7 +209,7 @@ _LEXICON: dict[tuple[str | None, str], str] = {
     (None, "Numerorum"): "Numbers",
     (None, "Deuteronomii"): "Deuteronomy",
     (None, "Iudicum"): "Judges",
-    (None, "Regum"): "1 Kings",  # ambiguous (I-IV Reg)
+    (None, "Regum"): "1 Samuel",  # ambiguous; numbered as `Reg` is (#1008)
     (None, "Paralipomenon"): "1 Chronicles",  # ambiguous
     (None, "Psalmi"): "Psalms",
     (None, "Psalmus"): "Psalms",
@@ -296,10 +296,14 @@ _LEXICON: dict[tuple[str | None, str], str] = {
     ("II", "Thessalonicenses"): "2 Thessalonians",
     ("I", "Timotheum"): "1 Timothy",
     ("II", "Timotheum"): "2 Timothy",
-    # Ordinal-prefixed historical spelled-out variants
-    ("I", "Regum"): "1 Kings",
-    ("II", "Regum"): "2 Kings",
-    ("III", "Regum"): "1 Kings",  # Vulgate III-IV Reg = modern 1-2 Kgs
+    # Ordinal-prefixed historical spelled-out variants. `Regum` numbers as
+    # `Reg` does, in the Vulgate convention: I-II Regum are 1-2 Samuel,
+    # III-IV Regum 1-2 Kings (#1008). It used to key I-II Regum to Kings,
+    # so "I Regum" and "III Regum" both meant 1 Kings. Spinoza reads the
+    # Hebrew Bible and keeps his own Kings below.
+    ("I", "Regum"): "1 Samuel",
+    ("II", "Regum"): "2 Samuel",
+    ("III", "Regum"): "1 Kings",
     ("IV", "Regum"): "2 Kings",
     ("I", "Paralipomenon"): "1 Chronicles",
     ("II", "Paralipomenon"): "2 Chronicles",

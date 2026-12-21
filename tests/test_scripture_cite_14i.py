@@ -1,7 +1,8 @@
 """Batch 14i: scripture-cite rules.
 
 * #807 — a Roman chapter token that is not a well-formed numeral (`il`,
-  `vill`, `xxxviil`) parsed to a confident wrong chapter.
+  `vill`, `xxxviil`) parsed to a confident wrong chapter. 14i refused
+  them; #1007 (batch 14i-bis) now repairs the `l`-for-`i` shape.
 * #808 — Pascal cites in Roman chapters and in the Vulgate's four books
   of Kings; his only rule read Arabic chapters, so it emitted nothing.
 * #811 — Renan and Spinoza number the Psalms as the Hebrew Bible does,
@@ -61,22 +62,20 @@ class TestMalformedRoman:
     def test_a_well_formed_numeral_still_parses(self, token: str, value: int) -> None:
         assert _parse_cite_num(token) == value
 
-    @pytest.mark.parametrize(
-        "text",
-        [
-            # Each of these used to bind a real verse of a different chapter:
-            # `xxxviil` read as 13, `vil` as 44.
-            "voir Jér., xxxviil. 4, et la suite",
-            "voir Jér., vil, 23, et la suite",
-            "voir Deut., xxil, 1-4, et la suite",
-        ],
-    )
-    def test_renan_ocr_chapters_are_refused(self, text: str) -> None:
+    def test_renan_ocr_chapters_no_longer_bind_the_misfolded_chapter(self) -> None:
+        # `xxxviil` used to fold to 13 and bind Jer 13:4. #1007 now repairs
+        # it to 38 (tests/test_scripture_cite_14i_bis.py); what 14i fixed
+        # here is that it never reads as 13.
         rule = ScriptureCiteRuleFrRoman()
         chunk = ChunkInfo(
-            chunk_id="c1", author="Renan", work="W", lang="fra", section=None, text=text
+            chunk_id="c1",
+            author="Renan",
+            work="W",
+            lang="fra",
+            section=None,
+            text="voir Jér., xxxviil. 4, et la suite",
         )
-        assert list(rule.scan(chunk)) == []
+        assert [c.target_locator for c in rule.scan(chunk)] == ["Jer 38:4"]
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -214,7 +213,12 @@ class TestSpinoza:
             ("skiae ex v. 17 cap. 18 lib. 2 Regum, ex relatione Esaiae", ["2Kgs 18:17"]),
             ("in epistola ad Corinthios 1, cap. 14 v. 6 Paulus duo", ["1Cor 14:6"]),
             # "Samuël. 2" is the second book of Samuel, not its chapter 2.
-            ("Praeterea cap. 7 Samuël. 2 in libr. 1 Paralip. cap. 17 descriptum", ["1Chr 17"]),
+            # Its chapter-first, verse-less cite is read since #1009: the
+            # two parallel accounts of Nathan's oracle.
+            (
+                "Praeterea cap. 7 Samuël. 2 in libr. 1 Paralip. cap. 17 descriptum",
+                ["2Sam 7", "1Chr 17"],
+            ),
         ],
     )
     def test_ordinal_after_the_book(self, text: str, locators: list[str]) -> None:
