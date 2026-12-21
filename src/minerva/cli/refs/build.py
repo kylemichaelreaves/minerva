@@ -34,7 +34,9 @@ nobody has verified follows the rule's current confidence and tier
 (#518), and a span that no longer reads its snapshot is moved (#715).
 ``--refresh-only`` applies that to a whole scope without inserting.
 ``--prune`` removes, on the chunks a run scans, the rule rows the rules
-no longer emit (#810).
+no longer emit (#810). Before it does, a row a rule fix only re-read
+(same citation, overlapping span, new form) is moved onto its new form
+and keeps its verdict (#1022).
 """
 
 from __future__ import annotations
@@ -166,16 +168,17 @@ class _RulesPass:
         self.n_candidates += len(candidates)
         source["candidates"] += len(candidates)
         still_emitted: set[int] = set()
-        for cand in candidates:
-            outcome, row_id = refs_rules.upsert_candidate(
-                self.conn, cand, insert=not self.refresh_only
-            )
-            self.outcomes[outcome] += 1
-            if row_id is not None:
-                still_emitted.add(row_id)
-            if outcome == "inserted":
-                source["inserted"] += 1
-                self.per_pair[(chunk.author, cand.target_author)] += 1
+        # Match every candidate before inserting any, so that under
+        # --prune a row a rule fix only re-read is moved onto its new
+        # form rather than pruned beside a fresh unjudged copy (#1022).
+        unmatched = [c for c in candidates if not self._upsert(chunk, c, still_emitted, None)]
+        if self.prune:
+            rekeyed = refs_rules.rekey_chunk(self.conn, chunk.chunk_id, unmatched, still_emitted)
+            still_emitted.update(rekeyed.values())
+            self.pruned["rekeyed"] += len(rekeyed)
+            unmatched = [c for i, c in enumerate(unmatched) if i not in rekeyed]
+        for cand in unmatched:
+            self._upsert(chunk, cand, still_emitted, not self.refresh_only)
         if self.prune:
             sites = refs_rules.emitted_sites(self.conn, candidates)
             pruned = refs_rules.prune_chunk(self.conn, chunk.chunk_id, still_emitted, sites)
@@ -193,6 +196,29 @@ class _RulesPass:
                     f"{self.outcomes['refreshed']} refreshed",
                     file=sys.stderr,
                 )
+
+    def _upsert(
+        self,
+        chunk: refs_rules.ChunkInfo,
+        cand: refs_rules.Candidate,
+        still_emitted: set[int],
+        insert: bool | None,
+    ) -> bool:
+        """Match ``cand`` (and insert it, if ``insert``) and count the
+        outcome. ``insert=None`` only matches, and returns False, counting
+        nothing, when no row matches: the caller decides what happens to
+        the candidate next."""
+
+        outcome, row_id = refs_rules.upsert_candidate(self.conn, cand, insert=bool(insert))
+        if outcome == "absent" and insert is None:
+            return False
+        self.outcomes[outcome] += 1
+        if row_id is not None:
+            still_emitted.add(row_id)
+        if outcome == "inserted":
+            self.per_source[chunk.author]["inserted"] += 1
+            self.per_pair[(chunk.author, cand.target_author)] += 1
+        return True
 
     def _flush(self) -> None:
         if not self.refresh_only:
@@ -215,7 +241,8 @@ class _RulesPass:
         if self.prune:
             p = self.pruned
             print(
-                f"pruned {p['deleted']} deleted, {p['rejected']} rejected; "
+                f"pruned {p['deleted']} deleted, {p['rejected']} rejected, "
+                f"{p['rekeyed']} re-keyed onto a re-read form; "
                 f"{p['unrecorded']} rule rows with no recorded emission left alone "
                 "(scripts/repair_xref_emitted_keys.py records them)"
             )
