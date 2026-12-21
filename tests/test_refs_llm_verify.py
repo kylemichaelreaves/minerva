@@ -1273,3 +1273,42 @@ class TestScopedCheckpoint:
         backend = _CapturingBackend()
         llm_verify.verify_rows_with_llm(populated_db, backend, rejudge_blind=True)
         assert _examined_ids(backend) == [plato]
+
+
+class TestAfterId:
+    """`after_id` (#1011): judge only the rows a window inserted, by id floor."""
+
+    def test_only_rows_above_the_floor_are_judged(self, populated_db: sqlite3.Connection) -> None:
+        ids = _seed_rows(populated_db, 6)
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(
+            populated_db, backend, skip_short_chunks=False, after_id=ids[3]
+        )
+        assert _examined_ids(backend) == ids[4:]
+
+    def test_after_id_is_a_scope_and_leaves_the_global_checkpoint_alone(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = _seed_rows(populated_db, 6)
+        llm_verify._write_checkpoint(populated_db, ids[0])
+        llm_verify.verify_rows_with_llm(
+            populated_db, _CapturingBackend(), skip_short_chunks=False, after_id=ids[3]
+        )
+        assert llm_verify._read_checkpoint(populated_db) == ids[0]
+
+    def test_resume_inside_an_after_id_scope_takes_the_higher_floor(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = _seed_rows(populated_db, 6)
+        llm_verify.verify_rows_with_llm(
+            populated_db,
+            _CapturingBackend(),
+            skip_short_chunks=False,
+            after_id=ids[1],
+            max_rows=2,
+        )
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(
+            populated_db, backend, skip_short_chunks=False, after_id=ids[1], resume=True
+        )
+        assert _examined_ids(backend) == ids[4:]

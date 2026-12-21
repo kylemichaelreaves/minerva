@@ -350,6 +350,7 @@ def _eligible_rows_sql(
     source_author: str | None = None,
     source_work: str | None = None,
     target_author: str | None = None,
+    after_id: int | None = None,
     resume_from_id: int | None = None,
     rejudge_blind: bool = False,
 ) -> tuple[str, list[Any]]:
@@ -408,6 +409,11 @@ def _eligible_rows_sql(
     if target_author is not None:
         clauses.append("rt.canonical_author = ?")
         params.append(target_author)
+    if after_id is not None:
+        # An id floor (#1011): the rows a rules window inserted all sit above
+        # the snapshot's max id, which no other filter can isolate.
+        clauses.append("xr.id > ?")
+        params.append(after_id)
     if resume_from_id is not None:
         clauses.append("xr.id > ?")
         params.append(resume_from_id)
@@ -589,7 +595,7 @@ def _write_checkpoint(
 # exactly where the unscoped run should resume (#572). The skip_* flags
 # only widen the set, so a run without them has passed every
 # default-eligible row below its last id.
-_NARROWING_FILTERS = ("source_author", "source_work", "target_author", "min_confidence")
+_NARROWING_FILTERS = ("source_author", "source_work", "target_author", "min_confidence", "after_id")
 
 
 def _checkpoint_key(*, rejudge_blind: bool, **filters: Any) -> str:
@@ -651,6 +657,7 @@ def verify_rows_with_llm(
     source_author: str | None = None,
     source_work: str | None = None,
     target_author: str | None = None,
+    after_id: int | None = None,
     verbose: bool = False,
     sleep_between_calls: float = 0.0,
     resume: bool = False,
@@ -698,6 +705,10 @@ def verify_rows_with_llm(
     always resumes, from its own checkpoint, so a finished re-judge is a
     no-op rather than a second bill.
 
+    ``after_id`` limits the run to rows with ``id`` above it (#1011): the
+    rows one rules window inserted, taken from the pre-window snapshot's
+    ``max(id)``. It is a scope, so it keeps its own checkpoint.
+
     ``max_rows`` caps the rows examined (#572), whichever of it and
     ``max_llm_calls × batch_size`` binds first. It is applied after the
     blind-rejudge filter, so the cap is spent on rows that will actually
@@ -716,6 +727,7 @@ def verify_rows_with_llm(
         source_author=source_author,
         source_work=source_work,
         target_author=target_author,
+        after_id=after_id,
     )
 
     if not rows:

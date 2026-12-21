@@ -399,6 +399,16 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         ),
     )
     pb.add_argument(
+        "--after-id",
+        type=int,
+        help=(
+            "[--strategy llm-verify only] Judge only rows with id above this "
+            "one: the rows a rules window inserted, using the pre-window "
+            "snapshot's max(id). Rule tiers and allusion rows inserted earlier "
+            "are left out, which no other scope can do (#1011)."
+        ),
+    )
+    pb.add_argument(
         "--batch-size",
         type=int,
         default=10,
