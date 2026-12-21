@@ -5188,10 +5188,29 @@ Pascal 97). No other author moved. On a `.backup` clone of the live index
 All the pruned rows were unverified `auto`, so `--prune` deleted them and
 rejected none. A second `--rescan-all --prune` changed nothing.
 
-**Live window, in order:** `scripts/snapshot-db.sh pre-14i`, then `refs
-build --strategy rules --prune` for Renan, Pascal and Spinoza. After that,
-`embed-verify` and `llm-verify` scoped to Pascal and Spinoza, the 334 new
-rows. The verify pass is the paid step and needs the owner's go.
+**Live window, ran 2026-12-20 after #1010 merged.** `scripts/snapshot-db.sh
+pre-14i` (snapshot `20261221T013834Z-pre-14i`, quick_check ok, 65,212 xrefs).
+Then `refs build --strategy rules --prune --source-author` ran for Renan,
+Pascal and Spinoza. The result matched the clone row for row: Renan pruned
+45, Pascal inserted 97, Spinoza inserted 237 and pruned 23. Total xrefs went
+65,212 → 65,478.
+
+**Correction to the step this paragraph used to name.** It said to run
+`embed-verify` and a paid `llm-verify` over "the 334 new rows". Neither
+applies, so no paid call was made:
+
+- `embed-verify` Pass A examined 0 rows for both authors. It checks only rows
+  with a quoted phrase, and scripture cites carry none.
+- 299 of the new rows are `rule_strong` (Pascal 97, Spinoza 202). llm-verify
+  skips that tier by default, and none of the 3,052 existing `rule_strong`
+  scripture rows has been verified either.
+- That leaves 35 Spinoza `rule_weak` rows, and 31 of them have no bound target
+  for the judge to read. A run scoped to Spinoza would also select its 1,253
+  `embed_only` allusion rows, and no flag excludes them. That gap is #1011.
+
+Had the step been followed as written, it would have paid to judge the
+allusion backlog, which is deliberately left unverified, and would still not
+have reached 299 of the 334 rows.
 
 **Findings:** #1007 (repair the OCR `l`-for-`i` chapters), #1008 (`I Regum`
 is 1 Kings but `I Reg` is 1 Samuel in `_LEXICON`; 0 live rows), #1009
@@ -5199,4 +5218,4 @@ is 1 Kings but `I Reg` is 1 Samuel in `_LEXICON`; 0 live rows), #1009
 
 | batch | issues | n | why |
 |---|---|---:|---|
-| 14i-bis Scripture-cite follow-ups | #1007 #1008 #1009 #811 (map) | 4 | each is a small rule edit plus a `--prune` window on one or two authors; #811's map needs a sourced Hebrew↔Vulgate table first |
+| 14i-bis Scripture-cite follow-ups | #1007 #1008 #1009 #811 (map) #1011 | 5 | each is a small rule edit plus a `--prune` window on one or two authors; #811's map needs a sourced Hebrew↔Vulgate table first; #1011 is a verify-selection flag, no window |
