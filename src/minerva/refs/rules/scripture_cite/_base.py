@@ -74,8 +74,8 @@ def _parse_cite_num(raw: str) -> int | None:
     integer, and OCR misreads ``i`` as ``l``: Renan's ``xxxviil`` (38)
     folded to 13 and ``vil`` (7) to 44 — real chapters, so the verse
     canon (#519) could not catch them, and the cite bound a different
-    passage (#807). A token that does not round-trip is refused, not
-    repaired."""
+    passage (#807). A token that does not round-trip is refused here;
+    :func:`_repair_roman` offers the one repair measured to hold (#1007)."""
 
     raw = raw.strip()
     if raw.isdigit():
@@ -96,6 +96,41 @@ def _parse_cite_num(raw: str) -> int | None:
     if not 1 <= total <= 176:
         return None
     return total if _to_roman(total) == token else None
+
+
+# OCR reads a numeral's last ``i`` as ``l``: Renan's ``il``, ``vill``,
+# ``xxxviil``, Hobbes's ``xxl``. The run of ``l`` must follow an ``i``,
+# ``v`` or ``x``, so a standalone ``l`` (50, "Jér., l, 38") is never read.
+_L_FOR_I = re.compile(r"([clxvi]*[ivx])(l+)")
+
+
+def _repair_roman(raw: str) -> int | None:
+    """The chapter an OCR-misread Roman token was, or None (#1007).
+
+    Only a token :func:`_parse_cite_num` refuses is repaired, and only the
+    ``l``-for-``i`` shape: the trailing ``l`` run becomes ``i`` and the
+    result must itself be a canonical numeral. 26 of Renan's 29 refused
+    chapters had this shape; ``xvviii`` and ``cil`` do not. The repair is a
+    guess about OCR, so the caller emits the cite as ``rule_weak``, where
+    llm-verify reads it against the verse."""
+
+    token = raw.strip().lower()
+    if _parse_cite_num(token) is not None:
+        return None
+    m = _L_FOR_I.fullmatch(token)
+    if m is None:
+        return None
+    return _parse_cite_num(m.group(1) + "i" * len(m.group(2)))
+
+
+def _chapter(raw: str) -> tuple[int | None, bool]:
+    """A cite's chapter, and whether it had to be repaired to read it."""
+
+    chap = _parse_cite_num(raw)
+    if chap is not None:
+        return chap, False
+    chap = _repair_roman(raw)
+    return chap, chap is not None
 
 
 # Targets whose psalter follows the Septuagint/Vulgate numbering. Hebrew
@@ -306,7 +341,7 @@ class BaseScriptureCiteRule:
             return None
         prefix, abbr, book, start = resolved
 
-        chap = _parse_cite_num(m.group("chap"))
+        chap, repaired = _chapter(m.group("chap"))
         if chap is None:
             return None
         verse_raw = m.group("verse")
@@ -332,7 +367,7 @@ class BaseScriptureCiteRule:
             target_locator = f"{sbl} {chap}"
             conf = _CONF_CHAPTER_ONLY
 
-        if self._is_ambiguous(prefix, abbr):
+        if self._is_ambiguous(prefix, abbr) or repaired:
             conf = _CONF_AMBIGUOUS
 
         # A word-collision abbrev without its period is prose as

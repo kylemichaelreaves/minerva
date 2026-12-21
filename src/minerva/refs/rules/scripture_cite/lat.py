@@ -169,14 +169,19 @@ _CITE_RE_SPINOZA = re.compile(
     rf"{_SPINOZA_VERSE}?"
     r"(?:\s*[-–]\s*\d{1,3})?"
 )
-# The chapter before the book: "ex cap. 4 Gen. v. 7". The verse is
-# required here — without it "cap. 8 Regum lege 11" (Maimonides' Laws of
-# Kings) would read as 1 Kings 8.
+# The chapter before the book: "ex cap. 4 Gen. v. 7", and with no verse,
+# "ex cap. 1 Exodi" (#1009). The ordinal can stand before `cap.` ("lib. I.
+# cap. 8. Paralip."), before the book, or after it ("cap. 7 Samuël. 2").
+# "Maimonides cap. 8 Regum lege 11" is the Laws of Kings, not 1 Kings 8:
+# a book followed by `lege` is refused. A punctuation-only guard would
+# also have refused "cap. 38 Genesis historicus".
 _CITE_RE_SPINOZA_CHAPTER_FIRST = re.compile(
+    rf"(?:\b{_SPINOZA_LIB}(?P<pre>{_SPINOZA_ORDINAL})\.?\s+)?"
     r"\b[Cc]ap\.\s*(?P<chap>\d{1,3})\.?\s+"
     rf"(?:(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
-    rf"{_SPINOZA_BOOK}"
-    rf"{_SPINOZA_VERSE}"
+    rf"{_SPINOZA_BOOK}(?!\s+lege\b)"
+    rf"(?:\s+(?P<post>{_SPINOZA_ORDINAL})\b)?"
+    rf"{_SPINOZA_VERSE}?"
     r"(?:\s*[-–]\s*\d{1,3})?"
 )
 # Verse first: "v. 37 cap. 13 Sam. 2", "ex v. 17 cap. 18 lib. 2 Regum".
@@ -186,7 +191,20 @@ _CITE_RE_SPINOZA_VERSE_FIRST = re.compile(
     rf"{_SPINOZA_BOOK}"
     rf"(?:\s+(?P<post>{_SPINOZA_ORDINAL})\b)?"
 )
-_SPINOZA_PATTERNS = (_CITE_RE_SPINOZA, _CITE_RE_SPINOZA_CHAPTER_FIRST, _CITE_RE_SPINOZA_VERSE_FIRST)
+# Chapter, verse, then book: "ex cap. 7 v. 1 Exodi", "cap. 21 v. 15 Prov."
+# Six cites were missed in this order, found while measuring #1009.
+_CITE_RE_SPINOZA_CHAPTER_VERSE_FIRST = re.compile(
+    r"\b[Cc]ap\.\s*(?P<chap>\d{1,3})\.?,?\s*v(?:ers)?\.\s*(?P<verse>\d{1,3})\.?\s+"
+    rf"(?:(?P<prefix>{_SPINOZA_ORDINAL})\.?\s+)?"
+    rf"{_SPINOZA_BOOK}"
+    rf"(?:\s+(?P<post>{_SPINOZA_ORDINAL})\b)?"
+)
+_SPINOZA_PATTERNS = (
+    _CITE_RE_SPINOZA,
+    _CITE_RE_SPINOZA_CHAPTER_FIRST,
+    _CITE_RE_SPINOZA_VERSE_FIRST,
+    _CITE_RE_SPINOZA_CHAPTER_VERSE_FIRST,
+)
 
 
 def _normalize_ordinal(raw: str | None) -> str | None:
@@ -242,7 +260,7 @@ class ScriptureCiteRuleSpinoza(BaseScriptureCiteRule):
 
     def _resolve_book(self, m: re.Match[str]) -> tuple[str | None, str, str, int] | None:
         groups = m.groupdict()
-        raw = groups.get("prefix") or groups.get("post")
+        raw = groups.get("prefix") or groups.get("post") or groups.get("pre")
         prefix = _normalize_ordinal(raw)
         abbr = m.group("abbr")
         if self._number_is_the_books(prefix, abbr, groups):

@@ -5395,3 +5395,40 @@ a policy call.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14-II-quater Re-key outside prune | #1025 | 1 | an owner decision first; the mechanism is `rekey_chunk` from #1024 |
+
+### 14i-bis scripture-cite follow-ups (2026-12-21)
+
+#1007, #1008 and #1009 close. The owner split #811's map into its own PR,
+next, because it needs a per-author verse-numbering measurement first. #1019
+had already landed as PR #1021.
+
+**#1007, CORRECTED (shape count).** The `l`-for-`i` repair
+(`_repair_roman`) runs only on a token `_parse_cite_num` refuses, and the
+result must be a canonical numeral. Repaired cites are emitted as
+`rule_weak`, so llm-verify judges each one. The issue counted Hobbes's
+`xxl` as "not that shape". It is, and `Matth. xxl. 2` is Matt 21:2, whose
+text follows it in the chunk. Of 30 refused tokens, 28 repair and 27 pass
+the canon. The 28th, `Deut., xxvill, 69`, is Hebrew numbering, #811's
+class. 11 of the 27 were read in context, and all match.
+
+**#1008, CONFIRMED.** `Regum` now numbers as `Reg` does: I–II Regum are
+Samuel. There were 0 live rows, so it was latent. Spinoza's own table
+still overrides it with Kings.
+
+**#1009, CORRECTED (count).** 7 real cites, not about 4, plus the
+Maimonides false hit. `cap. 7 Samuël. 2` needs the ordinal after the
+book, and `lib. I. cap. 8. Paralip.` needs it before `cap.`. The guard is
+a negative lookahead on `lege`, because a punctuation guard would also
+have dropped `cap. 38 Genesis historicus`. **Fixed in passing:** a fourth
+Spinoza order, `cap. N v. M Book`, had 6 missed cites. 5 now bind. The
+6th, `cap. 29 v. 28 Jobi`, is refused by the canon: Job 29 has 25 verses,
+and the sentence is Job 28:28.
+
+**Measured.** Every scripture candidate over the whole index, main against
+the branch: 0 removed, 39 added (Renan 26, Spinoza 12, Hobbes 1). That is
+exactly the phase-1 prediction.
+
+**Live window owed after merge:** snapshot, then `refs build --strategy
+rules --prune` for Renan, Spinoza and Hobbes, then `llm-verify --after-id
+<snapshot max id> --include-strong --include-short-chunks` on the 39 new
+rows.
