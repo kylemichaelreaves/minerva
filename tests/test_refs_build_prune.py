@@ -209,3 +209,153 @@ def test_an_unrecorded_row_whose_site_nothing_emits_is_pruned(
     assert _run(db_path, "--prune") == 0
 
     assert _state(populated_db)["gone"][0] == "rejected"
+
+
+# --- #1022: a rule fix that only moves a row's matched form re-keys it ---
+
+
+def _spanned(
+    form: str, start: int, end: int, *, work: str = "Nicomachean Ethics", locator: str | None = None
+) -> refs_rules.Candidate:
+    return refs_rules.Candidate(
+        source_chunk_id="rep-509d",
+        source_span_start=start,
+        source_span_end=end,
+        source_form_snapshot=form,
+        target_author="Aristotle",
+        target_work=work,
+        target_locator=locator,
+        reference_type="cites",
+        confidence=0.9,
+        source_method="rule_strong",
+    )
+
+
+def _seed_verified(conn: sqlite3.Connection, cand: refs_rules.Candidate) -> int:
+    rid = refs_rules.insert_candidate(conn, cand)
+    assert rid is not None
+    conn.execute(
+        "UPDATE cross_references SET source_method = 'rule+embed+llm', curated_by = 'llm', "
+        "confidence = 0.93, curator_note = 'the judge''s note' WHERE id = ?",
+        (rid,),
+    )
+    conn.commit()
+    return rid
+
+
+def _rows(conn: sqlite3.Connection) -> list[tuple[object, ...]]:
+    return [
+        tuple(r)
+        for r in conn.execute(
+            "SELECT id, source_form_snapshot, source_span_start, source_span_end, "
+            "       curator_status, source_method, curator_note "
+            "FROM cross_references ORDER BY id"
+        )
+    ]
+
+
+def test_a_widened_form_keeps_the_verified_row_and_its_verdict(
+    populated_db, rules_emit, db_path, capsys
+) -> None:
+    # 86376: 'Corinth. cap. 7 v. 40' became '1 ad Corinth. cap. 7 v. 40',
+    # same verse, same target chunk. It was rejected and re-inserted
+    # unverified, and a paid call restored it.
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
+
+    assert _run(db_path, "--prune") == 0
+
+    assert _rows(populated_db) == [
+        (rid, "1 ad Corinth. 7", 5, 20, "auto", "rule+embed+llm", "the judge's note")
+    ]
+    assert "1 re-keyed" in capsys.readouterr().out
+
+
+def test_a_re_keyed_row_is_matched_on_the_next_run(populated_db, rules_emit, db_path) -> None:
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
+    assert _run(db_path, "--prune") == 0
+    before = _rows(populated_db)
+
+    assert _run(db_path, "--prune") == 0
+
+    assert _rows(populated_db) == before
+    assert before[0][0] == rid
+
+
+def test_an_unverified_rule_row_is_re_keyed_rather_than_deleted(
+    populated_db, rules_emit, db_path
+) -> None:
+    rid = refs_rules.insert_candidate(populated_db, _spanned("Corinth. 7", 10, 20))
+    populated_db.commit()
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
+
+    assert _run(db_path, "--prune") == 0
+
+    assert [(r[0], r[1]) for r in _rows(populated_db)] == [(rid, "1 ad Corinth. 7")]
+
+
+@pytest.mark.parametrize(
+    "new",
+    [
+        # 86293 → 86491: 'Petr.' read as 1 Peter, then as 2 Peter. A new
+        # target is a new citation; the old verdict was on the wrong one.
+        _spanned("2 Petr. 2", 5, 20, work="Eudemian Ethics"),
+        # Same work, another locator: a different passage.
+        _spanned("Corinth. 7-8", 10, 22, locator="1097b"),
+        # Same target elsewhere in the chunk: a second citation, not a move.
+        _spanned("Cor. 7", 40, 50),
+        # No span: nothing says where on the chunk it reads.
+        _cand("1 ad Corinth. 7"),
+    ],
+    ids=["other-target", "other-locator", "no-overlap", "no-span"],
+)
+def test_a_changed_citation_is_still_rejected_and_inserted(
+    populated_db, rules_emit, db_path, new
+) -> None:
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [new]
+
+    assert _run(db_path, "--prune") == 0
+
+    rows = _rows(populated_db)
+    assert [(r[0], r[4]) for r in rows] == [(rid, "rejected"), (rows[1][0], "auto")]
+    assert rows[1][1] == new.source_form_snapshot
+
+
+def test_two_candidates_over_one_old_row_re_key_neither(populated_db, rules_emit, db_path) -> None:
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [
+        _spanned("1 ad Corinth. 7", 5, 20),
+        _spanned("Corinth. 7 v. 40", 10, 26),
+    ]
+
+    assert _run(db_path, "--prune") == 0
+
+    rows = _rows(populated_db)
+    assert rows[0][0] == rid and rows[0][4] == "rejected"
+    assert sorted(r[1] for r in rows[1:]) == ["1 ad Corinth. 7", "Corinth. 7 v. 40"]
+
+
+def test_without_prune_nothing_is_re_keyed(populated_db, rules_emit, db_path) -> None:
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
+
+    assert _run(db_path) == 0
+
+    rows = _rows(populated_db)
+    assert (rows[0][0], rows[0][1], rows[0][4]) == (rid, "Corinth. 7", "auto")
+    assert len(rows) == 2
+
+
+def test_refresh_only_prune_re_keys_too(populated_db, rules_emit, db_path, capsys) -> None:
+    # Refresh-only inserts nothing, so without the re-key the verdict
+    # would be rejected with no row left to carry the citation.
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20), _spanned("Cor. 9", 60, 66)]
+
+    assert _run(db_path, "--prune", "--refresh-only") == 0
+
+    assert [(r[0], r[1], r[4]) for r in _rows(populated_db)] == [(rid, "1 ad Corinth. 7", "auto")]
+    out = capsys.readouterr().out
+    assert "1 unmatched (not inserted)" in out and "1 re-keyed" in out

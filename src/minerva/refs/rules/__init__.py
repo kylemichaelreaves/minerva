@@ -49,7 +49,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
-from collections.abc import Iterable
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from functools import cache
 from typing import Any, Protocol
@@ -534,6 +535,105 @@ def emitted_sites(
         if target is not None:
             sites.add((target.id, cand.source_form_snapshot, cand.quoted_phrase))
     return sites
+
+
+@dataclass(frozen=True)
+class _Orphan:
+    """A rule row on a chunk that no candidate matched this run."""
+
+    id: int
+    target_id: int
+    quoted_phrase: str | None
+    target_locator: str | None
+    reference_type: str
+    target_chunk_id: str | None
+    start: int
+    end: int
+
+
+def _orphans(conn: sqlite3.Connection, chunk_id: str, matched: set[int]) -> list[_Orphan]:
+    """The rows :func:`prune_chunk` would remove, where a span says where
+    on the chunk they sit. The emission is read as :func:`upsert_candidate`
+    matches it: the recorded one, else the live columns."""
+
+    rows = conn.execute(
+        "SELECT id, target_id, quoted_phrase, target_locator, "
+        "       COALESCE(emitted_reference_type, reference_type), "
+        "       CASE WHEN emitted_reference_type IS NULL THEN target_chunk_id "
+        "            ELSE emitted_target_chunk_id END, "
+        "       source_span_start, source_span_end "
+        "FROM cross_references "
+        "WHERE source_chunk_id = ? AND source_form_snapshot IS NOT NULL "
+        "  AND source_method <> 'manual' "
+        "  AND curator_status NOT IN ('manual', 'approved', 'rejected') "
+        "  AND curated_by IS NOT 'human' "
+        "  AND source_span_start IS NOT NULL AND source_span_end IS NOT NULL",
+        (chunk_id,),
+    ).fetchall()
+    return [_Orphan(*r) for r in rows if r[0] not in matched]
+
+
+def _same_citation(conn: sqlite3.Connection, cand: Candidate, orphan: _Orphan) -> bool:
+    """Whether ``cand`` emits what ``orphan`` was emitted as, over text that
+    overlaps it: the same citation, read with a wider or narrower form."""
+
+    if cand.source_span_start is None or cand.source_span_end is None:
+        return False
+    if not (cand.source_span_start < orphan.end and orphan.start < cand.source_span_end):
+        return False
+    target = refs_schema.find_target_by_author_work(
+        conn, canonical_author=cand.target_author, canonical_work=cand.target_work or "*"
+    )
+    return (
+        target is not None
+        and target.id == orphan.target_id
+        and cand.quoted_phrase == orphan.quoted_phrase
+        and cand.target_locator == orphan.target_locator
+        and cand.reference_type == orphan.reference_type
+        and bind_target_chunk(conn, cand) == orphan.target_chunk_id
+    )
+
+
+def rekey_chunk(
+    conn: sqlite3.Connection,
+    chunk_id: str,
+    unmatched: Sequence[Candidate],
+    matched: set[int],
+) -> dict[int, int]:
+    """Move each row a rule fix only re-read onto the candidate that now
+    reads it (#1022), so the row keeps its id and its verdict instead of
+    being pruned and re-inserted unjudged.
+
+    ``unmatched`` are this chunk's candidates no row matched; ``matched``
+    the ids that some candidate did. A candidate re-keys a row when both
+    carry the same target, locator, phrase and emission and their spans
+    overlap, and each is the other's only such partner. Anything less
+    certain falls through to prune-and-insert, as before.
+
+    Returns ``{index into unmatched: row id}`` for every re-keyed pair."""
+
+    orphans = _orphans(conn, chunk_id, matched)
+    pairs = [
+        (i, o) for i, cand in enumerate(unmatched) for o in orphans if _same_citation(conn, cand, o)
+    ]
+    by_cand: dict[int, list[int]] = defaultdict(list)
+    by_row: dict[int, list[int]] = defaultdict(list)
+    for i, o in pairs:
+        by_cand[i].append(o.id)
+        by_row[o.id].append(i)
+
+    rekeyed: dict[int, int] = {}
+    for i, o in pairs:
+        if len(by_cand[i]) == 1 and len(by_row[o.id]) == 1:
+            cand = unmatched[i]
+            conn.execute(
+                "UPDATE cross_references SET source_form_snapshot = ?, "
+                "source_span_start = ?, source_span_end = ? WHERE id = ?",
+                (cand.source_form_snapshot, cand.source_span_start, cand.source_span_end, o.id),
+            )
+            _refresh_matched(conn, o.id, cand)
+            rekeyed[i] = o.id
+    return rekeyed
 
 
 def prune_chunk(

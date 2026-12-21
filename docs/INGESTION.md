@@ -580,6 +580,14 @@ when nothing at all is emitted at its site (target, form, quoted phrase);
 otherwise it is left alone and counted. It prunes only the chunks the run
 visits, so a full prune needs `--rescan-all`.
 
+A rule fix that only widens or narrows a match (an ordinal, a verse range)
+is not a new citation. Before pruning, `--prune` moves such a row onto the
+candidate that now reads it, and the row keeps its id and verdict (#1022).
+That happens only when the target, locator, quoted phrase and emitted type
+and chunk are the same and the two spans overlap, and only when each is the
+other's only such partner. Anything else is pruned and inserted as before.
+The report counts these as `re-keyed`.
+
 ```sh
 scripts/snapshot-db.sh refs-refresh
 .venv/bin/minerva refs build --strategy rules --refresh-only [--source-author X]

@@ -5352,3 +5352,37 @@ rule fix will do the same to every verified row it touches.
 |---|---|---:|---|
 | 14-II-ter Prune keeps verdicts | #1022 | 1 | `--prune` re-keying by form discards verdicts; a design choice (re-key in place, or carry the verdict) before the next Latin-wide rule change |
 
+
+### 14-II-ter prune keeps verdicts (2026-12-21)
+
+#1022 closes. The owner chose its shape 1, re-key in place. Before
+`--prune` rejects a row, `rekey_chunk` moves it onto the candidate that now
+reads it, so the row keeps its id and its verdict. That happens only when
+both carry the same target, locator, quoted phrase and emitted type and
+chunk, the spans overlap, and each is the other's only such partner.
+Anything less certain is still pruned and inserted. It runs under
+`--refresh-only --prune` too, which would otherwise have rejected the
+verdict and inserted nothing to replace it.
+
+**Correction to the issue's cause.** #1022 put the cause in `_Site`
+(`refs/emitted_key.py`). That site is consulted only for rows with no
+recorded emission, and 86376 had one. The actual path: `upsert_candidate`'s
+dedup key includes the form, so the widened candidate missed the row and
+inserted a new one. `prune_chunk` then rejected the old row because it was
+not in `still_emitted`. Fixing `_Site` would have changed nothing for
+86376.
+
+**Measured.** The #1019 window replayed on two APFS clones of
+`20261221T170259Z-pre-1019`, `refs build --strategy rules --prune
+--source-author Spinoza`. `main` gave 3 new rows and 2 rejected, the same
+as the live window. The branch gave 2 new rows, 1 rejected and 1
+re-keyed. Diffing every `cross_references` row between the two clones
+found exactly two differences: 86376 stays `auto` and `rule+embed+llm` at
+0.93 with its judge's note, on the new form `1 ad Corinth. cap. 7 v. 40`,
+and the unverified 86492 is never created. 86293 → 86491 (`Petr.` re-read
+as 2 Peter) is a target change and is rejected and inserted the same way
+on both. A second branch run: 0 new, 0 rejected, 0 re-keyed.
+
+**Not repaired:** the live DB's 86376 still reads `rejected` beside the
+verified 86492, because the window already ran. It is one row, and both
+rows are correct about the citation.
