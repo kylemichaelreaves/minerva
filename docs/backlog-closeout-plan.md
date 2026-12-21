@@ -5432,3 +5432,28 @@ exactly the phase-1 prediction.
 rules --prune` for Renan, Spinoza and Hobbes, then `llm-verify --after-id
 <snapshot max id> --include-strong --include-short-chunks` on the 39 new
 rows.
+
+**Live window, ran 2026-12-21 after #1026 merged.** The snapshot
+`20261221T202101Z-pre-14i-bis` passed quick_check, holding 65,547 xrefs with
+max id 86492. `refs build --strategy rules --prune --rescan-all` for Renan,
+Spinoza and Hobbes inserted 26, 12 and 1 rows, pruning and re-keying none.
+Total xrefs went 65,547 → 65,586, which is the +39 measured before merge.
+`llm-verify --after-id 86492 --include-strong --include-short-chunks`
+examined exactly those 39 (34 `rule_weak`, 5 `rule_strong`) and promoted
+39, in 4 calls with no errors. Compared row by row against the snapshot,
+none of the 65,547 older rows changed.
+
+**Finding, from measuring #811's map:** #1027. Sacy's section numbers are
+not Vulgate verses. Its Psalms are half-verse segments, numbered in
+sequence (Vulgate Ps 26 has 14 verses, Sacy 20). Its Ezekiel is a chapter
+behind from chapter 6. It lacks the deuterocanon, 137 chapters, despite
+`sacy.py`'s docstring. 158 of 1,196 shared chapters differ, and 93 live
+xrefs bind into them. Renan and Spinoza both number the Psalms as the
+Hebrew Bible does, with the title counted as verse 1 (10 of 10 decidable
+cites; on #811). So #811's map can target the Vulgate now, and its Sacy
+half waits on #1027.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14i-ter Psalms versification map, Vulgate half | #811 | 1 | MT → Vulgate is arithmetic over the corpus's own Bibles; Spinoza's rule can use it at once |
+| 14r Sacy numbering | #1027 | 1 | re-number at ingest (re-mints Sacy chunk ids, so a refs rebuild) or an alignment table; blocks #811's French half |
