@@ -5263,15 +5263,26 @@ branch: 0 removed, 66 added. Descartes → Hobbes 31, Heraclitus 18,
 Xenophanes 9, Plato 5, Aristotle 3. No other author moved. Every added hit
 was read in context.
 
-**Live window, after merge:** `scripts/snapshot-db.sh pre-14j`, then
-`refs build --strategy rules --source-author` for Descartes, Heraclitus,
-Xenophanes, Plato and Aristotle. Aeschylus, Euripides and Sophocles
-rescan too, because `HOMER_GRC` is in their fingerprint, but they add 0.
-Gobineau needs no prune, because its two rules never wrote a row. Then
-`llm-verify --source-author` for Heraclitus, Xenophanes, Plato and
-Aristotle with `--target-author Homer` where it applies. The 35 new
-`rule_weak` rows are a handful of calls. The 31 Descartes rows are
-structural `rule_strong` and are not verified (#1011).
+**Live window, ran 2026-12-21 after #1016 merged.** The snapshot
+`20261221T155103Z-pre-14j` passed quick_check and holds 65,478 xrefs. `refs
+build --strategy rules --source-author` then inserted Descartes 31,
+Heraclitus 18, Xenophanes 9, Plato 5 and Aristotle 3. Aeschylus, Euripides
+and Sophocles rescanned because `HOMER_GRC` is in their fingerprint, and
+added 0. Total xrefs went 65,478 → 65,544, which is the +66 measured before
+merge.
+
+`llm-verify --source-author {Heraclitus,Xenophanes} --include-short-chunks`
+examined 27 rows and promoted 27, in 3 calls with no errors. The short-chunk
+flag was deliberate. Four fragments are under the 80-character floor ("Homer
+war älter als Hesiod."), and a fragment is short by nature, not a section
+banner. A scoped run selected exactly the new rows and nothing older.
+
+**Not verified: the 8 new Plato and Aristotle → Homer rows.** A run scoped
+to `--target-author Homer` would also select 333 older unverified Homer rows
+from those two authors (Plato 318, Aristotle 23, against 5 and 3 new). No
+flag isolates the new ones (#1011). All 8 were read in context before
+merge, and all are real Homer citations. The 31 Descartes rows are
+structural `rule_strong` and are not verified by design.
 
 **Findings:** #1013 (spacing breathing marks before Greek capitals: 239
 Septuagint and 91 Diels chunks), #1014 (Diels `grc` chunks carry the
