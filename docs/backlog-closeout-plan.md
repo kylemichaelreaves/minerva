@@ -5323,3 +5323,32 @@ promotion.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14i-bis Scripture-cite follow-ups (extended) | #1007 #1008 #1009 #811 (map) #1019 | 5 | #1019 joins #1009 as the second Spinoza shape gap; #1011 is partly addressed by #1018's `--after-id` and stays open for tier selection |
+
+### #1019 Spinoza epistle ordinal (2026-12-21, PR #1021)
+
+**Fix.** The book-first Spinoza pattern takes an ordinal before `Epist.`/`ad`
+(`2 Epist. Petr.`, `in 2. Epist. ad Corinth.`). The issue's second
+proposal was moot: `Corinth` and `Petr` were already ambiguous-bare, and
+that set emits a cite at 0.65 rather than refusing it. The correction is
+on #1019. The whole-index candidate diff changed exactly three Spinoza
+cites and nothing else.
+
+**Live window.** Snapshot `20261221T170259Z-pre-1019` (65,544 xrefs, max id
+86489), then `refs build --strategy rules --prune --source-author
+Spinoza`: 3 new rows, 2 verified rows rejected with a note. Total
+65,544 → 65,547. Then `llm-verify --after-id 86489 --include-strong
+--include-short-chunks`: 3 of 3 promoted, in 1 call. The wrong 1 Pet 2:15
+row (86293), which the 14i/14j pass had promoted, is now rejected, and
+2 Pet 2:15 (86491) is verified.
+
+**Correction to PR #1021's body.** It predicted that 86376 (`1 ad
+Corinth. cap. 7 v. 40`) "stays" because its target is unchanged. It did
+not. A row's prune site includes its matched form, and the form widened,
+so the verified row was rejected and re-inserted unverified (86492) and
+needed a paid call to restore. That is filed as #1022. Any span-widening
+rule fix will do the same to every verified row it touches.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14-II-ter Prune keeps verdicts | #1022 | 1 | `--prune` re-keying by form discards verdicts; a design choice (re-key in place, or carry the verdict) before the next Latin-wide rule change |
+
