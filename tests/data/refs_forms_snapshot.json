@@ -5,7 +5,8 @@
    "Ὁμήρου",
    "Ὁμήρῳ",
    "Ὅμηρον",
-   "Ὅμηρος"
+   "Ὅμηρος",
+   "Ὅμηρός"
   ],
   "langs": [
    "grc"
@@ -276,7 +277,8 @@
    "Ὁμήρου",
    "Ὁμήρῳ",
    "Ὅμηρον",
-   "Ὅμηρος"
+   "Ὅμηρος",
+   "Ὅμηρός"
   ],
   "langs": [
    "grc"
@@ -1458,7 +1460,8 @@
    "Ὁμήρου",
    "Ὁμήρῳ",
    "Ὅμηρον",
-   "Ὅμηρος"
+   "Ὅμηρος",
+   "Ὅμηρός"
   ],
   "langs": [
    "grc"
@@ -2181,6 +2184,242 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Schiller"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ὁμήρου",
+   "Ὁμήρῳ",
+   "Ὅμηρον",
+   "Ὅμηρος",
+   "Ὅμηρός"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_homer_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Homer"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Homer"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_homer_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Homer"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ἡσίοδον",
+   "Ἡσίοδος",
+   "Ἡσιόδου",
+   "Ἡσιόδῳ"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_hesiod_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hesiod"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Hesiod"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_hesiod_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hesiod"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Πυθαγόρην",
+   "Πυθαγόρης"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_pythagoras_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Pythagoras"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Pythagoras"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_pythagoras_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Pythagoras"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ξενοφάνεά",
+   "Ξενοφάνεα",
+   "Ξενοφάνης"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_xenophanes_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Xenophanes"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Xenophanes"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_xenophanes_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Xenophanes"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ἑκαταῖον",
+   "Ἑκαταῖος"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_hecataeus_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hecataeus"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Hekataios"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_hecataeus_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hecataeus"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ἀρχίλοχον",
+   "Ἀρχίλοχος"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_archilochus_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Archilochus"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Archilochos"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_archilochus_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Archilochus"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Θαλῆς"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_thales_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Thales"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Thales"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_thales_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Thales"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Βίας"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_bias_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Bias"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Bias"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "heraclitus",
+  "name": "heraclitus_bias_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Bias"
  },
  {
   "confidence": 0.75,
@@ -4226,7 +4465,8 @@
    "Ὁμήρου",
    "Ὁμήρῳ",
    "Ὅμηρον",
-   "Ὅμηρος"
+   "Ὅμηρος",
+   "Ὅμηρός"
   ],
   "langs": [
    "grc"
@@ -5036,7 +5276,8 @@
    "Ὁμήρου",
    "Ὁμήρῳ",
    "Ὅμηρον",
-   "Ὅμηρος"
+   "Ὅμηρος",
+   "Ὅμηρός"
   ],
   "langs": [
    "grc"
@@ -5197,5 +5438,96 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Seneca"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ὁμήρου",
+   "Ὁμήρῳ",
+   "Ὅμηρον",
+   "Ὅμηρος",
+   "Ὅμηρός"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_homer_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Homer"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Homer"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_homer_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Homer"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Ἡσίοδον",
+   "Ἡσίοδος",
+   "Ἡσιόδου",
+   "Ἡσιόδῳ"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_hesiod_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hesiod"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Hesiod"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_hesiod_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Hesiod"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Θαλῆς"
+  ],
+  "langs": [
+   "grc"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_thales_grc",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Thales"
+ },
+ {
+  "confidence": 0.8,
+  "forms": [
+   "Thales"
+  ],
+  "langs": [
+   "deu"
+  ],
+  "module": "xenophanes",
+  "name": "xenophanes_thales_deu",
+  "reference_type": "cites",
+  "source_method": "rule_weak",
+  "target_author": "Thales"
  }
 ]

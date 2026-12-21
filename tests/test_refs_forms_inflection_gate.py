@@ -71,6 +71,9 @@ import minerva.refs.rules as R
 # possessive-or-dative forms that a sibling module needs and this one doesn't.
 EXEMPT: frozenset[tuple[str, str, str, str]] = frozenset(
     {
+        # 0 occurrences of the enclitic-accent nominative in Origen's grc
+        # (2026-12-20); it entered HOMER_GRC for Aristotle and Plato (#521).
+        ("origen", "origen_homer", "grc", "Ὅμηρός"),
         ("hegel", "hegel_aeschylus", "deu", "Aischylos'"),
         ("hegel", "hegel_aeschylus", "deu", "Äschylus'"),
         ("hegel", "hegel_aristotle", "deu", "aristotelische"),

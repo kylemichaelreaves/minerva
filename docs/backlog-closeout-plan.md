@@ -4805,7 +4805,9 @@ These can run to merge unattended.
 - **14p Perf / observability (was 13h):** #628 #651 #747 — interleaved
   benchmarks.
 - **Owner decisions:** #299 #333 #463 #526, and #695 #698 (era
-  boundaries, six floruit dates — was 13i).
+  boundaries, six floruit dates — was 13i). Since 14j, also #521's
+  scripture half: one shared NT rule set across six author names, and
+  what it should match.
 - **Unpaired:** #785 (Reader keyboard path), #798 (non-unique locators),
   #816 (placeholder translators), #953 and #955. The last two may pair —
   both concern terms-side tables that nothing populates — but that is
@@ -5219,3 +5221,65 @@ is 1 Kings but `I Reg` is 1 Samuel in `_LEXICON`; 0 live rows), #1009
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14i-bis Scripture-cite follow-ups | #1007 #1008 #1009 #811 (map) #1011 | 5 | each is a small rule edit plus a `--prune` window on one or two authors; #811's map needs a sourced Hebrew↔Vulgate table first; #1011 is a verify-selection flag, no window |
+
+### 14j refs rule coverage outcome (2026-12-20)
+
+#522 and #794 close. #521 is cited but stays open: its scripture half went
+to the owner, who deferred it to the owner-decision list. Only the
+presocratic half landed, and that half needed a correction first.
+
+**#522, CONFIRMED.** Hobbes is named 0 times in Descartes's 3,312 chunks.
+His presence is structural. `ChunkInfo` now carries `speaker` (on
+`chunks_full` since migration 0003). A new `RepliesToObjectorRule` emits
+`disputes` → Hobbes for the 31 unvoiced chunks of `Obj. III`, which are
+Descartes's replies. The 51 `speaker='Hobbes'` chunks get nothing, and
+neither do `Obj. VI`'s five untagged chunks, which relay unnamed
+correspondents' questions.
+
+**#794, CONFIRMED.** Both Gobineau rules are deleted. A search for a
+periphrasis to key on instead found nothing: "comte de B" 0, "philosophe
+allemand" 0, and the one "ancien gouvernement" is the monarchy, not the
+book.
+
+**#521, CONFIRMED, with a correction to its presocratic claim.** The issue
+says the nine fragment sets' "citing behaviour is nil". It is not.
+Heraclitus (B 40, 42, 56, 57, 105, 129) and Xenophanes (B 10–13) name
+Homer, Hesiod, Pythagoras, Xenophanes and Hecataeus in the fragments
+themselves. Empty modules for all nine would have certified the two
+canonical cases of naming one's predecessors as citation-free. The other
+seven name no one: every hit there is Diels's apparatus. So the seven got
+empty modules, and Heraclitus and Xenophanes got mention rules that match
+Greek script on `grc` and German on `deu`, so that the Latin-script
+apparatus cannot match.
+
+**Correction in passing.** The shared `_figures.HOMER_GRC` lacked
+`Ὅμηρός`, the nominative with an enclitic's accent. That form occurs 3
+times in Aristotle and 5 in Plato, all real Homer citations (EN 1136b,
+*Republic* 363a, *Ion* 531a). The inflection gate caught it as soon as
+Xenophanes needed the form.
+
+**Measured.** Every candidate over the whole index, main against the
+branch: 0 removed, 66 added. Descartes → Hobbes 31, Heraclitus 18,
+Xenophanes 9, Plato 5, Aristotle 3. No other author moved. Every added hit
+was read in context.
+
+**Live window, after merge:** `scripts/snapshot-db.sh pre-14j`, then
+`refs build --strategy rules --source-author` for Descartes, Heraclitus,
+Xenophanes, Plato and Aristotle. Aeschylus, Euripides and Sophocles
+rescan too, because `HOMER_GRC` is in their fingerprint, but they add 0.
+Gobineau needs no prune, because its two rules never wrote a row. Then
+`llm-verify --source-author` for Heraclitus, Xenophanes, Plato and
+Aristotle with `--target-author Homer` where it applies. The 35 new
+`rule_weak` rows are a handful of calls. The 31 Descartes rows are
+structural `rule_strong` and are not verified (#1011).
+
+**Findings:** #1013 (spacing breathing marks before Greek capitals: 239
+Septuagint and 91 Diels chunks), #1014 (Diels `grc` chunks carry the
+German apparatus inline, 168 of 551, and Latin-garbled names), #1015 (81
+of 390 rules emit 0 candidates corpus-wide, and no gate notices).
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14m Presocratics (extended) | #737 (rest) #796 #1014 | 3 | #1014 is the same Diels parser and OCR |
+| 14q Greek normalisation | #1013 | 1 | an ingest-time map plus a re-ingest window for each of the Septuagint and Diels |
+| 14j-bis Rules that never fire | #1015 | 1 | triage the 81 first, then a baseline-pinned gate or a report |
