@@ -395,6 +395,7 @@ def _build_llm_verify(args: argparse.Namespace) -> int:
         resume=getattr(args, "resume", False),
         rejudge_blind=getattr(args, "rejudge_blind", False),
         max_rows=getattr(args, "max_rows", None),
+        after_id=getattr(args, "after_id", None),
     )
     print(
         f"\nllm-verify done: "

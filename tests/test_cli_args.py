@@ -287,6 +287,14 @@ def test_refs_build_limit_with_a_verify_strategy_exits_2(tmp_path, capsys, strat
     assert not db.exists()
 
 
+def test_refs_build_after_id_flag(parser):
+    """#1011: an id floor, so a verify can be scoped to one window's rows."""
+    args = parser.parse_args(["refs", "build", "--strategy", "llm-verify"])
+    assert args.after_id is None
+    args = parser.parse_args(["refs", "build", "--strategy", "llm-verify", "--after-id", "86089"])
+    assert args.after_id == 86089
+
+
 def test_refs_llm_verify_passes_max_rows_through(tmp_path, monkeypatch):
     from minerva import llm as llm_mod
     from minerva.cli.refs.build import _build_llm_verify
@@ -314,7 +322,10 @@ def test_refs_llm_verify_passes_max_rows_through(tmp_path, monkeypatch):
             str(tmp_path / "x.db"),
             "--max-rows",
             "4",
+            "--after-id",
+            "9",
         ]
     )
     assert _build_llm_verify(args) == 0
     assert seen["max_rows"] == 4
+    assert seen["after_id"] == 9
