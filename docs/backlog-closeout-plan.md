@@ -5386,3 +5386,12 @@ on both. A second branch run: 0 new, 0 rejected, 0 re-keyed.
 **Not repaired:** the live DB's 86376 still reads `rejected` beside the
 verified 86492, because the window already ran. It is one row, and both
 rows are correct about the citation.
+
+**Finding:** #1025. The re-key runs only under `--prune`, so a plain
+`refs build` after a span-changing rule fix still adds a second row beside
+the old one. Whether a plain build should rewrite a verified row's form is
+a policy call.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14-II-quater Re-key outside prune | #1025 | 1 | an owner decision first; the mechanism is `rekey_chunk` from #1024 |
