@@ -5495,6 +5495,11 @@ The window's first pass ran from the worktree without `--db` and scanned
 0 chunks: the CLI defaults to `data/index.sqlite` relative to the working
 directory, and the worktree holds an empty gitignored one.
 `MINERVA_DATA_DIR` does not change that default. Pass `--db` explicitly.
+Filed as #1032.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14s refs build wrong-DB guard | #1032 | 1 | a silent 0-chunk run exits 0 |
 
 | batch | issues | n | why |
 |---|---|---:|---|
