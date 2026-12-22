@@ -577,10 +577,14 @@ class TestWorkLevelLexicalBinding:
         assert stats.promoted_unbound == 0
 
         row = psalter_db.execute(
-            "SELECT target_chunk_id, confidence, source_method, curator_note "
+            "SELECT target_chunk_id, confidence, source_method, curator_note, "
+            "       curated_by, curated_at "
             "FROM cross_references WHERE id = ?",
             (xref_id,),
         ).fetchone()
+        # A verdict like the cosine branches', so it says who gave it (#1005).
+        assert row[4] == "embed"
+        assert row[5] is not None
         assert row[0] == "ps-103-24", (
             "bound the cosine attractor instead of the verse that contains the quotation"
         )

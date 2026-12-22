@@ -50,6 +50,7 @@ import re
 import sqlite3
 import sys
 import time
+from collections.abc import Collection
 from dataclasses import dataclass
 from typing import Any
 
@@ -351,6 +352,7 @@ def _eligible_rows_sql(
     source_work: str | None = None,
     target_author: str | None = None,
     after_id: int | None = None,
+    source_methods: Collection[str] | None = None,
     resume_from_id: int | None = None,
     rejudge_blind: bool = False,
 ) -> tuple[str, list[Any]]:
@@ -358,6 +360,10 @@ def _eligible_rows_sql(
     matches the user-confirmed scope: skip the boilerplate-tied
     embed_only rows (source chunks under 80 chars) and skip
     rule_strong rows (already 0.92+ from a definitional convention).
+
+    ``source_methods`` keeps only the named detection tiers, and names the
+    whole selection: listing ``rule_strong`` admits it whatever
+    ``skip_strong`` says.
 
     ``resume_from_id`` shifts the lower bound on ``xr.id`` for the
     Phase 6b ``--resume`` checkpoint: skip every row already
@@ -382,7 +388,13 @@ def _eligible_rows_sql(
         ]
     clauses.append(NOT_HUMAN_CURATED)
     params: list[Any] = []
-    if skip_strong:
+    if source_methods:
+        # The only way to tell the rule tiers from the allusion sweep (#1011):
+        # rule_weak sits below embed_only in confidence, so no floor can.
+        methods = sorted(set(source_methods))
+        clauses.append(f"xr.source_method IN ({', '.join('?' * len(methods))})")
+        params.extend(methods)
+    elif skip_strong:
         clauses.append("xr.source_method != 'rule_strong'")
     if skip_short_chunks:
         # Filter rows whose SOURCE chunk is too short (the section-banner
@@ -595,7 +607,14 @@ def _write_checkpoint(
 # exactly where the unscoped run should resume (#572). The skip_* flags
 # only widen the set, so a run without them has passed every
 # default-eligible row below its last id.
-_NARROWING_FILTERS = ("source_author", "source_work", "target_author", "min_confidence", "after_id")
+_NARROWING_FILTERS = (
+    "source_author",
+    "source_work",
+    "target_author",
+    "min_confidence",
+    "after_id",
+    "source_methods",
+)
 
 
 def _checkpoint_key(*, rejudge_blind: bool, **filters: Any) -> str:
@@ -603,6 +622,9 @@ def _checkpoint_key(*, rejudge_blind: bool, **filters: Any) -> str:
     unscoped run uses the base key unchanged; a narrowed run suffixes it
     with its scope, so it neither moves nor follows another scope's."""
 
+    if filters.get("source_methods"):
+        # One scope however the tiers were ordered or repeated.
+        filters["source_methods"] = ",".join(sorted(set(filters["source_methods"])))
     base = _REJUDGE_CHECKPOINT_KEY if rejudge_blind else _LLM_VERIFY_CHECKPOINT_KEY
     scope = [
         f"{name}={filters[name]}" for name in _NARROWING_FILTERS if filters.get(name) is not None
@@ -658,6 +680,7 @@ def verify_rows_with_llm(
     source_work: str | None = None,
     target_author: str | None = None,
     after_id: int | None = None,
+    source_methods: Collection[str] | None = None,
     verbose: bool = False,
     sleep_between_calls: float = 0.0,
     resume: bool = False,
@@ -709,6 +732,9 @@ def verify_rows_with_llm(
     rows one rules window inserted, taken from the pre-window snapshot's
     ``max(id)``. It is a scope, so it keeps its own checkpoint.
 
+    ``source_methods`` limits the run to the named detection tiers (#1011),
+    overriding ``skip_strong``. It is a scope too.
+
     ``max_rows`` caps the rows examined (#572), whichever of it and
     ``max_llm_calls × batch_size`` binds first. It is applied after the
     blind-rejudge filter, so the cap is spent on rows that will actually
@@ -728,6 +754,7 @@ def verify_rows_with_llm(
         source_work=source_work,
         target_author=target_author,
         after_id=after_id,
+        source_methods=source_methods,
     )
 
     if not rows:
