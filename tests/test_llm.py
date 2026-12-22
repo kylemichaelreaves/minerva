@@ -383,11 +383,11 @@ _OK = {"content": [{"type": "text", "text": "ok"}], "stop_reason": "end_turn"}
 
 
 def test_anthropic_default_model_omits_temperature(monkeypatch):
-    # Sonnet 5.5 400s on any non-default temperature; callers still pass one.
+    # Sonnet 5.6 400s on any non-default temperature; callers still pass one.
     backend = AnthropicBackend(api_key="sk-ant", base_url="https://api.example.com/v1")
     sent = _capture_anthropic_body(monkeypatch, backend, _OK)
     assert backend.complete([Message("user", "q")], temperature=0.1) == "ok"
-    assert sent["model"] == "claude-sonnet-5-5"
+    assert sent["model"] == "claude-sonnet-5-6"
     assert "temperature" not in sent
 
 
@@ -409,8 +409,8 @@ def test_anthropic_refusal_raises_with_category(monkeypatch):
 
 
 def test_anthropic_effort_is_sent_as_output_config(monkeypatch):
-    # #744: effort is the only depth control on Sonnet 5.5, and the API
-    # default is `high` — omitting it is not "no thinking".
+    # #744: effort is the only depth control on Sonnet 5.6, and the API
+    # default is `medium` — omitting it is not "no thinking".
     backend = AnthropicBackend(
         api_key="sk-ant", base_url="https://api.example.com/v1", effort="low"
     )

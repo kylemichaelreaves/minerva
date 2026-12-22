@@ -352,7 +352,10 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
     )
     pb.add_argument(
         "--llm-model",
-        help="Model name (default: claude-sonnet-5-5 for anthropic; gpt-4o-mini for openai; llama3.1 for ollama).",
+        help=(
+            f"Model name (default: {llm_mod.DEFAULT_ANTHROPIC_MODEL} for anthropic; "
+            "gpt-4o-mini for openai; llama3.1 for ollama)."
+        ),
     )
     pb.add_argument(
         "--llm-effort",

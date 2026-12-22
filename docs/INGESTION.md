@@ -623,7 +623,7 @@ Cost: zero API calls. Wall time: 1-5 min on the standard machine.
 
 ```bash
 uv run minerva refs build --strategy llm-verify \
-    --llm-backend anthropic --llm-model claude-sonnet-5-5 \
+    --llm-backend anthropic --llm-model claude-sonnet-5-6 \
     --max-llm-calls 700  # bump if many candidates
 ```
 
@@ -743,7 +743,7 @@ scripts/snapshot-db.sh pre-<author>-refs
 .venv/bin/minerva refs build --strategy rules --source-author <NewAuthor>
 .venv/bin/minerva refs build --strategy embed-verify
 .venv/bin/minerva refs build --strategy llm-verify \
-    --llm-backend anthropic --llm-model claude-sonnet-5-5 \
+    --llm-backend anthropic --llm-model claude-sonnet-5-6 \
     --batch-size 20 --max-llm-calls 500
 ```
 
@@ -757,12 +757,14 @@ scripts/snapshot-db.sh pre-<author>-refs
 - llm-verify sends `output_config.effort: low` unless `--llm-effort`
   says otherwise. On Sonnet 5.5 the judge spends no thinking tokens at
   any effort, and `low` agrees with `high` as often as `high` agrees
-  with itself (#744).
+  with itself (#744). The default model is now Sonnet 5.6, where neither
+  result has been re-measured, so its verdicts may differ.
 
 Cost guide, measured on Sonnet 5.5 ($2/M input, $10/M output) in #744:
 **about $0.0015 per row** at `--batch-size 10`. A 10-row call averaged
 3,858 uncached + 611 cache-read input tokens and 670 output tokens at
-`low`, so input is about half the bill. `high` adds about 3%. The ranges
+`low`, so input is about half the bill. `high` adds about 3%. Sonnet 5.6 has the
+same per-token prices, but its token counts here are unmeasured. The ranges
 below are that per-row figure times the row count; they are not separate
 measurements:
 
