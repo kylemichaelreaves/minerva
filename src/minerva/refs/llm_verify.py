@@ -62,7 +62,8 @@ from .constants import NOT_HUMAN_CURATED, SOURCE_AUTHOR
 # thinking tokens at every level, and `low` agreed with `high` on 94.8%
 # of verdicts against 94.4% for `high` re-run against itself. `low` costs
 # nothing in quality and trims output ~8%; pinning it also stops the
-# route from following whatever the API default becomes.
+# route from following whatever the API default becomes. The default model
+# is now Sonnet 5.6, and the sweep has not been repeated on it.
 LLM_VERIFY_DEFAULT_EFFORT = "low"
 
 # Reference-type vocabulary the LLM is allowed to return. Mirrors the

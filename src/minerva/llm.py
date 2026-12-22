@@ -281,7 +281,7 @@ class OpenAIBackend(LLMBackend):
                 resp.close()
 
 
-DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-6"
 
 # Models that reject a non-default `temperature` / `top_p` / `top_k` with a
 # 400. Callers still pass a temperature (it matters for OpenAI/Ollama); the
@@ -301,8 +301,11 @@ def _accepts_temperature(model: str) -> bool:
     return not model.startswith(_NO_SAMPLING_PARAM_MODELS)
 
 
-# Values for the Messages API's `output_config.effort`. On Sonnet 5.5 it
-# is the only control on thinking depth; leaving it unset means `high`.
+# Values for the Messages API's `output_config.effort`. On Sonnet 5.6 it
+# is the only control on thinking depth. Leaving it unset takes the model's
+# own default: `medium` on Sonnet 5.6, `high` on Sonnet 5.5 and 4.6.
+# `make_backend` doesn't fill one in, because Haiku 4.5 and Sonnet 4.5
+# reject the field with a 400.
 EFFORT_LEVELS: tuple[str, ...] = ("low", "medium", "high", "xhigh", "max")
 
 
@@ -389,7 +392,7 @@ class AnthropicBackend(LLMBackend):
             if self.enable_prompt_cache:
                 # Mark the system block ephemeral. Only engages caching
                 # above the model's minimum cacheable prefix (512 tokens
-                # on Sonnet 5.5, 1024 on Sonnet 4.6); below that the
+                # on Sonnet 5.6, 1024 on Sonnet 4.6); below that the
                 # directive is silently ignored by the API.
                 body_dict["system"] = [
                     {
