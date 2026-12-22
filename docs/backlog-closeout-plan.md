@@ -5484,9 +5484,22 @@ docstring.
 60 added (Renan 49, Spinoza 11). All 60 are chapter-only, on the Greek
 psalm.
 
-**Live window owed after merge:** snapshot, `refs build --strategy rules
---prune --rescan-all` for Renan and Spinoza, then `llm-verify --after-id`
-on the 60 new rows.
+**Live window, run 2026-12-22.** Snapshot
+`20261222T000621Z-pre-14i-ter`: quick_check ok, 65,586 xrefs, max id 86531.
+`refs build --strategy rules --prune --rescan-all` added Renan → Sacy 49
+and Spinoza → Vulgate 11, pruned 0, and a re-run was idempotent (0 new).
+`llm-verify --after-id 86531` promoted 60/60 in 6 calls. 65,646 xrefs
+after, and 0 older rows changed on any column against the snapshot.
+
+The window's first pass ran from the worktree without `--db` and scanned
+0 chunks: the CLI defaults to `data/index.sqlite` relative to the working
+directory, and the worktree holds an empty gitignored one.
+`MINERVA_DATA_DIR` does not change that default. Pass `--db` explicitly.
+Filed as #1032.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14s refs build wrong-DB guard | #1032 | 1 | a silent 0-chunk run exits 0 |
 
 | batch | issues | n | why |
 |---|---|---:|---|
