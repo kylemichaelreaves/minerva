@@ -5504,3 +5504,33 @@ Filed as #1032.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14i-quater Psalms verse map | #1029 | 1 | needs a published versification source; Renan's half also needs #1027 |
+
+### 14s refs build and verify scoping (2026-12-22)
+
+#1032, #1011 and #1005 close: three small gaps in the same CLI, with no
+live window and no paid pass owed. #1025 (an owner decision) and #1015 (81
+rules to triage first) were left out.
+
+**#1032, CORRECTED.** `refs build` exits 2, under every strategy, when the
+index is missing, holds no chunks, or holds none for `--source-author`. The
+issue proposed failing on a scanned count of 0 under `--rescan-all`, but an
+author with no rule module scans 0 by design, so the guard asks the DB for
+chunks instead. The default path also follows the checkout the package runs
+from, not the working directory. Whether it should honour
+`MINERVA_DATA_DIR` is now #1034.
+
+**#1011, CONFIRMED.** `--source-method` (repeatable) scopes llm-verify to
+the named tiers, with its own `--resume` checkpoint. Naming `rule_strong`
+includes it without `--include-strong`. Making `embed_only` opt-in was the
+other option; it would have changed what existing runs select. Selection on
+the live index, read-only, short chunks included: Spinoza 1,253
+`embed_only` by default, 3 rows under the two rule tiers; Aquinas 34,225
+against 2,765.
+
+**#1005, CORRECTED (no backfill).** Pass A's lexical branch now records
+`curated_by='embed'` and `curated_at`. The live index has 0 `rule+embed`
+rows where the issue counted 116, so there is nothing to backfill.
+
+| batch | issues | n | why |
+|---|---|---:|---|
+| 14s-bis CLI data-path defaults | #1034 | 1 | an owner decision: honouring the variable also redirects `index --reset`, which unlinks its target |

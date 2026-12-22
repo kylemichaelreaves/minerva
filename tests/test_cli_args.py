@@ -324,8 +324,36 @@ def test_refs_llm_verify_passes_max_rows_through(tmp_path, monkeypatch):
             "4",
             "--after-id",
             "9",
+            "--source-method",
+            "rule_weak",
+            "--source-method",
+            "rule_strong",
         ]
     )
     assert _build_llm_verify(args) == 0
     assert seen["max_rows"] == 4
     assert seen["after_id"] == 9
+    assert seen["source_methods"] == ["rule_weak", "rule_strong"]
+
+
+@pytest.mark.parametrize(
+    ("flags", "named"),
+    [
+        (["--strategy", "rules"], "llm-verify"),
+        (["--strategy", "embed-verify"], "llm-verify"),
+        (["--strategy", "llm-verify", "--rejudge-blind"], "--rejudge-blind"),
+    ],
+)
+def test_refs_build_source_method_where_it_selects_nothing_exits_2(tmp_path, capsys, flags, named):
+    """#1011: the filter is llm-verify's, and a blind re-judge reads only
+    ``rule+embed+llm`` rows, so there it could only ever match nothing."""
+    from minerva.cli.refs.build import cmd_refs_build
+
+    db = tmp_path / "never-created.db"
+    args = build_parser().parse_args(
+        ["refs", "build", *flags, "--source-method", "rule_weak", "--db", str(db)]
+    )
+    assert cmd_refs_build(args) == 2
+    err = capsys.readouterr().err
+    assert "--source-method" in err and named in err
+    assert not db.exists()

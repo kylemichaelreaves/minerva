@@ -418,7 +418,9 @@ def verify_quoted_references(
                     "SET confidence = ?, "
                     "    source_method = 'rule+embed', "
                     "    target_chunk_id = ?, "
-                    "    curator_note = ? "
+                    "    curator_note = ?, "
+                    "    curated_by = 'embed', "
+                    "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
                     "WHERE id = ?",
                     (
                         0.98 if lex.exact else 0.90,

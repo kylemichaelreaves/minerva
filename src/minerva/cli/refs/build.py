@@ -45,6 +45,7 @@ import argparse
 import sqlite3
 import sys
 from collections import defaultdict
+from contextlib import closing
 
 from ...refs import embed_verify as refs_embed_verify
 from ...refs import llm_verify as refs_llm_verify
@@ -52,10 +53,25 @@ from ...refs import rules as refs_rules
 from ..terms._io import _open
 
 
-def _rules_only_flag_misused(args: argparse.Namespace) -> str | None:
-    """Name the rules-only flag passed with a verify strategy, if any."""
-    if args.strategy == "rules":
+def _source_method_misused(args: argparse.Namespace) -> str | None:
+    """Refuse ``--source-method`` where it could only select nothing."""
+    if not getattr(args, "source_method", None):
         return None
+    if args.strategy != "llm-verify":
+        return f"--source-method applies to --strategy llm-verify only, not {args.strategy}."
+    if getattr(args, "rejudge_blind", False):
+        return (
+            "--source-method cannot narrow --rejudge-blind, which reads only "
+            "rows llm-verify already judged (rule+embed+llm)."
+        )
+    return None
+
+
+def _flag_misused(args: argparse.Namespace) -> str | None:
+    """Name the flag passed with a strategy that does not read it, if any."""
+    misuse = _source_method_misused(args)
+    if misuse or args.strategy == "rules":
+        return misuse
     if getattr(args, "limit", None) is not None:
         # #572: neither verify strategy reads --limit, so it bounded
         # nothing while reading as a cost control.
@@ -70,10 +86,31 @@ def _rules_only_flag_misused(args: argparse.Namespace) -> str | None:
     return None
 
 
+def _nothing_in_scope(args: argparse.Namespace) -> str | None:
+    """Say why ``--db`` holds nothing for this run to read, if it doesn't.
+
+    A wrong DB or a misspelt author otherwise prints the same clean "0 new
+    rows" a correct re-run does (#1032). This asks the DB for chunks rather
+    than checking the scanned count afterwards, because scanning 0 is
+    legitimate when every chunk is current or the author has no rules.
+    """
+    if not args.db.exists():
+        # Checked first: opening a missing path would create an empty index.
+        return f"no index at {args.db} — pass --db."
+    sql, params = "SELECT 1 FROM chunks_full", []
+    if args.source_author is not None:
+        sql, params = f"{sql} WHERE author = ?", [args.source_author]
+    with closing(_open(args)) as conn:
+        if conn.execute(f"{sql} LIMIT 1", params).fetchone():
+            return None
+    whose = "" if args.source_author is None else f" for author {args.source_author!r}"
+    return f"no chunks{whose} in {args.db} — wrong --db, or a misspelt --source-author?"
+
+
 def cmd_refs_build(args: argparse.Namespace) -> int:
-    misuse = _rules_only_flag_misused(args)
-    if misuse:
-        print(misuse, file=sys.stderr)
+    refusal = _flag_misused(args) or _nothing_in_scope(args)
+    if refusal:
+        print(refusal, file=sys.stderr)
         return 2
     if args.strategy == "embed-verify":
         return _build_embed_verify(args)
@@ -423,6 +460,7 @@ def _build_llm_verify(args: argparse.Namespace) -> int:
         rejudge_blind=getattr(args, "rejudge_blind", False),
         max_rows=getattr(args, "max_rows", None),
         after_id=getattr(args, "after_id", None),
+        source_methods=getattr(args, "source_method", None),
     )
     print(
         f"\nllm-verify done: "

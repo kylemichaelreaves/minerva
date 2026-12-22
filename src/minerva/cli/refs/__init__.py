@@ -271,8 +271,8 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
             "meta.refs.llm_verify.last_row_id checkpoint instead of "
             "starting from the top. Useful for picking up after the "
             "--max-llm-calls budget was exhausted. A run narrowed by "
-            "--source-author, --source-work, --target-author or "
-            "--min-confidence keeps its own checkpoint per scope (#802)."
+            "--source-author, --source-work, --target-author, "
+            "--min-confidence, --after-id or --source-method keeps its own checkpoint per scope (#802)."
         ),
     )
     pb.add_argument(
@@ -407,8 +407,19 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         help=(
             "[--strategy llm-verify only] Judge only rows with id above this "
             "one: the rows a rules window inserted, using the pre-window "
-            "snapshot's max(id). Rule tiers and allusion rows inserted earlier "
-            "are left out, which no other scope can do (#1011)."
+            "snapshot's max(id). Rows inserted earlier are left out, whatever "
+            "their tier; --source-method selects by tier instead (#1011)."
+        ),
+    )
+    pb.add_argument(
+        "--source-method",
+        action="append",
+        choices=("rule_strong", "rule_weak", "rule+embed", "embed_only"),
+        help=(
+            "[--strategy llm-verify only] Judge only rows from this detection "
+            "tier; repeat for several. Naming rule_strong includes it without "
+            "--include-strong. Use it to verify an author's rule rows without "
+            "paying for their embed_only allusion backlog (#1011)."
         ),
     )
     pb.add_argument(

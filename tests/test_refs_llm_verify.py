@@ -1312,3 +1312,65 @@ class TestAfterId:
             populated_db, backend, skip_short_chunks=False, after_id=ids[1], resume=True
         )
         assert _examined_ids(backend) == ids[4:]
+
+
+class TestSourceMethods:
+    """`source_methods` (#1011): judge only the named detection tiers."""
+
+    @staticmethod
+    def _seed_tiers(conn: sqlite3.Connection) -> dict[str, int]:
+        tiers = ("rule_strong", "rule_weak", "rule+embed", "embed_only")
+        ids = dict(zip(tiers, _seed_rows(conn, len(tiers)), strict=True))
+        for tier, rid in ids.items():
+            conn.execute("UPDATE cross_references SET source_method = ? WHERE id = ?", (tier, rid))
+        conn.commit()
+        return ids
+
+    def test_only_the_named_tier_is_judged(self, populated_db: sqlite3.Connection) -> None:
+        ids = self._seed_tiers(populated_db)
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(
+            populated_db, backend, skip_short_chunks=False, source_methods=("rule_weak",)
+        )
+        assert _examined_ids(backend) == [ids["rule_weak"]]
+
+    def test_naming_rule_strong_overrides_the_default_skip(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = self._seed_tiers(populated_db)
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(
+            populated_db,
+            backend,
+            skip_short_chunks=False,
+            source_methods=("rule_weak", "rule_strong"),
+        )
+        assert _examined_ids(backend) == [ids["rule_strong"], ids["rule_weak"]]
+
+    def test_without_the_filter_the_default_scope_is_unchanged(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = self._seed_tiers(populated_db)
+        backend = _CapturingBackend()
+        llm_verify.verify_rows_with_llm(populated_db, backend, skip_short_chunks=False)
+        assert _examined_ids(backend) == [ids["rule_weak"], ids["rule+embed"], ids["embed_only"]]
+
+    def test_a_tier_scope_leaves_the_global_checkpoint_alone(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        ids = self._seed_tiers(populated_db)
+        llm_verify._write_checkpoint(populated_db, ids["rule_strong"])
+        llm_verify.verify_rows_with_llm(
+            populated_db,
+            _CapturingBackend(),
+            skip_short_chunks=False,
+            source_methods=("embed_only",),
+        )
+        assert llm_verify._read_checkpoint(populated_db) == ids["rule_strong"]
+
+    def test_the_checkpoint_scope_ignores_order_and_repeats(self) -> None:
+        def key(*methods: str) -> str:
+            return llm_verify._checkpoint_key(rejudge_blind=False, source_methods=methods)
+
+        assert key("rule_weak", "rule_strong") == key("rule_strong", "rule_weak", "rule_weak")
+        assert key("rule_weak") != key("rule_strong")
