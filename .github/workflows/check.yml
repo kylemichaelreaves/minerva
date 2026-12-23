@@ -507,7 +507,9 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: playwright-trace
-          path: web/test-results/
+          path: |
+            web/test-results/
+            web/test-results-storybook/
           retention-days: 14
 
   # Gzipped size of each built asset, compared with the last build on main

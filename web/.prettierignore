@@ -12,6 +12,7 @@ coverage/
 # local `npm run test:browser` run still leaves it on disk for Prettier
 # to trip on.
 test-results/
+test-results-storybook/
 playwright-report/
 
 # Codegen-owned: `data/authors/manifest.yaml` owns blocks inside these two,

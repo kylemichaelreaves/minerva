@@ -206,3 +206,17 @@ def test_verse_without_content_elements_is_skipped(tmp_path: Path) -> None:
     """
     chunks = _parse(tmp_path, body)
     assert [c.section for c in chunks] == ["Gen 1:2"]
+
+
+def test_spacing_breathings_join_their_capitals(tmp_path: Path) -> None:
+    # #1013: Swete's files print a capital's breathing as its own character,
+    # sometimes as a quotation mark (Num 26, Exod 3:17).
+    body = """
+      <div type="textpart" subtype="chapter" n="26">
+        <div type="textpart" subtype="verse" n="5">
+          <p>᾿Ισραὴλ ῾Ρουβήν· καὶ ’Ιεβουσαῖον ἀλλ᾿ ἐγώ</p>
+        </div>
+      </div>
+    """
+    chunks = _parse(tmp_path, body, book_title="Numbers")
+    assert [c.text for c in chunks] == ["Ἰσραὴλ Ῥουβήν· καὶ Ἰεβουσαῖον ἀλλ᾿ ἐγώ"]

@@ -37,6 +37,7 @@ from minerva.tei import (
     text_excluding,
 )
 
+from ..textnorm import compose_capital_breathings
 from ..xml_safe import parse as _parse_xml
 
 _NS = {"tei": "http://www.tei-c.org/ns/1.0"}
@@ -158,6 +159,9 @@ def parse_file(
         # re-ingests because it's content-derived.
         text = _norm_text(" ".join(_text_of(p) for p in content))
         text = _norm_text(_STRAY_SIGLA_RE.sub("", text))
+        # Swete prints no quotation marks, so a quote before a capital is
+        # its breathing (#1013).
+        text = compose_capital_breathings(text, quotes_are_breathings=True)
         if not text:
             continue
         section = f"{book_abbr} {chapter}:{verse}"

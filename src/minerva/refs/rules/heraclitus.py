@@ -22,12 +22,11 @@ forms the fragments share with Attic, use the shared tuples. ``Ἡσιόδωι``
 is left out on purpose: its one occurrence is a Plutarch quotation inside
 the apparatus.
 
-Two ``grc`` rules fire 0 times today, and the cause is the OCR, not the
-text. B 56 and B 105 name Homer as ``"Ounpwi``/``"Ounpov`` (#1014), and
-B 42 has ``᾿Αρχίλοχον`` with a spacing breathing mark (#1013). Their
-``deu`` twins fire, so every edge is still found, and the Greek rules
-start matching once the text is repaired. Until then ``silent_rules`` in
-manifest.yaml lists them (#1015).
+The ``grc`` Homer rule fires 0 times today, and the cause is the OCR, not
+the text: B 56 and B 105 name him as ``"Ounpwi``/``"Ounpov`` (#1014). Its
+``deu`` twin fires, so every edge is still found, and the Greek rule starts
+matching once the text is repaired. Until then ``silent_rules`` in
+manifest.yaml lists it (#1015).
 
 Every rule is ``rule_weak``, so llm-verify judges the rows. There are
 about two dozen, and ``rule_strong`` rows are never verified (#1011).

@@ -414,6 +414,18 @@ class TestLineNumbersVersusApparatus:
         for piece in ("εὐστέρνοις", "Νήστιδος", "Wilamowitz", "κλεψύδραις"):
             assert piece in joined
 
+    def test_spacing_breathings_join_their_capitals(self, tmp_path: Path) -> None:
+        # #1013, in the fragment and in its apparatus.
+        page = _PAGE.replace("Νήστιδος", "᾿Αφροδίτης")
+        raw = _editorial(_parse(tmp_path, page))
+        assert "Ἀφροδίτης" in raw
+        assert "᾿" not in raw
+        src = tmp_path / "b42.txt"
+        src.write_text(
+            _SYNTHETIC.replace("διὸ δεῖ ἕπεσθαι", "διὸ δεῖ ᾿Αρχίλοχον ἕπεσθαι"), encoding="utf-8"
+        )
+        assert "Ἀρχίλοχον" in _body(list(presocratic.parse_file(src)), "22 B 2", "grc")
+
     def test_editorial_chunk_ids_are_distinct_from_body(self, tmp_path: Path) -> None:
         chunks = _parse(tmp_path, _PAGE)
         ids = [c.chunk_id for c in chunks]

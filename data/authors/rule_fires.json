@@ -127,8 +127,8 @@
       }
     },
     "Epictetus": {
-      "chars": 1159005,
-      "chunks": 3257,
+      "chars": 1158977,
+      "chunks": 3285,
       "fingerprint": "26b118a8887b2ba414ea403587a25434ff88a4182b9a7f0be45cc83d95ce95ad",
       "fires": {
         "epictetus_chrysippus": 56,
@@ -192,12 +192,12 @@
       }
     },
     "Heraclitus": {
-      "chars": 59063,
+      "chars": 59060,
       "chunks": 318,
       "fingerprint": "8787ffb2b9fb8ec24536c62b817ebb450bdcabcbfa88d93d0fa4ae30b2419819",
       "fires": {
         "heraclitus_archilochus_deu": 1,
-        "heraclitus_archilochus_grc": 0,
+        "heraclitus_archilochus_grc": 1,
         "heraclitus_bias_deu": 1,
         "heraclitus_bias_grc": 1,
         "heraclitus_hecataeus_deu": 1,
@@ -379,7 +379,7 @@
       }
     },
     "Origen": {
-      "chars": 2362681,
+      "chars": 2362680,
       "chunks": 1581,
       "fingerprint": "d771e73afa25f3caa4305c3b299ae55933e08de34149c47f0df518a61543174c",
       "fires": {
@@ -498,7 +498,7 @@
       }
     },
     "Xenophanes": {
-      "chars": 22602,
+      "chars": 22593,
       "chunks": 96,
       "fingerprint": "2df4780ab6d7972bd02a5b6e09d2917701ccfc6b0c25a79ab9e53092caf444d3",
       "fires": {

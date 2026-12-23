@@ -79,6 +79,7 @@ from typing import NamedTuple
 
 from minerva.authors.presocratic_works import _PHASE_1, find_by_chapter_heading
 from minerva.tei import Chunk, _make_chunk_id, _norm_text
+from minerva.textnorm import compose_capital_breathings
 
 # A fragment's number and letter: (67, "a") is DK B 67a, (67, "") is B 67.
 FragKey = tuple[int, str]
@@ -1473,7 +1474,7 @@ def _emit_chapter_chunks(
         if n in greek_buf:
             raw = " ".join(greek_buf[n])
             source_cite, body = _strip_source_citation(_dehyphenate(raw))
-            text = unicodedata.normalize("NFC", body)
+            text = compose_capital_breathings(unicodedata.normalize("NFC", body))
             if text:
                 yield Chunk(
                     chunk_id=_make_chunk_id(
@@ -1556,6 +1557,7 @@ def _editorial_chunk(
     work_title = f"Fragments (DK {dk_mod})"
     # Never empty: every line reaching the apparatus was stripped non-empty.
     text = unicodedata.normalize("NFC", _norm_text(_dehyphenate(" ".join(lines))))
+    text = compose_capital_breathings(text)
     yield Chunk(
         chunk_id=_make_chunk_id(
             source_file, work_title, "grc", str(dk_mod), section, "editorial", text[:120]
