@@ -5766,3 +5766,51 @@ kept, 1 rejected. No other row changed.
   wrong, not 53. A space alone cannot tell the two readings apart.
 - **Two corrected rows were not added** (1 Maccabees). The duplicate check has
   no locator in its key: #1052.
+
+### 14z Parser residue: notes, page heads, Book I, Anaxagoras B 20 (2026-12-23)
+
+#796, #817, #819 and #820 close. All four change text or labels, so ids churn
+and the fixes reach the index only through a re-ingest.
+
+**#796, CORRECTED (extent and fix).** `book` had not only B 20's opening words
+but 2,001 characters, about two thirds of the fragment: the citation ran to the
+first pair of Greek tokens, a name deep in the German. The opening words
+themselves (`Und alle Menschen`) were in no chunk at all, because the router
+drops a text-column line that is neither Greek nor Latin. The proposed fix
+applied only to a line with no Greek, and B 20 has some. The text now starts
+after the bracket that ends the reference. Melissos B 12 and Anaxagoras B 23
+have the same shape and are fixed with it. Both latent items are fixed too.
+
+**#817, CORRECTED (count).** 6 labels in 4 files are blanked in a real parse
+(*Leviathan*, *Academica*, *De Re Publica*, *Tusculans*), not up to 18 in 7.
+*De Re Publica* and *Tusculans* Book I now read `Book I, XII` like Book II.
+
+**#819, CORRECTED (effect).** The page heads were not only glued into text:
+six had been taken as section titles and labelled the 212 chunks after them.
+A title that is also a real heading (`folio_titles`) is now a page head only
+with a folio after it, so the real `INTRODUCTION` stays. 67 lines dropped, all
+read.
+
+**#820, CONFIRMED, and its own example needed more.** `i. .Marc, vi, 3.` has a
+mangled marker, which the issue's count left out. A marker inside an open note
+now opens the next one if the line above ended a sentence and what follows is
+not a bare number (`XII, / 84.`, `t. / 1. 1, p. 125`). 190 splits (185 Renan, 5
+Gobineau), all read; 39 markers stay joined, of which about nine are probably
+real notes.
+
+**Measured**, every corpus these parsers read, main against the branch:
+
+| corpus | chunks | ids that change |
+|---|---|---|
+| Renan | 11,985 → 12,160 | 4,356 |
+| Cicero (English) | 6,816 | 452 |
+| Gobineau | 4,179 → 4,184 | 246 |
+| Presocratics | 978 | 4 |
+| Hobbes (English) | 3,568 | 1 |
+
+No text is lost outside the 67 page heads and the stray `or`. All other corpora
+are identical.
+
+**Live window owed, not approved:** snapshot, re-ingest of the five corpora
+with the derived tables preserved, `refs build`, and llm-verify on new rows.
+The Cicero locators change shape, so check citations that target them.

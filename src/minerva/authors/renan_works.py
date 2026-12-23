@@ -49,6 +49,7 @@ def _renan_work(code: str, title: str, year: str, filename: str) -> CorpusWork:
         # Renan's footnotes are his own (#732).
         footnote_remarks=True,
         ocr_reflow_notes=True,
+        ocr_reflow_folio_titles=_OCR_FOLIO_HEADS,
     )
 
 
@@ -61,6 +62,9 @@ _OCR_HEADS = (
     "L'Antéchrist",
     "Vie de Jésus",
 )
+#: Heads that are also headings when they stand alone (#819). Listing them
+#: above would drop the real `INTRODUCTION` of two volumes.
+_OCR_FOLIO_HEADS = ("Introduction", "Autonomie juive", "Vie de Jésus")
 
 
 WORKS: tuple[CorpusWork, ...] = (

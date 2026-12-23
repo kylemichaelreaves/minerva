@@ -93,6 +93,9 @@ class CorpusWork:
     #: Measured on Renan's scans only; ungated they move Gobineau and
     #: Boulainvilliers text. Changes text, so ids.
     ocr_reflow_notes: bool = False
+    # Titles that are a running head only with a folio after them, because
+    # they are also real headings when they stand alone (#819).
+    ocr_reflow_folio_titles: tuple[str, ...] = ()
     # Front-matter headings to capture under `locator="section"`. The
     # default §-splitter drops everything before the first `§N` marker,
     # which silently loses Hegel's own Preface / Introduction in

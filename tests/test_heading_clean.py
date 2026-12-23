@@ -377,3 +377,15 @@ def test_merge_continuation_headings_still_joins_distinct_continuations():
     merged = corpus_parse._merge_continuation_headings(text, matches)
     assert len(merged) == 1
     assert merged[0][2] == "First Part of a Wrapped Heading Second Part of Same Heading"
+
+
+@pytest.mark.parametrize("label", ["Book I", "Book V", "Part I", "Part V", "BOOK I", "Buch I"])
+def test_a_numbered_division_is_not_too_short(label):
+    """`Book I` was blanked and `Book II` kept, by one letter (#817)."""
+
+    assert corpus_parse._is_label_too_short(label) is False
+
+
+@pytest.mark.parametrize("label", ["Ed Od", "Int on", "IL", "Bo I", "Boo"])
+def test_fragments_are_still_too_short(label):
+    assert corpus_parse._is_label_too_short(label) is True
