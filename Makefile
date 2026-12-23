@@ -356,7 +356,7 @@ post-ingest:
 	$(call snapshot_db,pre-post-ingest)
 	$(POIETES) embed --lang any
 	for lang in $(LEMMA_LANGS); do $(POIETES) terms lemmatize --lang $$lang --skip-aggregate || exit 1; done
-	$(POIETES) terms aggregate-lemmas
+	$(POIETES) terms aggregate-lemmas --changed-only
 	$(POIETES) refs build --strategy rules $(POST_INGEST_SCOPE)
 	$(POIETES) refs build --strategy embed-verify
 ifdef LLM_CALLS

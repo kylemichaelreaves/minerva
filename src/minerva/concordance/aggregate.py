@@ -17,9 +17,9 @@ The ``per_work_json`` column carries the top-8 per-work breakdown
 the sparkline reads — same shape the live query was building on
 every request, now precomputed once at index time.
 
-Call ``build(conn)`` after ``minerva ingest && minerva index &&
-minerva terms lemmatize`` to refresh. Idempotent — replaces the table
-contents in one transaction.
+``build(conn)`` replaces the table contents in one transaction.
+``aggregate_refresh.refresh(conn)`` rebuilds only the works that changed
+since, and is what ``terms lemmatize`` calls (#548).
 """
 
 from __future__ import annotations
@@ -30,6 +30,57 @@ import time
 from collections import defaultdict
 
 from minerva.concordance.index_queries import _fold_initial, _lower_unicode
+
+CountsRow = tuple[str, str, str | None, str, str, int, int, str]
+
+
+def counts_row(
+    key: tuple[str, str, str], kind: str, value: str | None, per_work: dict[str, int]
+) -> CountsRow:
+    """One ``lemma_counts`` row from its per-work counts.
+
+    Equal counts are ordered by title. Left to scan order, which works made
+    the top eight depended on how the rows were read, so two correct rebuilds
+    could disagree.
+    """
+
+    lang, lemma, pos = key
+    top = sorted(per_work.items(), key=lambda kv: (-kv[1], kv[0]))[:8]
+    return (
+        lang,
+        kind,
+        value,
+        lemma,
+        pos,
+        sum(per_work.values()),
+        sum(1 for w, n in per_work.items() if w and n > 0),
+        json.dumps([{"work": w, "n": n} for w, n in top if w], ensure_ascii=False),
+    )
+
+
+def read_sources(conn: sqlite3.Connection) -> set[tuple]:
+    """What each (author, work, chunk language) looks like now: lemmatized
+    chunks, their tokens, and when the latest was done. Compared with
+    ``lemma_counts_sources`` to find the works that changed. Reads
+    ``chunk_lemma_state``, one row per chunk, and never ``chunk_lemmas``."""
+
+    return {
+        tuple(r)
+        for r in conn.execute(
+            "SELECT cf.author, cf.work, cf.lang, COUNT(*), SUM(s.token_count), "
+            "       MAX(s.lemmatized_at) "
+            "FROM chunk_lemma_state s JOIN chunks_full cf ON cf.chunk_id = s.chunk_id "
+            "GROUP BY 1, 2, 3"
+        )
+    }
+
+
+def write_sources(conn: sqlite3.Connection, sources: set[tuple]) -> None:
+    """Record what ``lemma_counts`` is being built from. Does not commit: it
+    has to land with the counts or not at all."""
+
+    conn.execute("DELETE FROM lemma_counts_sources")
+    conn.executemany("INSERT INTO lemma_counts_sources VALUES (?, ?, ?, ?, ?, ?)", sources)
 
 
 def build(conn: sqlite3.Connection, *, verbose: bool = False) -> dict[str, int]:
@@ -47,24 +98,20 @@ def build(conn: sqlite3.Connection, *, verbose: bool = False) -> dict[str, int]:
     read "~8M lemma rows … ~5s … ~10s" until then; the corpus grew 3.2x
     and the rebuild ~13x, so do not size work off the old figures.)
 
-    The end result still swaps a 16-36s read-time GROUP BY for a
-    millisecond seek. But "paid once per ``minerva index`` rather than
-    once per user request" understates it now: every ``terms lemmatize``
-    pays it too, in full, however few chunks it touched, because there
-    is no scope parameter. #548 tracks scoping it.
+    Most callers want ``aggregate_refresh.refresh``, which pays this only
+    when a large share of the corpus changed (#548).
     """
 
     t0 = time.time()
     if verbose:
         print("aggregate: rebuilding lemma_counts …")
 
-    # Wipe and rebuild — incremental updates would require tracking
-    # which chunks changed since the last build, which the ingest
-    # pipeline doesn't expose. The full rebuild is fast enough that
-    # avoiding that complexity is worth it. The DELETE opens the
-    # transaction (legacy isolation mode); the single commit/rollback
-    # below makes the swap all-or-nothing — a ~4.5M-row transaction is
-    # comfortably within SQLite's range.
+    # Read before the scan: a chunk lemmatized in between makes the record
+    # look older than the counts, so the next refresh redoes that work. The
+    # other order would mark it done without having counted it. The DELETE
+    # opens the transaction (legacy isolation mode); the single
+    # commit/rollback below makes the swap all-or-nothing.
+    sources = read_sources(conn)
     try:
         conn.execute("DELETE FROM lemma_counts")
 
@@ -75,6 +122,7 @@ def build(conn: sqlite3.Connection, *, verbose: bool = False) -> dict[str, int]:
         # memory since the three bucket dicts are independent. See
         # lemmatize-perf-plan memory.
         corpus_n, author_n, work_n = _build_all(conn, verbose=verbose)
+        write_sources(conn, sources)
         conn.commit()
     except BaseException:
         conn.rollback()
@@ -153,16 +201,7 @@ def _build_all(conn: sqlite3.Connection, *, verbose: bool) -> tuple[int, int, in
     # ── materialize + insert corpus scope ──
     if verbose:
         print("  materializing scope=corpus …")
-    corpus_rows = []
-    for (lang, lemma, pos), per_work in corpus_buckets.items():
-        total = sum(per_work.values())
-        distinct_works = sum(1 for w, n in per_work.items() if w and n > 0)
-        top = sorted(per_work.items(), key=lambda kv: -kv[1])[:8]
-        per_work_json = json.dumps(
-            [{"work": w, "n": n} for w, n in top if w],
-            ensure_ascii=False,
-        )
-        corpus_rows.append((lang, "corpus", None, lemma, pos, total, distinct_works, per_work_json))
+    corpus_rows = [counts_row(k, "corpus", None, pw) for k, pw in corpus_buckets.items()]
     _bulk_insert(conn, corpus_rows)
     corpus_n = len(corpus_rows)
     del corpus_rows, corpus_buckets
@@ -170,18 +209,10 @@ def _build_all(conn: sqlite3.Connection, *, verbose: bool) -> tuple[int, int, in
     # ── materialize + insert author scope ──
     if verbose:
         print("  materializing scope=author …")
-    author_rows = []
-    for (lang, author, lemma, pos), per_work in author_buckets.items():
-        total = sum(per_work.values())
-        distinct_works = sum(1 for w, n in per_work.items() if w and n > 0)
-        top = sorted(per_work.items(), key=lambda kv: -kv[1])[:8]
-        per_work_json = json.dumps(
-            [{"work": w, "n": n} for w, n in top if w],
-            ensure_ascii=False,
-        )
-        author_rows.append(
-            (lang, "author", author, lemma, pos, total, distinct_works, per_work_json)
-        )
+    author_rows = [
+        counts_row((lang, lemma, pos), "author", author, per_work)
+        for (lang, author, lemma, pos), per_work in author_buckets.items()
+    ]
     _bulk_insert(conn, author_rows)
     author_n = len(author_rows)
     del author_rows, author_buckets
@@ -199,10 +230,10 @@ def _build_all(conn: sqlite3.Connection, *, verbose: bool) -> tuple[int, int, in
     # to check first.
     if verbose:
         print("  materializing scope=work …")
-    work_rows = []
-    for (lang, work, lemma, pos), total in work_buckets.items():
-        per_work_json = json.dumps([{"work": work, "n": total}], ensure_ascii=False)
-        work_rows.append((lang, "work", work, lemma, pos, total, 1, per_work_json))
+    work_rows = [
+        counts_row((lang, lemma, pos), "work", work, {work: total})
+        for (lang, work, lemma, pos), total in work_buckets.items()
+    ]
     _bulk_insert(conn, work_rows)
     work_n = len(work_rows)
     del work_rows, work_buckets
@@ -215,7 +246,7 @@ _INSERT_BATCH = 5000
 
 def _bulk_insert(
     conn: sqlite3.Connection,
-    rows: list[tuple[str, str, str | None, str, str, int, int, str]],
+    rows: list[CountsRow],
 ) -> None:
     """Insert in fixed-size batches to keep the prepared-statement bind
     buffer bounded. Deliberately does NOT commit — all three scope

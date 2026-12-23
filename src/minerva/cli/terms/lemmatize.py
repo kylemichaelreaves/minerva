@@ -23,6 +23,7 @@ import sys
 import time
 
 from ...block_types import APPARATUS_TYPES
+from ...corpus_registry import CORPORA, corpus_authors
 from ...lemmatize import (
     SUPPORTED_LANGUAGES as _SUPPORTED,
 )
@@ -66,37 +67,18 @@ def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
         )
         return 2
 
+    try:
+        authors = _corpora_authors(getattr(args, "corpora", ""))
+    except ValueError as exc:
+        print(f"lemmatize: {exc}", file=sys.stderr)
+        return 2
+
     conn = _open(args)
     try:
-        # Build the candidate-chunk query. `chunks_full` includes
-        # work_id / edition_id / corpus, so filtering by edition or
-        # by language stays a clean WHERE clause.
-        where: list[str] = ["cf.lang = ?"]
-        params: list[object] = [lang]
-        if args.edition_id is not None:
-            where.append("cf.edition_id = ?")
-            params.append(args.edition_id)
         # Editorial apparatus is the translator's or editor's text, and
         # counting it credits the author with it (#674).
-        purged = _purge_apparatus(conn, args)
-        where.append(_NOT_APPARATUS_SQL)
-        params.extend(APPARATUS_TYPES)
-        if not args.all:
-            # Skip chunks already ATTEMPTED at their current text —
-            # not merely chunks that produced output. Keying this on
-            # chunk_lemmas (as it was until #263) meant a chunk yielding
-            # no valid lemma wrote no row, was never recorded, and came
-            # back as a candidate on every subsequent pass forever: 859
-            # of them across eng/fra/deu/grc. The hash comparison is
-            # what catches a chunk whose text changed under a stable
-            # chunk_id — see `sqlite_util.text_hash`.
-            register_text_hash(conn)
-            where.append(
-                "NOT EXISTS (SELECT 1 FROM chunk_lemma_state s "
-                " WHERE s.chunk_id = cf.chunk_id "
-                "   AND s.text_hash = text_hash(cf.text))"
-            )
-        where_clause = " AND ".join(where)
+        _purge_apparatus(conn, args, authors)
+        where_clause, params = _candidate_filter(conn, args, authors)
         count_sql = "SELECT COUNT(*) FROM chunks_full cf WHERE " + where_clause
         select_sql = (
             "SELECT cf.chunk_id, cf.text FROM chunks_full cf "
@@ -105,7 +87,7 @@ def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
         total = conn.execute(count_sql, params).fetchone()[0]
         print(f"lemmatize: {total} chunks to process for lang={lang}")
         if total == 0:
-            return _finish_without_candidates(args, conn, purged)
+            return _finish_without_candidates(args, conn)
 
         if args.dry_run:
             # Tokenise the first few chunks just to confirm the model
@@ -336,7 +318,60 @@ _APPARATUS_SLOTS = ", ".join("?" for _ in APPARATUS_TYPES)
 _NOT_APPARATUS_SQL = f"(cf.block_type IS NULL OR cf.block_type NOT IN ({_APPARATUS_SLOTS}))"
 
 
-def _purge_apparatus(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
+def _candidate_filter(
+    conn: sqlite3.Connection, args: argparse.Namespace, authors: tuple[str, ...]
+) -> tuple[str, list[object]]:
+    """The WHERE clause, and its parameters, naming the chunks to process.
+    `chunks_full` includes edition_id / corpus, so each scope is one term."""
+
+    where: list[str] = ["cf.lang = ?", _NOT_APPARATUS_SQL]
+    params: list[object] = [args.lang, *APPARATUS_TYPES]
+    if args.edition_id is not None:
+        where.append("cf.edition_id = ?")
+        params.append(args.edition_id)
+    if authors:
+        where.append(f"cf.corpus IN ({_slots(authors)})")
+        params.extend(authors)
+    if not args.all:
+        # Skip chunks already ATTEMPTED at their current text — not merely
+        # chunks that produced output. Keying this on chunk_lemmas (as it
+        # was until #263) meant a chunk yielding no valid lemma wrote no
+        # row, was never recorded, and came back as a candidate on every
+        # subsequent pass forever: 859 of them across eng/fra/deu/grc. The
+        # hash comparison is what catches a chunk whose text changed under
+        # a stable chunk_id — see `sqlite_util.text_hash`.
+        register_text_hash(conn)
+        where.append(
+            "NOT EXISTS (SELECT 1 FROM chunk_lemma_state s "
+            " WHERE s.chunk_id = cf.chunk_id "
+            "   AND s.text_hash = text_hash(cf.text))"
+        )
+    return " AND ".join(where), params
+
+
+def _slots(values: tuple[str, ...]) -> str:
+    return ", ".join("?" for _ in values)
+
+
+def _corpora_authors(csv: str) -> tuple[str, ...]:
+    """The ``chunks_full.corpus`` values for a CSV of corpus slugs.
+
+    That column holds the lowercased author, not the slug, and for seven
+    corpora the two differ (``kjv`` is ``king james bible``): filtering on
+    the slug would match nothing and exit 0. An unknown slug raises.
+    """
+
+    slugs = [s.strip() for s in (csv or "").split(",") if s.strip()]
+    known = {entry.id for entry in CORPORA}
+    unknown = sorted(set(slugs) - known)
+    if unknown:
+        raise ValueError(f"unknown corpus {', '.join(unknown)} (known: {', '.join(sorted(known))})")
+    return tuple(dict.fromkeys(a for slug in slugs for a in corpus_authors(slug)))
+
+
+def _purge_apparatus(
+    conn: sqlite3.Connection, args: argparse.Namespace, authors: tuple[str, ...] = ()
+) -> int:
     """Delete the lemma rows, and the attempt markers, of every apparatus
     chunk in this pass's scope. Returns the number of rows deleted; a dry
     run deletes nothing.
@@ -357,6 +392,9 @@ def _purge_apparatus(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
     if edition_id is not None:
         scope += " AND c.edition_id = ?"
         params.append(edition_id)
+    if authors:
+        scope += f" AND c.work_id IN (SELECT id FROM works WHERE LOWER(author) IN ({_slots(authors)}))"
+        params.extend(authors)
     # Joined through chunk_lemma_state, not chunk_lemmas: every attempted
     # chunk has exactly one state row, so this finds zero-token chunks too
     # and never probes the 26M-row table. The plan scans chunks and seeks
@@ -382,34 +420,30 @@ def _purge_apparatus(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
     return rows
 
 
-def _finish_without_candidates(
-    args: argparse.Namespace, conn: sqlite3.Connection, purged: int
-) -> int:
-    """Nothing left to lemmatize — but a purge alone still changes what the
-    leaderboard should count, so it still pays for the rebuild."""
+def _finish_without_candidates(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+    """Nothing left to lemmatize, but the leaderboard can still be behind: a
+    purge, a deleted work, or an earlier pass interrupted before it
+    aggregated. Finding that out costs about two seconds."""
 
-    if purged:
+    if not args.dry_run:
         _rebuild_aggregate(args, conn)
     return 0
 
 
 def _rebuild_aggregate(args: argparse.Namespace, conn: sqlite3.Connection) -> None:
-    """Rebuild the concordance aggregate table — the only consumer of
+    """Bring the concordance aggregate up to date — the only consumer of
     chunk_lemmas at read time. Skipping this would leave the leaderboard
     stale until the next manual ``aggregate-lemmas`` run.
 
-    Cost: measured 205.2s (4,487,900 rows) on 2026-09-10. This used to read
-    "~30s … dwarfed by the lemmatize pass itself", which is now wrong twice
-    over: it is ~7x that, and for a SCOPED run the relationship inverts —
-    re-lemmatising 1,176 Hegel chunks took well under a minute and then paid
-    the full 205s here, because `aggregate.build` has no scope parameter.
-    See #548.
+    Rebuilds the works that changed since the last build, not the table
+    (#548): a full rebuild costs 140-205s however few chunks were touched.
     """
 
     if getattr(args, "skip_aggregate", False):
         return
-    from ...concordance import aggregate
-    summary = aggregate.build(conn, verbose=True)
+    from ...concordance import aggregate_refresh
+
+    summary = aggregate_refresh.refresh(conn, verbose=True)
     print(
         f"aggregate-lemmas: {summary['total']:,} rows in "
         f"{summary['elapsed_seconds']:.1f}s"
