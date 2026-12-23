@@ -53,7 +53,10 @@ def _llm_retype(conn: sqlite3.Connection, row_id: int, new_type: str) -> None:
     ).fetchone()
     unit = [{"id": row[0], "reference_type": row[1], "confidence": row[2]}]
     llm_verify._apply_verdicts(
-        conn, unit, [{"id": row_id, "references": True, "type": new_type, "confidence": 0.9}]
+        conn,
+        unit,
+        [{"id": row_id, "references": True, "type": new_type, "confidence": 0.9}],
+        "judge-1",
     )
 
 

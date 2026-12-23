@@ -188,6 +188,8 @@ def _route_http_error(exc: BaseException) -> _HTTPError | None:
         return exc
     if isinstance(exc, MinervaError):
         return domain_error_to_http(exc)
+    if isinstance(exc, llm.LLMTruncatedError):
+        return _HTTPError(HTTPStatus.BAD_GATEWAY, llm.TRUNCATED_MESSAGE)
     if isinstance(exc, llm.LLMError):
         return _HTTPError(HTTPStatus.BAD_GATEWAY, "LLM backend error")
     if isinstance(exc, json.JSONDecodeError):

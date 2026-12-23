@@ -119,20 +119,24 @@ def cmd_chat(args: argparse.Namespace) -> int:
         else:
             retrieval_query = agent.build_retrieval_query(q, recent_user)
         reply_lang = None if args.reply_lang == "auto" else args.reply_lang
-        ans = agent.answer(
-            conn=conn,
-            query=q,
-            backend=backend,
-            top_k=args.top_k,
-            lang=None if args.lang == "any" else args.lang,
-            corpus=None if args.corpus == "any" else args.corpus,
-            speaker=args.speaker,
-            embedder=embedder,
-            history=history,
-            retrieval_query=retrieval_query,
-            pinned=pinned,
-            reply_lang=reply_lang,
-        )
+        try:
+            ans = agent.answer(
+                conn=conn,
+                query=q,
+                backend=backend,
+                top_k=args.top_k,
+                lang=None if args.lang == "any" else args.lang,
+                corpus=None if args.corpus == "any" else args.corpus,
+                speaker=args.speaker,
+                embedder=embedder,
+                history=history,
+                retrieval_query=retrieval_query,
+                pinned=pinned,
+                reply_lang=reply_lang,
+            )
+        except llm.LLMError as exc:
+            print(str(exc), file=sys.stderr)
+            continue
         print(agent.render_answer(ans))
         print()
         if not ans.abstained:

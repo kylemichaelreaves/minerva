@@ -280,7 +280,7 @@ def _expand_concepts(ctx: ChatContext, retrieval_query: str, corpus: str) -> str
                     corpus=corpus,
                     target_lang=target_lang,
                     terms=terms,
-                    model=ctx.backend.name,
+                    model=ctx.backend.model,
                 )
     if terms:
         return f"{retrieval_query} {' '.join(terms)}"

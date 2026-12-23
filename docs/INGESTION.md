@@ -657,6 +657,10 @@ page shows them (NULL on a decided row reads "unrecorded", never
 "machine"), the review walker prints them, and `refs list --curated-by
 human|llm|embed|none` filters on them (#720).
 
+`judge_model` (migration 0043) is the model id behind an LLM verdict
+(#1037). It is NULL on a row no LLM judged and on every row judged before
+the column existed. A later human decision leaves it in place.
+
 **Who a citation is credited to.** A cite inside a translator's or
 editor's apparatus (`block_type` note / editorial / cast) is theirs, not
 the author's: Shorey's footnote citing Aristotle is Shorey's citation.

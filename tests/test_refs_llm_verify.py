@@ -423,6 +423,25 @@ class TestBudgetAndErrorHandling:
         assert stats.parse_errors == 1
         assert stats.backend_errors == 0
 
+    def test_a_truncated_reply_is_halved_not_resent(self, populated_db: sqlite3.Connection) -> None:
+        """A reply cut off at the length limit fails the same way on the
+        same payload, so it takes the parse-failure path (#270), not the
+        re-send-unchanged one (#272)."""
+
+        ids = [_seed_auto_row(populated_db, source_chunk_id=c) for c in ("rep-509d", "rep-510a")]
+        backend = SequenceStubBackend(
+            [
+                llm.LLMTruncatedError("cut off"),
+                _verdict_json(row_id=ids[0], references=True),
+                _verdict_json(row_id=ids[1], references=True),
+            ]
+        )
+        stats = llm_verify.verify_rows_with_llm(
+            populated_db, backend, max_llm_calls=5, skip_short_chunks=False
+        )
+        assert (stats.promoted, stats.lost_rows, stats.llm_calls) == (2, 0, 3)
+        assert (stats.parse_errors, stats.backend_errors) == (1, 0)
+
     def test_backend_error_is_retried_with_the_same_payload(
         self, populated_db: sqlite3.Connection
     ) -> None:

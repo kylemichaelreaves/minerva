@@ -41,6 +41,19 @@ class LLMError(RuntimeError):
     pass
 
 
+class LLMTruncatedError(LLMError):
+    """The reply stopped at a length limit, so the text is incomplete (#1036).
+
+    Separate from ``LLMError`` because sending the same request again would
+    be cut off again: llm-verify halves the batch instead of re-sending it.
+    """
+
+
+# What a reader is shown. Other LLM errors stay generic on the wire because
+# their text can quote an upstream response body.
+TRUNCATED_MESSAGE = "The answer was cut off at the model's length limit."
+
+
 def _redact(detail: str, api_key: str | None) -> str:
     """Strip a verbatim API key from an upstream error body.
 
@@ -167,8 +180,74 @@ def _iter_ndjson_lines(resp: HTTPResponse) -> Iterator[dict]:
         yield json.loads(tail)
 
 
+def _check_openai_finish(reason: str | None) -> None:
+    """Raise unless an OpenAI ``finish_reason`` means a whole reply."""
+
+    if reason == "length":
+        raise LLMTruncatedError("OpenAI reply cut off (finish_reason: length)")
+    if reason == "content_filter":
+        raise LLMError("OpenAI withheld the reply (finish_reason: content_filter)")
+
+
+def _openai_delta_text(chunk: dict[str, Any]) -> str | None:
+    """The text one stream chunk adds. Raises on an error frame and on a
+    ``finish_reason`` that says the reply is not whole."""
+
+    if chunk.get("error"):
+        raise LLMError(f"OpenAI stream error: {chunk['error']!r}")
+    # `or [{}]` guards chunks with an empty choices list
+    # (some proxies emit usage-only frames that way).
+    choice = (chunk.get("choices") or [{}])[0]
+    _check_openai_finish(choice.get("finish_reason"))
+    return choice.get("delta", {}).get("content")
+
+
+_ANTHROPIC_TRUNCATED = frozenset({"max_tokens", "model_context_window_exceeded"})
+
+
+def _check_anthropic_stop(source: dict[str, Any]) -> None:
+    """Raise unless ``stop_reason`` means a whole reply. ``source`` is the
+    message itself, or a stream's ``message_delta.delta``."""
+
+    reason = source.get("stop_reason")
+    if reason == "refusal":
+        details = source.get("stop_details") or {}
+        raise LLMError(f"Anthropic declined the request (category: {details.get('category')!r})")
+    if reason in _ANTHROPIC_TRUNCATED:
+        raise LLMTruncatedError(f"Anthropic reply cut off (stop_reason: {reason})")
+
+
+def _anthropic_event_text(event: dict[str, Any]) -> str | None:
+    """The text one stream event adds. Raises on an ``error`` event and on
+    a ``stop_reason`` that says the reply is not whole."""
+
+    kind = event.get("type")
+    if kind == "error":
+        raise LLMError(f"Anthropic stream error: {event.get('error')!r}")
+    delta = event.get("delta") or {}
+    if kind == "message_delta":
+        _check_anthropic_stop(delta)
+    if kind == "content_block_delta" and delta.get("type") == "text_delta":
+        return delta.get("text")
+    return None
+
+
+def _check_ollama_done(chunk: dict[str, Any]) -> None:
+    """Raise if an Ollama reply, or its last stream line, was cut off."""
+
+    if chunk.get("done_reason") == "length":
+        raise LLMTruncatedError("Ollama reply cut off (done_reason: length)")
+
+
 class LLMBackend:
+    """``complete`` and ``stream_complete`` raise ``LLMError`` when the
+    provider reports an error or a refusal, and ``LLMTruncatedError`` when
+    it stopped at a length limit. A normal return is a whole reply (#1036)."""
+
     name: str = "base"
+    # What callers record beside a reply (#1037). ``name`` is the same for
+    # every model a provider serves.
+    model: str = "unknown"
 
     def complete(self, messages: list[Message], *, temperature: float = 0.2) -> str:
         raise NotImplementedError
@@ -182,6 +261,7 @@ class LLMBackend:
 
 class NullBackend(LLMBackend):
     name = "none"
+    model = "none"
 
     def complete(self, messages: list[Message], *, temperature: float = 0.2) -> str:
         return ""
@@ -232,9 +312,11 @@ class OpenAIBackend(LLMBackend):
         ) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         try:
-            content = payload["choices"][0]["message"]["content"]
+            choice = payload["choices"][0]
+            content = choice["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMError(f"Unexpected OpenAI response: {payload!r}") from exc
+        _check_openai_finish(choice.get("finish_reason"))
         if not isinstance(content, str):
             raise LLMError(f"Unexpected OpenAI response: {payload!r}")
         return content.strip()
@@ -265,11 +347,7 @@ class OpenAIBackend(LLMBackend):
             )
             try:
                 for data_line in _iter_sse_data_lines(resp):
-                    chunk = json.loads(data_line)
-                    # `or [{}]` guards chunks with an empty choices list
-                    # (some proxies emit usage-only frames that way).
-                    delta = (chunk.get("choices") or [{}])[0].get("delta", {})
-                    text = delta.get("content")
+                    text = _openai_delta_text(json.loads(data_line))
                     if text:
                         yield text
             except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
@@ -463,9 +541,7 @@ class AnthropicBackend(LLMBackend):
         # can read backend.last_usage to log cache_read_input_tokens /
         # cache_creation_input_tokens after each non-streaming call.
         self.last_usage = payload.get("usage") if isinstance(payload, dict) else None
-        if payload.get("stop_reason") == "refusal":
-            details = payload.get("stop_details") or {}
-            raise LLMError(f"Anthropic declined the request (category: {details.get('category')!r})")
+        _check_anthropic_stop(payload)
         if not joined:
             raise LLMError(f"Anthropic returned no text content: {payload!r}")
         return joined
@@ -493,13 +569,9 @@ class AnthropicBackend(LLMBackend):
             resp = self._urlopen_with_retry(req)
             try:
                 for data_line in _iter_sse_data_lines(resp):
-                    event = json.loads(data_line)
-                    if event.get("type") == "content_block_delta":
-                        delta = event.get("delta", {})
-                        if delta.get("type") == "text_delta":
-                            text = delta.get("text")
-                            if text:
-                                yield text
+                    text = _anthropic_event_text(json.loads(data_line))
+                    if text:
+                        yield text
             except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 # Mid-stream failure → LLMError, not a raw exception the
                 # handler would mislabel as a generic "server error" (#59).
@@ -553,9 +625,11 @@ class OllamaBackend(LLMBackend):
         ) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         try:
-            return payload["message"]["content"].strip()
+            content = payload["message"]["content"].strip()
         except KeyError as exc:
             raise LLMError(f"Unexpected Ollama response: {payload!r}") from exc
+        _check_ollama_done(payload)
+        return content
 
     def stream_complete(
         self, messages: list[Message], *, temperature: float = 0.2
@@ -585,11 +659,14 @@ class OllamaBackend(LLMBackend):
             )
             try:
                 for chunk in _iter_ndjson_lines(resp):
+                    if chunk.get("error"):
+                        raise LLMError(f"Ollama stream error: {chunk['error']!r}")
                     msg = chunk.get("message") or {}
                     text = msg.get("content")
                     if text:
                         yield text
                     if chunk.get("done"):
+                        _check_ollama_done(chunk)
                         break
             except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 # Mid-stream failure → LLMError, not a raw exception (#59).

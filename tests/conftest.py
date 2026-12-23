@@ -432,6 +432,8 @@ class StubBackend(llm.LLMBackend):
     def __init__(self, reply: str | BaseException = "stubbed reply", name: str = "stub") -> None:
         self.reply = reply
         self.name = name
+        # Differs from ``name`` so a caller recording the wrong one shows (#1037).
+        self.model = f"{name}-model"
         self.captured: list[tuple[list[llm.Message], float]] = []
 
     def complete(self, messages: list[llm.Message], *, temperature: float = 0.2) -> str:

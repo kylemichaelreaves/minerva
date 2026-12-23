@@ -36,14 +36,14 @@ def test_handle_translate_cache_miss_calls_llm_and_stores(populated_db, translat
     )
     assert body["translated_text"] == "Sing, goddess, the wrath"
     assert body["cached"] is False
-    assert body["model"] == "stub"
+    assert body["model"] == "stub-model"
     # Persisted in the cache.
     row = translations_conn.execute(
         "SELECT translated_text, model FROM translations WHERE source_text=? AND target_lang=?",
         ("Μῆνιν ἄειδε θεὰ", "eng"),
     ).fetchone()
     # sqlite3.Row supports tuple-like indexing.
-    assert (row[0], row[1]) == ("Sing, goddess, the wrath", "stub")
+    assert (row[0], row[1]) == ("Sing, goddess, the wrath", "stub-model")
 
 
 def test_handle_translate_cache_hit_skips_llm(populated_db, translations_conn):

@@ -252,7 +252,7 @@ export function errorTurn(message: string): MinervaTurn {
     role: "minerva",
     time: nowTime(),
     dominant: "P",
-    paragraphs: [`(I couldn't reach the corpus.) ${message}`],
+    paragraphs: [`(No answer.) ${message}`],
     citations: [],
   };
 }

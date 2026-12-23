@@ -5534,3 +5534,28 @@ rows where the issue counted 116, so there is nothing to backfill.
 | batch | issues | n | why |
 |---|---|---:|---|
 | 14s-bis CLI data-path defaults | #1034 | 1 | an owner decision: honouring the variable also redirects `index --reset`, which unlinks its target |
+
+### 14t LLM replies: whole or an error, and by which model (2026-12-22)
+
+#1036 and #1037 close. Both were filed while moving the default model to
+Sonnet 5.6 and had no row. No live window and no paid pass is owed.
+
+**#1036, CORRECTED (scope grew, owner agreed).** The issue named Anthropic
+streaming. All three backends dropped the end-of-reply reason and
+mid-stream error frames, and `complete()` returned a cut-off reply as
+whole. A length limit now raises `LLMTruncatedError`; a refusal, a content
+filter or an error frame raises `LLMError`. The owner chose to fail a
+cut-off chat turn, as a dropped connection already does, over saving it
+with a marker. `_persist_assistant_turn` needed no change: the stream
+handler already rolls back on `LLMError`.
+
+Raising a plain `LLMError` would have broken llm-verify, which re-sends
+the same batch on a backend error and halves it only on a reply that won't
+parse (#270, #272). It halves on `LLMTruncatedError`.
+
+**#1037, CONFIRMED.** The translation and concept caches record
+`backend.model`. Migration 0043 adds `cross_references.judge_model`, which
+llm-verify writes; it reaches the live index the next time that is opened.
+Nothing is backfilled: 90 translations and 42 concept expansions stay
+`anthropic`, and the 18,704 judged rows stay NULL. A cached translation is
+still served after the model changes (owner decision).
