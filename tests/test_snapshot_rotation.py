@@ -138,3 +138,19 @@ def test_dry_run_lists_protected_snapshots_separately(data_dir: Path) -> None:
     assert prune_at < protected_at
     assert out.index("20260102T000000Z-pre-beta") < protected_at, "prunable listed above"
     assert out.index("20260101T000000Z-before-0035") > protected_at, "protected below"
+
+
+def test_default_keeps_two(data_dir: Path) -> None:
+    """With no MINERVA_SNAPSHOT_KEEP, the new snapshot plus the newest
+    existing one survive. The default was 5; at ~11 GB a snapshot that
+    reached 57 GB on a disk with 12 GB left."""
+
+    for name in ("20260101T000000Z-pre-alpha", "20260102T000000Z-pre-beta"):
+        _fake_snapshot(data_dir, name)
+
+    res = _run(data_dir, "pre-gamma", MINERVA_SNAPSHOT_DRY_RUN="1")
+
+    assert "keep=2" in res.stderr
+    assert "would prune 1:" in res.stderr
+    assert "20260101T000000Z-pre-alpha" in res.stderr
+    assert "20260102T000000Z-pre-beta" not in res.stderr
