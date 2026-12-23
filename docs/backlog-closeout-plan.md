@@ -5755,5 +5755,14 @@ total is 4,896, and the omission hid Hegel's two rows.
 **Found here:** #1050, Renan's Hebrew verse numbering outside the Psalms. It
 belongs with #1029 and #1027; no batch covers it yet.
 
-**Live window owed, not yet approved:** snapshot, `refs build --strategy rules
---prune`, then llm-verify on the replaced rows.
+**Live window, run 2026-12-23** after snapshot
+`20261223T143234Z-pre-14y-broken-verses`, and rehearsed on a copy first with
+the same result. `refs build --strategy rules --prune` deleted 46 rows,
+rejected 1 verified row and added 51. llm-verify judged the 51 in 6 calls: 50
+kept, 1 rejected. No other row changed.
+
+- **The rejected one was our error.** Hobbes's `Gen. xxvi. 3 4` is verses 3-4,
+  not 26:34. The old row was right and the prune removed it, so 52 verses were
+  wrong, not 53. A space alone cannot tell the two readings apart.
+- **Two corrected rows were not added** (1 Maccabees). The duplicate check has
+  no locator in its key: #1052.
