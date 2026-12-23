@@ -2,9 +2,9 @@
 """Download the Lemaistre de Sacy French Bible as OSIS XML.
 
 The gratis-bible distribution ``fr/sacc.xml`` is the 1759 revised
-edition of Sacy's original 1696 Port-Royal translation. Vulgate canon
-(73 books with deuterocanon), Vulgate-aligned chapter/verse numbering
-— so cross-corpus joins with Vulgate land on the same verse.
+edition of Sacy's original 1696 Port-Royal translation. 66 books: the
+file lacks the deuterocanon. Run ``scripts/clean-sacy-fra.py`` on it before
+``minerva ingest``, since some of its verse ids are wrong (#1027).
 
 Source: gratis-bible (``github.com/gratis-bible/bible``). OSIS 2.1.1
 XML, single file per edition. Public domain.

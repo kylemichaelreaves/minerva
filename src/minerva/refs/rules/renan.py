@@ -30,13 +30,38 @@ from . import AuthorMentionRule, StrongMentionRule, _figures
 from .quran_cite_fr import QuranCiteRuleFrRoman
 from .scripture_cite import ScriptureCiteRuleFr, ScriptureCiteRuleFrRoman
 
+# Where he numbers as Sacy does and not as the Hebrew: each was read in its
+# footnote (#1050). A new cite of one of these verses needs the same reading.
+_SACY_NUMBERED = frozenset(
+    {
+        "Gen 32:24",  # Jacob wrestles; Hebrew 32:25
+        "1Chr 6:33",  # Heman the singer; Hebrew 6:18
+        "Neh 4:1",  # the curse on Sanballat; Hebrew 3:33
+        "Neh 10:28",  # the people's oath; Hebrew 10:29
+        "Neh 10:33",  # the shewbread; Hebrew 10:34
+        "Isa 9:1",  # the Via Maris; Hebrew 8:23
+        "Zech 2:10",  # "Sing, daughter of Zion"; Hebrew 2:14
+    }
+)
+
 RULES = (
     # ── Scripture → Sacy. Renan's dominant citation target by far.
     # He numbers the Psalms as the Hebrew Bible does and Sacy does not,
     # so Psalms 10–147 are renumbered to Sacy's psalm and bound chapter-only
-    # rather than one psalm off (#811).
-    ScriptureCiteRuleFrRoman(name="renan_scripture_cite_fr_roman", hebrew_psalms=True),
-    ScriptureCiteRuleFr(name="renan_scripture_cite_fr", hebrew_psalms=True),
+    # rather than one psalm off (#811). The other books are moved to Sacy's
+    # verse, except where he already uses it (#1050).
+    ScriptureCiteRuleFrRoman(
+        name="renan_scripture_cite_fr_roman",
+        hebrew_psalms=True,
+        hebrew_verses=True,
+        sacy_numbered=_SACY_NUMBERED,
+    ),
+    ScriptureCiteRuleFr(
+        name="renan_scripture_cite_fr",
+        hebrew_psalms=True,
+        hebrew_verses=True,
+        sacy_numbered=_SACY_NUMBERED,
+    ),
     # ── Quran → the ingested Arabic text. Same century, same numeral
     # convention as the scripture rule above, different book and
     # lexicon. Four citations across three sites — small, but it closes

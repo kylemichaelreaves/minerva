@@ -53,7 +53,7 @@ Run by the Makefile, CI, a hook, another script, or a documented procedure.
 | [`chunk_granularity.py`](../scripts/chunk_granularity.py) | Gate chunk granularity: catch a parser that emitted a whole work as one chunk. |
 | [`ci_scope.py`](../scripts/ci_scope.py) | Decide which `check.yml` suites a PR needs, from the paths it changes (#723). |
 | [`clean-hobbes-latin.py`](../scripts/clean-hobbes-latin.py) | Ligature repair for the Molesworth Latin Hobbes OCR. |
-| [`clean-sacy-fra.py`](../scripts/clean-sacy-fra.py) | Repair the capital-I misread in the French Sacy OSIS source (#557). |
+| [`clean-sacy-fra.py`](../scripts/clean-sacy-fra.py) | Repair misread letters and verse numbers in the French Sacy OSIS source (#557, #1027). |
 | [`corpus-quality-audit.py`](../scripts/corpus-quality-audit.py) | Scan ``data/index.sqlite`` for chunks that match heuristics for known corpus-quality bugs and emit a per-author report. |
 | [`dashboard_aggregates.py`](../scripts/dashboard_aggregates.py) | Dump dashboard-design aggregates as JSON. |
 | [`derive_common_title_tokens.py`](../scripts/derive_common_title_tokens.py) | Derive the common-word work-title tokens that `detect_work` distrusts. |

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 from .. import Candidate, ChunkInfo
+from .hebrew_verses import to_sacy
 from .lexicon import (
     _CONF_AMBIGUOUS,
     _CONF_CHAPTER_ONLY,
@@ -233,6 +234,13 @@ class BaseScriptureCiteRule:
     # (:func:`_greek_psalm`); the verse is dropped, since no verse map can
     # be derived safely from the corpus.
     hebrew_psalms: bool = False
+    # The author numbers verses outside the Psalms as the Hebrew Bible does
+    # (Renan). A cite where Sacy's chapters begin elsewhere is moved to the
+    # verse he means (#1050).
+    hebrew_verses: bool = False
+    # The locators, as printed, where that author uses Sacy's numbers after
+    # all. Read off what each footnote is about.
+    sacy_numbered: frozenset[str] = frozenset()
 
     # Per-language configuration — set as plain class attributes on
     # subclasses, never per-instance.
@@ -368,6 +376,19 @@ class BaseScriptureCiteRule:
             return None
         return _greek_psalm(chap, verse)
 
+    def _renumber_verse(self, book: str, chap: int, verse: int) -> tuple[int, int]:
+        """The target's ``(chapter, verse)`` for the one the author wrote."""
+
+        sbl = _sbl_abbr_for(book)
+        if (
+            not self.hebrew_verses
+            or self.target_author != "Sacy"
+            or sbl is None
+            or f"{sbl} {chap}:{verse}" in self.sacy_numbered
+        ):
+            return chap, verse
+        return to_sacy(sbl, chap, verse)
+
     def _locate(
         self, prefix: str | None, abbr: str, book: str, chap: int, verse: int | None
     ) -> tuple[str, str] | None:
@@ -435,6 +456,8 @@ class BaseScriptureCiteRule:
             chap, verse = self._renumber_psalm(chap, verse), None
             if chap is None:
                 return None
+        if verse is not None:
+            chap, verse = self._renumber_verse(book, chap, verse)
 
         located = self._locate(prefix, abbr, book, chap, verse)
         if located is None:
