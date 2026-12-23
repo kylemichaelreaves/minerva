@@ -5682,3 +5682,41 @@ Boethius rows. They are `rule_weak`, so the usual verification follows.
 
 **Finding:** #1044. The French scripture rules miss "Corinthiens, chap. VIII,
 vers. 2": 5 citations in Descartes, 1 in Renan. Not in any batch yet.
+
+### 14x French book names, chapter words, a dead table (2026-12-23)
+
+#1044, #1046 and #953 close. #1042 was read for this round and stays open:
+orjson 3.13.0 is still the latest release and all four alerts still have no
+fix.
+
+**#1044, CORRECTED (count and cause).** It counted 6 citations because its
+search missed `ch.`, the form Renan writes. The count is 95. The `chap.` token
+was also only half the cause: `Sagesse`, `Romains`, `Corinthiens` and
+`Ecclésiaste` were not in the French table, so the proposed fix alone would
+have read 1 of the 6. `ScriptureCiteRuleFrRoman` now reads "Juges, ch. xi, 13"
+and "Néhémie (ch. vii)", the second as `rule_weak`, and Descartes uses that
+rule. "la première aux Corinthiens" gives the epistle its number.
+
+**#1046, found here; the owner widened the batch to include it.** The French
+table held abbreviations only, so `Exode, xxi, 3` and `I Macch., ix, 23` named
+no book. Its letter class also lacked `ï` and `ë`, so `Isaïe` and `Joël` could
+never match.
+
+- `Esdras` is treated as a numbered book. Renan cites III and IV Esdras, which
+  are apocryphal, beside Ezra; those are refused and the bare name is weak.
+- "Pseudo-Abdias" and "Ascension d'Isaïe" are refused.
+
+**Measured.** Every candidate over all 26,157 French chunks outside Sacy, main
+against the branch: 0 removed, 710 added (Renan 682, Pascal 21, Descartes 5,
+Gobineau 2). All 710 were read. Four are wrong, each from OCR: `II Macch., l,
+10` (chapter i), `Tobie, xii, 45` (verse 15), and two mangled III/IV Esdras,
+which are weak. The first two are `rule_strong`, and the canon cannot refuse
+them because Sacy's text here lacks those books (#1027).
+
+**#953, CONFIRMED.** Owner's choice: drop it. Migration 0045 drops
+`occurrence_renderings`, and its writer, restore and sweep code go with it. The
+live table held 0 rows.
+
+**Live window owed after merge, approved by the owner:** snapshot, then `refs
+build --strategy rules` (which also adds #1015's 150 Boethius rows), then
+llm-verify on the new rows only.

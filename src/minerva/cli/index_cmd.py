@@ -240,8 +240,7 @@ def _sweep_orphan_refs_scan_state(conn: sqlite3.Connection) -> None:
 
 
 def _sweep_orphan_glossary_anchors(conn: sqlite3.Connection) -> None:
-    """Drop term_occurrences / occurrence_renderings whose anchor chunk
-    no longer exists.
+    """Drop term_occurrences whose anchor chunk no longer exists.
 
     Distinct from the ``--reset`` path, where the whole DB is rebuilt
     and the glossary comes back through the snapshot restore. This is
@@ -251,26 +250,17 @@ def _sweep_orphan_glossary_anchors(conn: sqlite3.Connection) -> None:
     pointing at nothing. The row is not merely FK-invalid — its stored
     character offsets address a chunk that no longer exists, so the
     span it claims to mark is meaningless.
-
-    Occurrences are swept before renderings so the FK cascade takes the
-    dependent rows with them; the second sweep then catches renderings
-    whose own ``translation_chunk_id`` drifted while their parent
-    occurrence survived.
     """
 
-    for table, column in (
-        ("term_occurrences", "source_chunk_id"),
-        ("occurrence_renderings", "translation_chunk_id"),
-    ):
-        dropped = sweep_orphan_chunk_ids(conn, table, column=column)
-        if dropped:
-            remaining = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-            print(
-                f"Dropped {dropped:,} orphan {table} (chunks whose text "
-                f"changed); {remaining:,} rows preserved. Re-run "
-                f"`minerva terms import` to re-find them.",
-                file=sys.stderr,
-            )
+    dropped = sweep_orphan_chunk_ids(conn, "term_occurrences", column="source_chunk_id")
+    if dropped:
+        remaining = conn.execute("SELECT COUNT(*) FROM term_occurrences").fetchone()[0]
+        print(
+            f"Dropped {dropped:,} orphan term_occurrences (chunks whose text "
+            f"changed); {remaining:,} rows preserved. Re-run "
+            f"`minerva terms import` to re-find them.",
+            file=sys.stderr,
+        )
 
 
 def _resolve_incremental_scope(args: argparse.Namespace) -> frozenset[str]:

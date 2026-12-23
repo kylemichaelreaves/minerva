@@ -80,7 +80,7 @@
     "Boulainvilliers": {
       "chars": 2111668,
       "chunks": 2191,
-      "fingerprint": "a3ac3a72184c78a1bfbc5340f11a1ce5f5b8fe42d91c5a8a8ddd59fd45e9f65a",
+      "fingerprint": "69104120b1ff42a15075ecbdc987131da7182cbd67638caca7f4d343bb73ffe7",
       "fires": {
         "boulainvilliers_caesar": 1,
         "boulainvilliers_gregory_of_tours": 48,
@@ -113,7 +113,7 @@
     "Descartes": {
       "chars": 2147326,
       "chunks": 3312,
-      "fingerprint": "fdcdd1ef1fcce5f5d82ec4da207b2dd86900c972cfc277aa273b843232886409",
+      "fingerprint": "a02a86e8ec3b4fc1d4cff26558e8e2191610d594a3fa32165420ed17745e92f7",
       "fires": {
         "descartes_archimede": 8,
         "descartes_aristote": 10,
@@ -121,7 +121,7 @@
         "descartes_platon": 18,
         "descartes_replies_hobbes": 31,
         "descartes_saint_thomas": 10,
-        "descartes_scripture_cite_fr": 0,
+        "descartes_scripture_cite_fr": 5,
         "descartes_scripture_cite_lat": 0,
         "descartes_socrate": 10
       }
@@ -141,13 +141,13 @@
     "Gobineau": {
       "chars": 2507799,
       "chunks": 4179,
-      "fingerprint": "30616c307d8830573703352c1b1a3cda941c05247a3047f935d16adfa8140d15",
+      "fingerprint": "f2dccf6d08563302156d11a4b41e2d1d67d7c72b921fe16f08cbacac2f3f8742",
       "fires": {
         "gobineau_aristotle": 6,
         "gobineau_caesar": 49,
         "gobineau_plato": 7,
         "gobineau_scripture_cite_fr": 0,
-        "gobineau_scripture_cite_fr_roman": 14,
+        "gobineau_scripture_cite_fr_roman": 16,
         "gobineau_tacitus": 33
       }
     },
@@ -391,7 +391,7 @@
     "Pascal": {
       "chars": 572333,
       "chunks": 2326,
-      "fingerprint": "d1fd40e06d63372cc03af788ad43ba6726b35fd8a497ff647cbfd6dd5ddec677",
+      "fingerprint": "850ee93eb967c9cb5764e8535e0dc9a2416ba71e4306b962d935a1f62037d810",
       "fires": {
         "pascal_aristote": 1,
         "pascal_augustin": 9,
@@ -400,7 +400,7 @@
         "pascal_epictete": 7,
         "pascal_montaigne": 15,
         "pascal_plato": 5,
-        "pascal_scripture_cite_fr": 97
+        "pascal_scripture_cite_fr": 119
       }
     },
     "Plato": {
@@ -434,7 +434,7 @@
     "Renan": {
       "chars": 4379513,
       "chunks": 11985,
-      "fingerprint": "512135a92ecb718a583c4d2c36ccbc16d1ecf1ff6ffd2146efe9f1890eedad5e",
+      "fingerprint": "36f726af6891c138a8d1371f91655fb9e9dfad3156dff4756261f2df71b1c290",
       "fires": {
         "renan_aristote": 14,
         "renan_augustin": 12,
@@ -448,7 +448,7 @@
         "renan_platon": 30,
         "renan_quran_cite_fr_roman": 3,
         "renan_scripture_cite_fr": 2,
-        "renan_scripture_cite_fr_roman": 1777,
+        "renan_scripture_cite_fr_roman": 2460,
         "renan_seneque": 29,
         "renan_spinoza": 4,
         "renan_strauss": 8
@@ -457,7 +457,7 @@
     "Rousseau": {
       "chars": 2044377,
       "chunks": 2790,
-      "fingerprint": "03aac3ef8e39baa05e1da48c2b699c83e1ad53e889eb9188e3eddf61f3dbacfc",
+      "fingerprint": "788742447e9351dba2b31584c3eb2dcf67f18c53344cc6753ceb43afa416bf98",
       "fires": {
         "rousseau_aristote": 8,
         "rousseau_barbeyrac": 2,

@@ -48,7 +48,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from . import AuthorMentionRule, Candidate, ChunkInfo, StrongMentionRule
-from .scripture_cite import ScriptureCiteRule, ScriptureCiteRuleFr
+from .scripture_cite import ScriptureCiteRule, ScriptureCiteRuleFrRoman
 
 
 @dataclass(frozen=True)
@@ -95,7 +95,9 @@ RULES = (
     # ── Scripture: Latin cites in the originals, French in the
     # translations / Objections & Réponses.
     ScriptureCiteRule(name="descartes_scripture_cite_lat"),
-    ScriptureCiteRuleFr(name="descartes_scripture_cite_fr"),
+    # He writes the chapter in Roman after a word for it ("Ecclésiaste,
+    # chap. VIII , vers. 17"), so the Arabic-only rule read none (#1044).
+    ScriptureCiteRuleFrRoman(name="descartes_scripture_cite_fr"),
     # Aristotle — named directly and via the school. In Descartes's
     # polemical context "péripatéticiens" / "l'École" is a reference
     # to Aristotelian physics, not a loose adjective.

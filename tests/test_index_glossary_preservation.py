@@ -138,7 +138,7 @@ def _plant_glossary(db: Path) -> dict[str, int]:
         "translator_note) VALUES (?, ?, ?, ?)",
         (term_id, tr["id"], "things equivocally named", "Edghill says 'equivocals'."),
     )
-    occ_id = conn.execute(
+    conn.execute(
         "INSERT INTO term_occurrences (term_id, edition_id, work_id, source_chunk_id, "
         "source_start, source_end, context_snippet, location_kind, location_payload, "
         "location_sort_key, tradition, source_form_snapshot, instance_index) "
@@ -158,24 +158,6 @@ def _plant_glossary(db: Path) -> dict[str, int]:
             "ὁμώνυμα",
             1,
         ),
-    ).lastrowid
-    conn.execute(
-        "INSERT INTO occurrence_renderings (occurrence_id, translation_id, "
-        "translation_chunk_id, translation_start, translation_end, rendered_text, "
-        "notes, source_locator_sort_key, rendered_form_snapshot, instance_index) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (
-            occ_id,
-            tr["id"],
-            "eng1",
-            22,
-            41,
-            "named equivocally",
-            "Edghill's phrasing.",
-            "v0:paragraph:0001.0001",
-            "named equivocally",
-            1,
-        ),
     )
     conn.commit()
     planted = {"edition_id": ed["id"], "translation_id": tr["id"], "term_id": term_id}
@@ -191,13 +173,12 @@ def _counts(conn: sqlite3.Connection) -> dict[str, int]:
             "term_relations",
             "term_renderings",
             "term_occurrences",
-            "occurrence_renderings",
         )
     }
 
 
 def test_glossary_survives_reset_and_rebinds_to_new_ids(tmp_path: Path):
-    """The whole five-table glossary comes back after ``--reset``, and
+    """The whole four-table glossary comes back after ``--reset``, and
     every surrogate FK points at the REBUILT row, not the stale id."""
 
     db = tmp_path / "glossary.sqlite"
@@ -217,7 +198,6 @@ def test_glossary_survives_reset_and_rebinds_to_new_ids(tmp_path: Path):
         "term_relations": 1,
         "term_renderings": 1,
         "term_occurrences": 1,
-        "occurrence_renderings": 1,
     }
 
     # Curator prose survived verbatim.
@@ -252,13 +232,6 @@ def test_glossary_survives_reset_and_rebinds_to_new_ids(tmp_path: Path):
     assert rend["translation_id"] == tr["id"], "rendering rebound to a stale translation id"
     assert rend["default_rendering"] == "things equivocally named"
 
-    orend = conn.execute(
-        "SELECT translation_id, translation_chunk_id, rendered_text FROM occurrence_renderings"
-    ).fetchone()
-    assert orend["translation_id"] == tr["id"]
-    assert orend["translation_chunk_id"] == "eng1"
-    assert orend["rendered_text"] == "named equivocally"
-
     # And the relation still joins two live term rows.
     rel = conn.execute(
         "SELECT ta.source_form AS a, tb.source_form AS b, r.relation_kind "
@@ -276,7 +249,6 @@ def test_glossary_survives_reset_and_rebinds_to_new_ids(tmp_path: Path):
         "term_relations",
         "term_renderings",
         "term_occurrences",
-        "occurrence_renderings",
     ):
         bad = conn.execute(f"PRAGMA foreign_key_check({table})").fetchall()
         assert bad == [], f"FK violations in {table} after reset: {bad}"
@@ -343,8 +315,6 @@ def test_occurrences_whose_chunk_text_changed_are_dropped_loudly(tmp_path: Path,
     assert counts["terms"] == 2, "curator prose must survive an offset drift"
     assert counts["term_renderings"] == 1
     assert counts["term_occurrences"] == 0
-    # The occurrence rendering cascades with its parent occurrence.
-    assert counts["occurrence_renderings"] == 0
     bad = conn.execute("PRAGMA foreign_key_check").fetchall()
     assert bad == [], f"FK violations after drop: {bad}"
 
@@ -423,7 +393,6 @@ def test_nonreset_index_sweeps_occurrences_whose_chunk_changed(tmp_path: Path):
     assert bad == [], f"non-reset re-index left FK-orphan glossary rows: {bad}"
     counts = _counts(conn)
     assert counts["term_occurrences"] == 0
-    assert counts["occurrence_renderings"] == 0
     assert counts["terms"] == 2, "curator prose must survive"
 
 
@@ -479,5 +448,4 @@ def test_repeated_nonreset_index_does_not_duplicate_glossary(tmp_path: Path):
         "term_relations": 1,
         "term_renderings": 1,
         "term_occurrences": 1,
-        "occurrence_renderings": 1,
     }

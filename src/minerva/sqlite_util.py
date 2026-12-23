@@ -244,8 +244,7 @@ def sweep_orphan_chunk_ids(
 
     ``column`` names the chunk-referencing column, which is not always
     called ``chunk_id`` — ``term_occurrences`` anchors through
-    ``source_chunk_id`` and ``occurrence_renderings`` through
-    ``translation_chunk_id``.
+    ``source_chunk_id``.
 
     Returns the number of rows dropped. No-op when ``table`` is missing
     or empty.

@@ -1149,7 +1149,6 @@ silent_rules:
   "Boulainvilliers|boulainvilliers_scripture_cite_fr": no Bible citations in the text
   "Boulainvilliers|boulainvilliers_scripture_cite_fr_roman": no Bible citations in the text
   "Descartes|descartes_scripture_cite_lat": no Latin citation this rule reads
-  "Descartes|descartes_scripture_cite_fr": writes 'Corinthiens, chap. VIII', which the rule does not read yet (#1044)
   "Gobineau|gobineau_scripture_cite_fr": chapters are in Roman numerals; the roman rule fires
   "Hegel|hegel_scripture_cite_de_roman": no Roman-numeral chapters; the Arabic rule fires
   "Hume|hume_scripture_cite_en": no Bible citations in the text

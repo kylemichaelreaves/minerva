@@ -198,7 +198,7 @@ class BaseScriptureCiteRule:
     * ``lexicon`` — ``(prefix, abbr) → canonical book`` mapping.
     * ``cite_re`` — compiled cite regex with named groups ``prefix``,
       ``abbr``, ``chap``, ``verse``. The ``verse`` group may be
-      optional (Latin chapter-only cites) or required (vernaculars).
+      optional (Latin, and French "Juges, ch. xi") or required.
     * ``ambiguous_bare`` — bare abbrevs whose default resolution is
       ambiguous (Cor without I/II); emitted at low confidence.
     * ``word_collision`` — abbrevs that are also ordinary words in
@@ -397,8 +397,8 @@ class BaseScriptureCiteRule:
             target_locator = f"{sbl} {chap}:{verse}"
             conf = _CONF_FULL
         else:
-            # Chapter-level locator (Latin only — the vernacular
-            # regexes require a verse): no chunks.section will
+            # Chapter-level locator (Latin, a French cite with a word for
+            # the chapter, or a renumbered psalm): no chunks.section will
             # match exactly (Bible sections are per-verse), so
             # the chunk binder leaves target_chunk_id NULL. The
             # row is still useful for "Aquinas cites Matthew 5
