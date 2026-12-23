@@ -5843,3 +5843,32 @@ venv has no spaCy models; lemmatize with the main checkout's.
 
 **Filed:** #1054, #1055, #1056, and #1057 (`11 Chron.` read as 1 Chronicles).
 Three Ezekiel rejections are #1027's chapter offset, noted there.
+
+### 15a Verdicts across a re-ingest, misprinted book numbers (2026-12-23)
+
+#1054, #1056 and #1057 close. #1055 is left open: it needs a choice between
+rebuilding the table with `AUTOINCREMENT` and documenting the workaround.
+
+**#1054, CONFIRMED; a simpler fix than proposed.** The issue suggested keeping
+the deleted rows somewhere for `refs build` to match. `index` already sees the
+old chunk and the new one, so it now points the citation at the new id when the
+text is byte-identical (`store/moved_chunks.py`). The row keeps its id, its
+verdict and any human decision, which the proposal would not have covered.
+Texts that repeat are paired in order, only when as many vanished as arrived.
+
+Replaying 14z's re-ingest on a copy of its snapshot: 1,230 of the 1,345
+citations are kept, where all were deleted before. Against the live DB, 66,491
+citations are the same and none has a different llm verdict. Not covered, and
+filed as #1059: `index --reset`, and a note that moves to its own chunk.
+
+**#1057, CORRECTED (extent).** Not only Chronicles. `11`, `Il`, `il`, `Ii`, `H`
+and `U` for II, and `l` for I, also precede Rois, Sam., Macch., Cor. and Tim.,
+where the citation was not read at all. The fix finds 53 citations and removes
+2 wrong live rows, not 1 (`U Chron., xxiv, 18` was missed). They are emitted as
+`rule_weak`, so llm-verify sees them.
+
+**#1056, CONFIRMED.** One line. The other `relative_to(REPO_ROOT)` in that
+script formats a repo file and is safe.
+
+**Live window owed, not approved:** snapshot, `refs build --strategy rules
+--prune`, and llm-verify on the 53 new rows, about 6 calls.

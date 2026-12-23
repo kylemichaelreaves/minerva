@@ -285,7 +285,7 @@ def main() -> int:
         default=None,
         help=(
             "Optional index.sqlite path for chunk-count range validation "
-            f"(default when present: {DEFAULT_DB.relative_to(REPO_ROOT)})"
+            f"(default when present: {DEFAULT_DB})"
         ),
     )
     parser.add_argument(

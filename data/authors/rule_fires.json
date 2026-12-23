@@ -4,7 +4,7 @@
     "Aquinas": {
       "chars": 18300431,
       "chunks": 24263,
-      "fingerprint": "a73cff6bfc0edf6520261cbcb523136c26cd5e0ee6539fa8a3108070c012cfe1",
+      "fingerprint": "5ec2480906727beddd4aaec464573bf2b69e2329d9c1386176cbf00144f8e901",
       "fires": {
         "aquinas_aristoteles": 652,
         "aquinas_augustinus": 2839,
@@ -80,7 +80,7 @@
     "Boulainvilliers": {
       "chars": 2111668,
       "chunks": 2191,
-      "fingerprint": "5ff55ba3bdb5a57816ba10e0c4426db3f479553a7f23364156d79430c7f902ff",
+      "fingerprint": "99c2481b8b98d1868faf5f5559bcc15a5b11b9acaf06334a1dbc50ef1aad30c8",
       "fires": {
         "boulainvilliers_caesar": 1,
         "boulainvilliers_gregory_of_tours": 48,
@@ -113,7 +113,7 @@
     "Descartes": {
       "chars": 2147326,
       "chunks": 3312,
-      "fingerprint": "bf6f795d2fbda677a37230daad398a21dc6fd5b12dbdb31d378678427b44e2e4",
+      "fingerprint": "b1cf06c32ba90604367ef59e254ee0ba1a0289cbb7dfaca06b73dbb4753ccf94",
       "fires": {
         "descartes_archimede": 8,
         "descartes_aristote": 10,
@@ -141,7 +141,7 @@
     "Gobineau": {
       "chars": 2507794,
       "chunks": 4184,
-      "fingerprint": "9ffd70d1b4ca549fe999fbb8a3c8e615a47138aa1cbee3f35518c24120ecbb47",
+      "fingerprint": "23574c4bda23f7da16d38266cdf6ea591a425efbc82fd4e426c1c3e1988b505a",
       "fires": {
         "gobineau_aristotle": 6,
         "gobineau_caesar": 49,
@@ -154,7 +154,7 @@
     "Hegel": {
       "chars": 19361254,
       "chunks": 11318,
-      "fingerprint": "87eeef2b5b6be10fe4891f3245f8bd60a381eb7d68a05d066f68c384c72de7d9",
+      "fingerprint": "0e97dc2cf84981036455c1ac2aebd316e7b7eb447e2546bd505605c158d8a448",
       "fires": {
         "hegel_aeschylus": 25,
         "hegel_aesop": 5,
@@ -216,7 +216,7 @@
     "Hobbes": {
       "chars": 3485737,
       "chunks": 5268,
-      "fingerprint": "4f22c8d1a628eeaa0779b592d2a629e7559f2ee66bfe4c3bd0da79b373c1f48f",
+      "fingerprint": "4cd126cda9fbc8ced3487c16b507ad61074a4a9ae7710c4e5018fd897bbe3c60",
       "fires": {
         "hobbes_aristotle_eng": 40,
         "hobbes_aristotle_lat": 37,
@@ -234,7 +234,7 @@
     "Hume": {
       "chars": 1644902,
       "chunks": 1906,
-      "fingerprint": "1cd8daae93646e6b02765c790a89e30fceb2e196634e04337e933a034735f6ca",
+      "fingerprint": "e38728d71605c9c2d7a5d0481ef760c1075294d518c3f30e1e5177ee2f25d463",
       "fires": {
         "hume_aristotle": 3,
         "hume_berkeley": 4,
@@ -252,7 +252,7 @@
     "Kant": {
       "chars": 8647461,
       "chunks": 7454,
-      "fingerprint": "d7bb074c1ca6e38ef219e82d7f86a7494f9bceb48fc020edcee3920901c9d308",
+      "fingerprint": "4ed710a57bcd67dfa63669f565b519c84d130619b51ff0dfe7693f874ef0c900",
       "fires": {
         "kant_aristotle": 25,
         "kant_berkeley": 10,
@@ -275,7 +275,7 @@
     "Locke": {
       "chars": 1835173,
       "chunks": 2791,
-      "fingerprint": "01b3f23fbefc42ae2fdf870a5aeab53b8ef33749cca6262f21077e0dbc16a5d4",
+      "fingerprint": "716fdce7cf8010dd904417dec48efee7287ed0246a2256fea241a57445fc8bbe",
       "fires": {
         "locke_aristotle": 5,
         "locke_cicero": 4,
@@ -316,7 +316,7 @@
     "Marx": {
       "chars": 7817092,
       "chunks": 13106,
-      "fingerprint": "1e417111fa1597d2560aa53cb5b751c1655c36a76353bb6260a31cd97d4f5a74",
+      "fingerprint": "faa0b274737d8854897327c795d61c8a365e0e68f67b83947da86c4a1977d400",
       "fires": {
         "marx_aesop": 3,
         "marx_aristoteles": 22,
@@ -343,7 +343,7 @@
     "Nietzsche": {
       "chars": 9637718,
       "chunks": 18530,
-      "fingerprint": "b6126e9410dd8864692269b2440c3ca870109d3a962926da230e19335a55f03c",
+      "fingerprint": "27034553bf0fa576373b0bc8afd57fa399bd82c5cf8802c7eb0b62d164d30ed6",
       "fires": {
         "nietzsche_aeschylus": 43,
         "nietzsche_aristoteles": 73,
@@ -391,7 +391,7 @@
     "Pascal": {
       "chars": 572333,
       "chunks": 2326,
-      "fingerprint": "e4a309aa9b021a67308afc0f014e795ea8afedc3fea8151ff8df363daaf950ba",
+      "fingerprint": "993edebf4090f2f4a11f4676bc97688df5c6cff88d26b4ad35bae3d85aa0b178",
       "fires": {
         "pascal_aristote": 1,
         "pascal_augustin": 9,
@@ -434,7 +434,7 @@
     "Renan": {
       "chars": 4378167,
       "chunks": 12160,
-      "fingerprint": "1709121876850d7a72f164160cae2b881be5102eb22edfc1d9bb28b8b2314f4a",
+      "fingerprint": "0573ad15769d588af209f98f9264407328bc965a827138c077e968edf5b7d897",
       "fires": {
         "renan_aristote": 14,
         "renan_augustin": 12,
@@ -448,7 +448,7 @@
         "renan_platon": 30,
         "renan_quran_cite_fr_roman": 3,
         "renan_scripture_cite_fr": 2,
-        "renan_scripture_cite_fr_roman": 2458,
+        "renan_scripture_cite_fr_roman": 2504,
         "renan_seneque": 29,
         "renan_spinoza": 4,
         "renan_strauss": 8
@@ -457,7 +457,7 @@
     "Rousseau": {
       "chars": 2044377,
       "chunks": 2790,
-      "fingerprint": "fb8bb933da52ac44a7fd04458b259aff2e502aa8e29b36b76a1e6e7c8764b903",
+      "fingerprint": "9ed6a348bcb74737add51bafd18b97cc4db1923d31b0de359282429848583614",
       "fires": {
         "rousseau_aristote": 8,
         "rousseau_barbeyrac": 2,
@@ -474,7 +474,7 @@
     "Schiller": {
       "chars": 933029,
       "chunks": 1227,
-      "fingerprint": "73c0206a7aede63510a4cf5b6f351705b4ee30b49e25bb487e7568306f3fdea1",
+      "fingerprint": "0255e010733d5f326d2e44cfe2769fa5a48f0acae542cd86d0c79885da23e63b",
       "fires": {
         "schiller_homer": 13,
         "schiller_kant": 20,
@@ -487,7 +487,7 @@
     "Spinoza": {
       "chars": 1201876,
       "chunks": 1522,
-      "fingerprint": "c4cc7f73f0d46603dce85fd2b48cbcd7cac732097dd6c447794caac9b0f0646c",
+      "fingerprint": "04e4101113362b8ff2b4290c3dc53b2e525171e3dbd3accc6c3d1134641c2f77",
       "fires": {
         "spinoza_aristoteles": 2,
         "spinoza_cartesius": 3,

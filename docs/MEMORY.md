@@ -158,8 +158,14 @@ Cross-reference rows used to be wiped on re-ingest. Migration 0013 plus
 the shadow-address rebind in `store.py` preserves verified xrefs across
 re-ingest **when chunk IDs stay stable**.
 
-Snapshot discipline is still mandatory: if a splitter change alters
-`chunk_id` hashes, rebind cannot recover orphaned xrefs. See
+A chunk whose id changed but whose text did not takes its citations with
+it (`store/moved_chunks.py`, #1054): a corrected section label costs no
+verdicts. That needs the old rows in the DB, so it works for
+`index --incremental` and not for `index --reset`.
+
+Snapshot discipline is still mandatory: if a splitter change alters the
+*text* of a chunk, rebind cannot recover its xrefs. `refs build` finds
+them again as new, unjudged rows. See
 `transactional-preview-for-multistatement-sql` before bulk SQL fixes.
 
 ## reingest-wipes-the-term-glossary

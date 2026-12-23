@@ -14,7 +14,7 @@ per-instance state).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -252,6 +252,11 @@ class BaseScriptureCiteRule:
     # (issue #508).
     word_collision: ClassVar[frozenset[str]] = frozenset()
 
+    # Book numbers as OCR misprints them, to the numeral they stand for.
+    # The regex says where one may be read; a cite read through this table
+    # is a repair, so it is emitted at the ambiguous tier (#1057).
+    misread_numerals: ClassVar[Mapping[str, str]] = {}
+
     @classmethod
     def canonical_abbr(cls, abbr: str) -> str:
         """The matched abbrev as this language's tables spell it.
@@ -282,6 +287,7 @@ class BaseScriptureCiteRule:
         the stray number."""
 
         prefix = m.group("prefix")
+        prefix = self.misread_numerals.get(prefix, prefix)
         abbr = self.canonical_abbr(m.group("abbr"))
         book = self.lexicon.get((prefix, abbr))
         if book is not None:
@@ -444,7 +450,8 @@ class BaseScriptureCiteRule:
             target_locator = f"{sbl} {chap}"
             conf = _CONF_CHAPTER_ONLY
 
-        if self._is_ambiguous(prefix, abbr) or chap_repaired or verse_repaired:
+        numeral_repaired = m.group("prefix") in self.misread_numerals
+        if self._is_ambiguous(prefix, abbr) or numeral_repaired or chap_repaired or verse_repaired:
             conf = _CONF_AMBIGUOUS
 
         # A word-collision abbrev without its period is prose as

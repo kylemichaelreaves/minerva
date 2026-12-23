@@ -313,7 +313,16 @@ _AMBIGUOUS_BARE_FR: frozenset[str] = frozenset(
 # markers (`Jean` 57, `Ch` 56), and 45 do not, all genuine ordinals
 # (`Sam` 25, `Rois` 15, `Chron` 3, `Cor` 2). The lookahead keeps the
 # first group out of the prefix (#577).
-_PREFIX_FR = r"(?:\b(?P<prefix>I{1,3}V?|[1-3](?!\s*\.))\s*\.?\s*)?"
+#
+# Renan's scans misprint the ordinal as well: `11 Rois`, `Il Sam.`, `H
+# Chron.` for II, `l Macch.` for I (#1057). Read only without a period
+# ("11. Sam." is footnote 11) and only before the abbreviations below,
+# which are no one's name: "il Jean" is a man, not 2 John.
+_MISREAD_NUMERALS_FR = {
+    "11": "II", "Il": "II", "il": "II", "Ii": "II", "H": "II", "U": "II", "l": "I",
+}  # fmt: skip
+_MISREAD_FR = rf"(?:{'|'.join(_MISREAD_NUMERALS_FR)})(?=\s+(?:Sam|Rois|Chron|Macc|Cor|Thess|Tim))"
+_PREFIX_FR = rf"(?:\b(?P<prefix>I{{1,3}}V?|[1-3](?!\s*\.)|{_MISREAD_FR})\s*\.?\s*)?"
 
 
 # The letters of a book name after its capital. `ï` and `ë` were missing,
@@ -352,6 +361,7 @@ class ScriptureCiteRuleFr(BaseScriptureCiteRule):
     langs: tuple[str, ...] = ("fra",)
 
     lexicon = _LEXICON_FR
+    misread_numerals = _MISREAD_NUMERALS_FR
     cite_re = _CITE_RE_FR
     ambiguous_bare = _AMBIGUOUS_BARE_FR
 
@@ -388,7 +398,7 @@ _CITE_RE_FR_ROMAN = _cite_re_fr_roman(min_abbr=2)
 # refuses. `ch.` must be lowercase: Renan's "1. Ch. VI, 22" is a chapter of
 # whatever book he is discussing.
 _ORDINAL_WORD_PREFIX_FR = (
-    rf"(?:\b(?P<prefix>I{{1,3}}V?|[1-3](?!\s*\.)|(?:{'|'.join(_ORDINAL_WORDS_FR)})(?=\s+(?:aux|à)\s))"
+    rf"(?:\b(?P<prefix>I{{1,3}}V?|[1-3](?!\s*\.)|{_MISREAD_FR}|(?:{'|'.join(_ORDINAL_WORDS_FR)})(?=\s+(?:aux|à)\s))"
     r"\s*\.?\s*(?:(?:aux|à)\s+)?)?"
 )
 _CHAPTER_WORD_RE_FR = re.compile(
@@ -414,6 +424,7 @@ class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
     langs: tuple[str, ...] = ("fra",)
 
     lexicon = _LEXICON_FR
+    misread_numerals = _MISREAD_NUMERALS_FR
     cite_re = _CITE_RE_FR_ROMAN
     chapter_word_re: ClassVar[re.Pattern[str]] = _CHAPTER_WORD_RE_FR
     ambiguous_bare = _AMBIGUOUS_BARE_FR
