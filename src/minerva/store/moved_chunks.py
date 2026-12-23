@@ -156,6 +156,8 @@ def _follow_pieces(conn: sqlite3.Connection) -> dict[int, str]:
           AND (c.chunk_id IS NULL OR c.text <> p.text)
         """
     ).fetchall()
+    if not changed:
+        return {}
     arrivals = _new_chunks_by_opening(conn)
     pieces: dict[str, list[_Piece]] = {}
     homes: dict[str, int] = defaultdict(int)
