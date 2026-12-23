@@ -11,6 +11,7 @@ from .. import orthography
 from ..apparatus_attribution import attribute_chunk
 from ..ingest import load_jsonl
 from ..sqlite_util import foreign_keys_off_for_transaction, table_exists
+from . import moved_chunks
 from .embeddings import invalidate_embedding_cache
 from .schema import _set_meta
 
@@ -263,8 +264,8 @@ def insert_chunks(
     re-enables FK enforcement, and runs the integrity check. Net
     effect: a `minerva index` re-run on a populated corpus preserves
     every cross_references row whose source_chunk_id still resolves
-    against the new chunks (chunk_ids are content-stable, so this is
-    every row whose source text didn't change).
+    against the new chunks. A chunk whose id changed and whose text did
+    not takes its rows with it first (:mod:`.moved_chunks`, #1054).
 
     For incremental mode the rebind narrows to the affected corpora
     only (xrefs sourced from out-of-scope chunks are untouched), and
@@ -302,6 +303,8 @@ def insert_chunks(
                 # data. With FKs off, dangling source_chunk_id /
                 # source_edition_id values in cross_references are tolerated
                 # until the rebind runs.
+                if xref_count_before:
+                    moved_chunks.remember(conn)
                 conn.execute("DELETE FROM translations")
                 conn.execute("DELETE FROM editions")
                 conn.execute("DELETE FROM works")
@@ -334,6 +337,10 @@ def insert_chunks(
                 # each DELETE statement). We also remember them for the
                 # narrowed xref rebind + orphan-sweep stages below.
                 placeholders = ",".join("?" for _ in delete_keys)
+                if xref_count_before:
+                    moved_chunks.remember(
+                        conn, f"WHERE corpus IN ({placeholders})", tuple(delete_keys)
+                    )
                 scoped_rows = conn.execute(
                     f"SELECT chunk_id FROM chunks_full WHERE corpus IN ({placeholders})",
                     tuple(delete_keys),
@@ -472,8 +479,9 @@ def insert_chunks(
             # translation surrogate ids. Skipped on fresh DBs where the
             # table doesn't exist yet; cheap no-op when the table is empty.
             if xref_table_exists and xref_count_before:
+                moved_to = moved_chunks.repoint(conn)
                 affected: frozenset[str] | None = (
-                    frozenset(deleted_chunk_ids) if mode == "incremental" else None
+                    moved_to.union(deleted_chunk_ids) if mode == "incremental" else None
                 )
                 if mode == "full" or affected:
                     scoped_count = (

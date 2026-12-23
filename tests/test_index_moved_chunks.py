@@ -1,0 +1,172 @@
+"""A re-ingest that changes a chunk's id but not its text keeps the
+citations on it (#1054).
+
+`chunk_id` hashes the section label, so correcting a label re-ids every
+chunk under it. `index` deleted the citations of the old ids and `refs
+build` found them again as new, unjudged rows: paid verdicts were lost and
+rejected citations came back live.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+
+import pytest
+from conftest import make_chunk
+
+from minerva import store
+from minerva.cli.index_cmd import cmd_index
+
+NOTE = "3. Exode, xxvii, 17-20."
+
+
+def _index(db: Path, *chunks: dict, incremental: bool = True) -> sqlite3.Connection:
+    jsonl = db.with_suffix(".jsonl")
+    jsonl.write_text("\n".join(json.dumps(c) for c in chunks))
+    args = argparse.Namespace(
+        db=db,
+        input=jsonl,
+        reset=False,
+        incremental=incremental,
+        corpora="renan" if incremental else "",
+        from_ingest_only=False,
+    )
+    assert cmd_index(args) == 0
+    return store.open_db(db)
+
+
+def _renan(chunk_id: str, text: str = NOTE, **kw: object) -> dict:
+    return (
+        make_chunk(
+            chunk_id=chunk_id,
+            corpus="renan",
+            author="Renan",
+            work="Histoire",
+            lang="fra",
+            text=text,
+        )
+        | kw
+    )
+
+
+VERSE = make_chunk(chunk_id="verse", corpus="sacy", author="Sacy", work="Exodus", lang="fra")
+
+
+def _cite(
+    conn: sqlite3.Connection, source: str, *, status: str = "rejected", target: str = "verse"
+) -> int:
+    target_id = conn.execute("SELECT id FROM reference_targets LIMIT 1").fetchone()[0]
+    row_id = conn.execute(
+        "INSERT INTO cross_references (source_chunk_id, target_id, target_chunk_id, "
+        " reference_type, source_method, curator_status, curated_by, curator_note, "
+        " source_span_start, source_span_end, source_form_snapshot, "
+        " emitted_reference_type, emitted_target_chunk_id) "
+        "VALUES (?, ?, ?, 'cites', 'rule+embed+llm', ?, 'llm', 'why', 3, 19, "
+        " 'Exode, xxvii, 17', 'cites', ?)",
+        (source, target_id, target, status, target),
+    ).lastrowid
+    conn.commit()
+    assert row_id is not None
+    return row_id
+
+
+def _rows(conn: sqlite3.Connection) -> list[tuple]:
+    rows = conn.execute(
+        "SELECT id, source_chunk_id, curator_status, curator_note FROM cross_references ORDER BY id"
+    )
+    return [tuple(r) for r in rows]
+
+
+@pytest.mark.parametrize("incremental", [True, False])
+def test_a_verdict_follows_its_text_to_the_new_id(tmp_path: Path, incremental: bool) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("old"), incremental=False)
+    row = _cite(conn, "old")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("new", section="Livre I"), incremental=incremental)
+
+    assert _rows(conn) == [(row, "new", "rejected", "why")]
+    edition, live = conn.execute(
+        "SELECT x.source_edition_id, c.edition_id FROM cross_references x "
+        "JOIN chunks c ON c.chunk_id = x.source_chunk_id"
+    ).fetchone()
+    assert edition == live
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+
+
+def test_a_citation_on_changed_text_is_still_dropped(tmp_path: Path) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("old"), incremental=False)
+    _cite(conn, "old")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("new", text=NOTE + " Cf. Jos., B. J."))
+
+    assert _rows(conn) == []
+
+
+def test_repeated_text_is_paired_in_order(tmp_path: Path) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("o1"), _renan("o2"), incremental=False)
+    first, second = _cite(conn, "o1", status="auto"), _cite(conn, "o2")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("n1"), _renan("n2"))
+
+    assert [r[:3] for r in _rows(conn)] == [(first, "n1", "auto"), (second, "n2", "rejected")]
+
+
+def test_an_uneven_repeat_is_not_guessed(tmp_path: Path) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("o1"), _renan("o2"), incremental=False)
+    _cite(conn, "o1")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("n1"))
+
+    assert _rows(conn) == []
+
+
+def test_a_surviving_twin_is_not_a_new_home(tmp_path: Path) -> None:
+    """`twin` was there before, with citations of its own."""
+
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("old"), _renan("twin"), incremental=False)
+    _cite(conn, "old")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("twin"))
+
+    assert _rows(conn) == []
+
+
+def test_another_work_is_not_a_new_home(tmp_path: Path) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("old"), incremental=False)
+    _cite(conn, "old")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("new", work="Vie de Jésus"))
+
+    assert _rows(conn) == []
+
+
+def test_a_target_follows_its_text_too(tmp_path: Path) -> None:
+    """Both the live target and the emitted one, or the next `refs build`
+    would miss the row and add a copy beside it (#801)."""
+
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("src", text="cites"), _renan("old"), incremental=False)
+    _cite(conn, "src", target="old")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("src", text="cites"), _renan("new"))
+
+    row = conn.execute(
+        "SELECT target_chunk_id, emitted_target_chunk_id FROM cross_references"
+    ).fetchone()
+    assert tuple(row) == ("new", "new")
