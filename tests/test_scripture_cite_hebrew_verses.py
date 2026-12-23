@@ -13,7 +13,7 @@ from __future__ import annotations
 import pytest
 
 from minerva.refs.rules import ChunkInfo, apply_rules_to_chunk
-from minerva.refs.rules.scripture_cite.hebrew_verses import to_sacy
+from minerva.refs.rules.scripture_cite.hebrew_verses import to_sacy, to_vulgate
 from minerva.refs.rules.scripture_cite.verse_canon import load_canon
 
 
@@ -141,10 +141,46 @@ def test_every_mapped_verse_exists_in_the_vulgate() -> None:
     from minerva.refs.rules.scripture_cite.hebrew_verses import RANGES
 
     vulgate = load_canon()["Vulgate"]
-    # Sacy splits Isaiah 45:23 in two, so its chapter is one verse longer.
-    extra = {("Isa", 45, 26)}
     for book, ranges in RANGES.items():
         for chap, first, last, _, _ in ranges:
             for verse in range(first, last + 1):
-                c, v = to_sacy(book, chap, verse)
-                assert (book, c, v) in extra or 1 <= v <= vulgate[book][c - 1], (book, chap, verse)
+                c, v = to_vulgate(book, chap, verse)
+                assert 1 <= v <= vulgate[book][c - 1], (book, chap, verse)
+
+
+# ── Spinoza, into the Vulgate (#1067) ────────────────────────────────
+
+
+def _vulgate(text: str) -> list[str | None]:
+    chunk = ChunkInfo(
+        chunk_id="c1", author="Spinoza", work="W", lang="lat", section=None, text=text
+    )
+    return [c.target_locator for c in apply_rules_to_chunk(chunk) if c.target_author == "Vulgate"]
+
+
+@pytest.mark.parametrize(
+    ("text", "locator"),
+    [
+        # God would not hear Balaam.
+        ("converterit (vide Deut. cap. 23 v. 6, Jos. 24 v. 10)", "Deut 23:5"),
+        # Nebuchadnezzar reads the entrails.
+        ("(vide Ezechiëlis cap. 21 v. 26) in extis", "Ezek 21:21"),
+        # No one is so just that he never sins.
+        ("nunquam peccet (vide Eccl. cap. 7 v. 20).", "Eccl 7:21"),
+        # "My spirit remains among you."
+        ("ait Hagaeus cap. 2 v. 5", "Hag 2:6"),
+    ],
+)
+def test_spinozas_hebrew_number_binds_the_vulgates_verse(text: str, locator: str) -> None:
+    assert _vulgate(text)[0] == locator
+
+
+def test_spinozas_one_vulgate_number_is_left_alone() -> None:
+    # "Nor conceal him": Hebrew 13:9.
+    assert _vulgate("(vide Levit. cap. 5. v. 1. et Deut. cap. 13. v. 8. 9.)")[-1] == "Deut 13:8"
+
+
+def test_the_vulgate_does_not_split_isaiah_45_23_as_sacy_does() -> None:
+    assert to_vulgate("Isa", 45, 25) == (45, 25)
+    assert to_sacy("Isa", 45, 25) == (45, 26)
+    assert to_vulgate("Joel", 4, 13) == (3, 13)

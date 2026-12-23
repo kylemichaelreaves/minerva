@@ -1,5 +1,5 @@
-"""The verse Sacy has under another number than the Hebrew Bible, outside
-the Psalms (#1050).
+"""The verses Sacy and the Vulgate number otherwise than the Hebrew Bible,
+outside the Psalms (#1050, #1067).
 
 Sacy follows the Vulgate, which starts some chapters earlier or later than
 the Hebrew does: Hebrew Joel 3:1 is Sacy's 2:28. Between those places the
@@ -132,3 +132,12 @@ def to_sacy(book: str, chap: int, verse: int) -> tuple[int, int]:
         if chap == hebrew and first <= verse <= last:
             return sacy, start + verse - first
     return chap, verse
+
+
+def to_vulgate(book: str, chap: int, verse: int) -> tuple[int, int]:
+    """The Vulgate's ``(chapter, verse)`` for a Hebrew-numbered one. Sacy's,
+    except in Isaiah 45, where Sacy splits verse 23 and the Vulgate does not."""
+
+    if (book, chap) == ("Isa", 45):
+        return chap, verse
+    return to_sacy(book, chap, verse)
