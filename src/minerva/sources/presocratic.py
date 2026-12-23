@@ -626,6 +626,23 @@ def _is_greek_token(tok: str) -> bool:
     return bool(core) and bool(_GREEK_CORE_RE.match(core))
 
 
+# Where a German fragment's text begins: after the bracket that ends its
+# reference, past any colon and margin number (`…, 538]: 5 Anaxagoras sagt`).
+_GERMAN_TEXT_START_RE = re.compile(r"\]:?\s+(?:\d{1,2}\s+)?(?=[A-ZÄÖÜ][a-zäöüß]+\s)")
+
+
+def _split_german_text(raw: str) -> tuple[str, str] | None:
+    """``(citation, text)`` for a fragment that survives only in German,
+    else None. The Greek rule would cut it at the first stray pair of Greek
+    tokens, 2,001 characters into Anaxagoras B 20 (#796)."""
+
+    greek = len(_GREEK_CHAR_RE.findall(raw))
+    if greek * 20 > len(_LATIN_LETTER_RE.findall(raw)) or not _looks_german(raw):
+        return None
+    m = _GERMAN_TEXT_START_RE.search(raw)
+    return None if m is None else (raw[: m.start() + 1], raw[m.end() :])
+
+
 def _strip_source_citation(raw: str) -> tuple[str | None, str]:
     """Split a Greek-fragment block into ``(source_citation,
     fragment_text)``.
@@ -647,6 +664,10 @@ def _strip_source_citation(raw: str) -> tuple[str | None, str]:
     fragments preserve only a Latin paraphrase, e.g. Albertus Magnus
     on Heraclitus B 4).
     """
+
+    german = _split_german_text(raw)
+    if german is not None:
+        return german[0], _norm_text(german[1])
 
     tokens_with_pos = [(m.group(0), m.start()) for m in re.finditer(r"\S+", raw)]
     if not tokens_with_pos:
@@ -891,6 +912,11 @@ def _classify_text_line(line: str) -> tuple[str, object]:
     if _APPARATUS_RE.match(line):
         return "apparatus", line.strip()
 
+    # OCR debris: seven lines of the scan are a lone `or`, no word of
+    # either language, and one was joined to the end of a translation.
+    if line.strip() == "or":
+        return "blank", None
+
     # No lowercase letter in either script: a section heading
     # (`GEFÄLSCHTE FRAGMENTE.`, `UNECHTES.`) or a running head OCR ran
     # together (`FR. 8-10. GEFÄLSCHTE FR. 11—12. …`). Never text.
@@ -1053,8 +1079,12 @@ class _Parser:
             return
         dk = self.current_phil[1]
         greek = _to_dk(dk, self.greek_buf, "grc")
-        # Apparatus follows the Greek: under the first half of a split.
-        apparatus = {_dk_key(dk, k): v for k, v in self.apparatus_buf.items()}
+        # Apparatus follows the Greek: under the first half of a split, or
+        # under 1912's number if the Greek kept that (#796).
+        apparatus = {
+            (k if k in greek and (dk, k) in _DK_SPLITS else _dk_key(dk, k)): v
+            for k, v in self.apparatus_buf.items()
+        }
         spurious = {_dk_key(dk, k) for k in self._spurious_keys()}
         yield from _emit_chapter_chunks(
             self.current_phil,
@@ -1377,6 +1407,7 @@ class _Parser:
         # only in Latin (Parmenides B 18, #683), and a source's Latin
         # context belongs with it as its Greek context does.
         latin = not has_greek and self.block in ("greek", "none") and _looks_latin(text_payload)
+        latin = latin or self._continues_reference(text_payload)
         if (has_greek or latin) and self.last_greek_frag is not None:
             self.greek_buf[self.last_greek_frag].append(text_payload)
             self.block = "greek"
@@ -1386,6 +1417,19 @@ class _Parser:
             self.german_buf[self.last_german_frag].append(text_payload)
             self.block = "german"
         # else: dropped (no anchor fragment yet, or ambiguous).
+
+    def _continues_reference(self, text_payload: str) -> bool:
+        # The second line of a fragment's reference, in brackets and in no
+        # language the router knows: `[W. Schultz, Archiv … 325ff.] Und
+        # alle Menschen` was dropped, first words and all (#796). Only
+        # before the fragment has any Greek.
+        lines = self.greek_buf.get(self.last_greek_frag, []) if self.last_greek_frag else []
+        return (
+            self.block == "greek"
+            and text_payload.startswith("[")
+            and bool(lines)
+            and not _GREEK_CHAR_RE.search(" ".join(lines))
+        )
 
     def _german_resumes(self, text_payload: str) -> bool:
         # In Greek text, a non-Greek line is usually a Latin source

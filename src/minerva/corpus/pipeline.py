@@ -202,7 +202,11 @@ def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         # No extraction step needed — the splitter walks the raw text.
         text = path.read_text(encoding="utf-8")
         if work.ocr_reflow is not None:
-            spec = OcrReflow(titles=work.ocr_reflow, notes=work.ocr_reflow_notes)
+            spec = OcrReflow(
+                titles=work.ocr_reflow,
+                notes=work.ocr_reflow_notes,
+                folio_titles=work.ocr_reflow_folio_titles,
+            )
             text = reflow(text, spec, is_heading=is_heading_line)
     elif suffix == ".xml":
         # XML files (TEI.2, TEI P5, EpiDoc) are handled by dedicated

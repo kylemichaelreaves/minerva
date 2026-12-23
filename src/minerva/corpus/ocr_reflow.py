@@ -64,10 +64,15 @@ class OcrReflow:
     note that runs over a page break is carried to its continuation at
     the foot of the next page. Measured ungated, the carry alone took 71
     chunks out of Gobineau.
+
+    ``folio_titles`` are heads only with a folio after them (#819):
+    `INTRODUCTION. xv` is furniture, `INTRODUCTION` is the section's
+    heading.
     """
 
     titles: tuple[str, ...] = ()
     notes: bool = False
+    folio_titles: tuple[str, ...] = ()
 
 
 # ── Line shapes ────────────────────────────────────────────────────
@@ -137,6 +142,13 @@ _UNNUMBERED_MIN_LETTERS = 12
 #: no French word; the line before it must be capitals, as a head is.
 _FOLIO_DEBRIS_RE = re.compile(r"(?!.*[^\W\d_]{3})\S{1,6}")
 
+#: What may stand for a folio after a ``folio_titles`` head: any short
+#: token without an `a` or an `e`, which no roman numeral misreads into
+#: and most short words have. `Il`, `loi` and `W` all pass, and are safe
+#: only because the rest of the line is the title in capitals. Every line
+#: it dropped from the seven volumes was read (#819).
+_LOOSE_FOLIO_RE = re.compile(r"(?i)(?!.*[aeàâéèê])\S{1,6}")
+
 #: An untitled head (Renan's recto heads carry the *book* title, which
 #: changes every few chapters) must be nearly all capitals and carry a
 #: page number.
@@ -202,8 +214,11 @@ def is_running_head(line: str, spec: OcrReflow) -> bool:
         numbered or roman or len(_fold(body)) >= _UNNUMBERED_MIN_LETTERS
     ):
         return True
-    title = _title_before_folio_debris(stripped)
+    title = _title_before(stripped, _FOLIO_DEBRIS_RE)
     if title and _title_score(title, spec.titles) >= _TITLE_MATCH:
+        return True
+    title = _title_before(stripped, _LOOSE_FOLIO_RE)
+    if title and _title_score(title, spec.folio_titles) >= _TITLE_MATCH:
         return True
     # Only an arabic folio licenses the untitled rule. A roman one would
     # make every `CHAPITRE XIII.` a head — which the first attempt did,
@@ -245,8 +260,8 @@ def _is_page_token(token: str) -> bool:
     ) or bool(_MANGLED_FOLIO_RE.fullmatch(token))
 
 
-def _title_before_folio_debris(line: str) -> str:
-    """The capitals before a trailing folio the OCR mangled, or `""`.
+def _title_before(line: str, folio: re.Pattern[str]) -> str:
+    """The capitals before a trailing token ``folio`` accepts, or `""`.
 
     The debris is left out of the title match: the stray `s` of `S.')`
     alone pulls `VIE DR JIÎSUS.` under `_TITLE_MATCH`."""
@@ -254,7 +269,7 @@ def _title_before_folio_debris(line: str) -> str:
     title, _, last = line.rpartition(" ")
     letters = [c for c in title if c.isalpha()]
     if (
-        _FOLIO_DEBRIS_RE.fullmatch(last)
+        folio.fullmatch(last)
         and len(letters) >= _HEAD_MIN_LETTERS
         and sum(c.isupper() for c in letters) / len(letters) >= _HEAD_MIN_UPPER
     ):
@@ -301,6 +316,33 @@ def opens_mangled_note(line: str) -> bool:
         and bool(letters)
         and sum(c.isupper() for c in letters) / len(letters) < _CAPITAL_HEADING_MIN_UPPER
     )
+
+
+#: A line that opens like a note marker but goes on as a reference does:
+#: `XII, / 84.`, `t. / 1. 1, p. 125`, `des inscr., / t. XXVI, 1re partie`,
+#: `Ann., 1. / 75. — La liberté`. A bare number after the marker, unless a
+#: word follows it (`5. 1 Sam., xiv`).
+_REFERENCE_TAIL_RE = re.compile(
+    r"^\S+(?: \.)?\s+(?:(?:\d+|[IVXLC]+)(?:er\b|re\b|\s*(?:[,.;§)]|$))|[—–-])"
+)
+
+
+def opens_next_note(line: str, previous: str, *, mangled: bool) -> bool:
+    """Whether ``line``, inside an open note and with no blank above it,
+    begins another one (#820). ``previous`` is the open note's last line.
+
+    A wrapped reference also begins with a number and a stop, so the line
+    above has to have ended a sentence, unless the marker is bracketed."""
+
+    stripped = line.strip()
+    marked = bool(_NOTE_OPEN_RE.match(stripped))
+    if not marked and not (mangled and opens_mangled_note(stripped)):
+        return False
+    if _REFERENCE_TAIL_RE.match(stripped):
+        return False
+    if marked and stripped.startswith("("):
+        return True
+    return _closes_sentence(previous) and not previous.rstrip().endswith("..")
 
 
 def is_signature(line: str) -> bool:
@@ -573,6 +615,9 @@ class _Assembler:
     def body(self, line: str) -> None:
         stripped = line.strip()
         opens_note = self._after_blank and self._opens_note(stripped)
+        if self._note and opens_next_note(stripped, self._note[-1], mangled=self._notes):
+            self._close_note()
+            opens_note = True
         if self._carry_to is not None and self._after_blank and self._page_has_body:
             self._carry(stripped, opens_note)
         # A mangled `I. ` note is tested before the heading it resembles.

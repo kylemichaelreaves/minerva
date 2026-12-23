@@ -392,7 +392,9 @@ class TestCarets:
 
 
 #: Renan's scans, with the note rules only his works ask for (#789, #792).
-RENAN_NOTES = OcrReflow(RENAN.titles, notes=True)
+RENAN_NOTES = OcrReflow(
+    RENAN.titles, notes=True, folio_titles=renan_works.WORKS[0].ocr_reflow_folio_titles
+)
 
 
 class TestRenanRunningHeads:
@@ -432,9 +434,8 @@ class TestRenanRunningHeads:
             "VIE DE JÉSUS.",
             # The trailing token is a word, not a folio.
             "VIE DE JÉSUS. Rome",
-            # A recto folio with no digit left is not trusted: `Il` and
-            # `St` are words as often as folios.
-            "AUTONOMIE JUIVE. Il",
+            # A recto folio with no digit left is not trusted on a title the
+            # work does not name: `St` is a word as often as a folio.
             "LE PEUPLE JUIF SOUS LA DOMINATION ROMAINE. 3St",
         ],
     )
@@ -653,3 +654,98 @@ class TestRenanPipeline:
         assert not any("Acl." in (c.section or "") for c in chunks)
         (note,) = [c for c in chunks if c.text.startswith("I. Acl., I, 14.")]
         assert note.block_type == "remark"
+
+
+class TestTitlesThatNeedAFolio:
+    """Heads named in ``folio_titles``: also real headings when they stand
+    alone, so the folio after them is what makes them furniture (#819)."""
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            "INTRODUCTION. v",
+            "INTRODUCTIO.N. vu",
+            "liNTRODUCTION. ix",
+            "INTRODLCTIOX. i\\",
+            "INTRODUCTION. ' xxxvu",
+            "INTRODUCTION. \\\\i\\",
+            "INTRODUCTION. xi.vii",
+            "INTRODUCTION. NW",
+            "AUTONOMIE JUIVE. Il",
+            "AUTONOMIE JUIVE. ItS",
+            "AUTONOMIE JUIVE. »",
+            "AUTONOMIE JUIVE, loi",
+            "VIE DE JKSLS. tTT",
+        ],
+    )
+    def test_heads(self, line: str) -> None:
+        assert is_running_head(line, RENAN_NOTES)
+
+    @pytest.mark.parametrize(
+        "line",
+        [
+            # The section heading itself (vie_de_jesus_fra.txt:54), and the
+            # part title of *Histoire du peuple d'Israël* V.
+            "INTRODUCTION",
+            "AUTONOMIE JUIVE",
+            "INTRODUCTION GÉNÉRALE",
+            # Prose, and a word where the folio would be.
+            "Introduction, p. 9",
+            "VIE DE JÉSUS. Rome",
+        ],
+    )
+    def test_not_heads(self, line: str) -> None:
+        assert not is_running_head(line, RENAN_NOTES)
+
+    def test_only_a_work_that_names_them(self) -> None:
+        assert not is_running_head("INTRODUCTION. xv", GOBINEAU)
+
+
+class TestNotesWithNoBlankBetween:
+    """A marker inside an open note opens the next one (#820). Each case is
+    a pair of consecutive lines from the scans."""
+
+    @staticmethod
+    def _notes(first: str, second: str, spec: OcrReflow) -> list[str]:
+        return reflow(f"Le corps finit ici.\n\n{first}\n{second}\n", spec).split("\n\n")[1:]
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            ("I. Acl., I, 14.", "i. .Marc, vi, 3."),
+            ("1. 1 Rois, x, 5.", "2. II Rois, iv, 23."),
+            ("2. ISam., xvi, 21, 22.", "3. 1 Sam., xvi, 12, 18."),
+            ("i. Ibid., p. 518, 585, 647-653, 662, 663.", "5. Il Uois, xvi, 3, etc."),
+            ("i. Pour le butin. »", "5. 1 Sam., xiv, 37."),
+        ],
+    )
+    def test_two_notes(self, first: str, second: str) -> None:
+        assert self._notes(first, second, RENAN_NOTES) == [first, second]
+
+    def test_a_bracketed_number_needs_no_full_stop_before_it(self) -> None:
+        first = "(1) Prescott, History of the conquest of Mexico, t. III, p. 245,"
+        second = "(2) Prescott, ouvr. cité, t. lîl, p. 243."
+        assert self._notes(first, second, GOBINEAU) == [first, second]
+
+    @pytest.mark.parametrize(
+        ("first", "second"),
+        [
+            # A reference broken across the line.
+            (
+                "2. Oracles Sibyllins, V, 32, 138, 217; VIII, 100; XII,",
+                "84. Cf. Philostrate, V, 19.",
+            ),
+            ("2. Cf. Macarius Magnés.", "1. IV, § 4 (encore inédit)."),
+            ("1. Osten, Kleine Schriften, die Tumuli der Alten.", "1. V, p. 317."),
+            ("1. Mém. de l'Acad. des inscr.", "t. XXVI, 1re partie, p. 269 et suiv."),
+            ("1. La liberté se perdait. » — Ann., 1.", "75. — La liberté de quoi ?"),
+            # Verse numbers inside a quotation.
+            ("1. Sale genuit Hebr... 16. Hebr genuit Phaleg...", "18. Phaleg... genuit Reu..."),
+        ],
+    )
+    def test_one_note(self, first: str, second: str) -> None:
+        assert self._notes(first, second, RENAN_NOTES) == [f"{first} {second}"]
+
+    def test_a_mangled_marker_only_where_the_work_asks(self) -> None:
+        notes = self._notes("1. Marc, vi, 3.", "i. Luc, v, 4.", GOBINEAU)
+        assert notes == ["1. Marc, vi, 3. i. Luc, v, 4."]

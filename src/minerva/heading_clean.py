@@ -269,6 +269,13 @@ def _is_garbled_letter_spacing(label: str) -> bool:
     return short >= len(tokens) * 0.6
 
 
+# `Book I` is short and says exactly where it is (#817).
+_NUMBERED_DIVISION_RE = re.compile(
+    r"(?i)(?:book|part|chapter|section|lecture|buch|teil|theil|livre|liber|pars|caput)"
+    r"\.?\s+(?:[ivxlc]+|\d+)\.?"
+)
+
+
 def _is_label_too_short(label: str) -> bool:
     """Drop labels that have too few alphabetic characters to be useful
     as a citation locator. Two thresholds:
@@ -277,7 +284,12 @@ def _is_label_too_short(label: str) -> bool:
       "IL" / "Hy" produced by PDF extraction at line breaks).
     * Multi-token labels with < 6 alpha chars (catches "Ed Od", "Int on"
       where two short tokens together still don't say anything).
+
+    A division and its number (`Book I`, `Part V`) is never too short.
     """
+
+    if _NUMBERED_DIVISION_RE.fullmatch(label.strip()):
+        return False
 
     alpha = re.sub(r"\W", "", label)
     n_tokens = len(label.split())

@@ -1548,3 +1548,60 @@ class TestNumberingHelpers:
     def test_a_split_that_finds_no_divide_keeps_1912s_number(self) -> None:
         buf = {(84, ""): ["Sich wandelnd ruht es aus."]}
         assert presocratic._to_dk(22, buf, "deu") == buf
+
+
+class TestGermanInTheTextColumn:
+    """Anaxagoras B 20, Galen by way of Hebrew, survives only in German. The
+    citation ran on to the first pair of Greek tokens, 2,001 characters in,
+    and the line that opens the text was dropped (#796)."""
+
+    @pytest.fixture
+    def b20(self) -> list:
+        return _fixture_chunks("presocratic_anaxagoras_b17_b21.txt")
+
+    def test_the_text_opens_where_the_german_does(self, b20: list) -> None:
+        text = _body(b20, "59 B 20", "grc")
+        assert text.startswith("Und alle Menschen sagen, daß die Sonne aufgehe am Morgen")
+        assert "ὙΠΣῸ" in text
+
+    def test_the_citation_is_only_the_citation(self, b20: list) -> None:
+        (chunk,) = [c for c in b20 if c.section == "59 B 20" and c.block_type is None]
+        assert chunk.book is not None
+        assert chunk.book.startswith("GALen. in Hippocr.")
+        assert chunk.book.endswith("325ff.]")
+
+    def test_a_stray_greek_letter_inside_the_reference(self) -> None:
+        # Melissos B 12, whose reference holds the stray letter.
+        cite, text = presocratic._strip_source_citation(
+            "GRIECHISCH-SYRISCHE PHILOSOPHENSPRÜCHE über die Seele übers. von Ryssel "
+            "[Rhein. Mus. 51, 539 ἡ. 51]: Melissos hat gesagt: Sehr ärgerlich bin ich über "
+            "die unnütze Mühe, mit der sich die Lebenden abmühen."
+        )
+        assert cite is not None and cite.endswith("[Rhein. Mus. 51, 539 ἡ. 51]")
+        assert text.startswith("Melissos hat gesagt")
+
+    def test_greek_text_with_a_german_note_is_untouched(self) -> None:
+        cite, text = presocratic._strip_source_citation(
+            "Simpl. phys. 157, 5 [nach der Handschrift und der Ausgabe] Der Text ὁ δὲ νοῦς ὃς ἀεί ἐστι"
+        )
+        assert text.startswith("ὁ δὲ νοῦς")
+        assert cite is not None
+
+
+class TestLatentEdges:
+    def test_undivided_text_keeps_its_apparatus(self, tmp_path: Path) -> None:
+        # Heraclitus 84 with neither language's dividing words: the text
+        # stays 84, so its apparatus must too (#796).
+        chunks = _parse(
+            tmp_path,
+            "12. HERAKLEITOS.\nB. FRAGMENTE.\n"
+            "84. [83. 82] Plotin. enn. IV 8, 1 μεταβάλλον ἀναπαύεται πάντα λέγων.\n"
+            "84. In der Wandlung ruht es aus.\n"
+            "4 μεταβάλλον] vgl. B 6,3 Karsten: μεταβάλλων Hss.\n",
+        )
+        assert {c.section for c in chunks} == {"22 B 84"}
+        assert any(c.block_type == "editorial" for c in chunks)
+
+    def test_a_stray_or_is_not_text(self, tmp_path: Path) -> None:
+        chunks = _parse(tmp_path, _PAGE.replace("4 εὐστέρνοις", "or\n4 εὐστέρνοις"))
+        assert " or " not in _body(chunks, "31 B 98", "deu")
