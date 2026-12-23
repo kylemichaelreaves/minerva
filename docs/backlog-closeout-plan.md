@@ -5592,3 +5592,31 @@ The live checkout gets the file on its next real snapshot.
 **Correction on #813:** its hypothesis says no long-s pass ever ran on
 `principes_pars2to4.txt`. One did. It skips word-initial `f` by design, which
 is why `fe`, `fon` and `fur` survive.
+
+### 14v small residue: script registry, App.test's hash, surnames (2026-12-22)
+
+#900, #1003 and #816 close. None needed an owner decision, a live window or a
+paid pass. #548 was read for this round and left in 14o: scoping the
+aggregate is a redesign that has to be compared with a full rebuild on a
+clone of the index.
+
+**#900, CONFIRMED.** `utils/scripts.ts` is the one list of scripts, looked up
+by language code (Reader) or by script (Concordance, type-to-filter).
+Hebrew and Arabic lemmas get the romanization tooltip Greek had: 83,587 `heb`
+and 18,802 `ara` corpus-scope rows in the live `lemma_counts`, against
+109,103 `grc`. `tokenizeWords` moved to `utils/words.ts`; `tokenizeGreek` is
+deleted. The Concordance also romanized a phrase as one word, losing the `rh`
+of `περὶ ῥητορικῆς`; it now goes word by word, as type-to-filter did.
+
+**#1003, CONFIRMED, cause established.** happy-dom answers `replaceState`
+with a `hashchange` a tick later. Browsers do not. The router re-reads the
+URL on `hashchange`, so restoring the old hash after the render navigated the
+app away. App.test mounts through `renderAt`, which leaves the hash set until
+`afterEach`. The other 35 `withHash` calls only parse a route and stay.
+
+**#816, CORRECTED.** Dropping parenthesised text is not only noise removal.
+Three works gain a surname that the note was hiding: Smart (Phaedrus),
+Clerselier (Descartes, *Objections*) and Miller (Hegel, *Mind*). None of the
+three reaches the title-page check: their real sources were parsed and it was
+called 0 times. For every other work the set of names a label can match is
+unchanged, so no `chunk_id` moves.

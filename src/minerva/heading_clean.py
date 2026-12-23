@@ -238,13 +238,17 @@ def _surnames_for(work: CorpusWork) -> set[str]:
     """Lower-cased surnames associated with the work — used to detect
     headings that are actually author / translator attributions from the
     title page (e.g. "Robert F. Brown" appearing as a chapter label
-    when the translator field is "Brown / Stewart")."""
+    when the translator field is "Brown / Stewart").
+
+    Parenthesised text is dropped first (#816). It is a placeholder
+    ("(Original)") or a note on the name before it ("C. Smart (Perseus
+    perseus-eng1)"), and taking its last word hid that name."""
 
     out: set[str] = set()
     for src in (getattr(work, "author", None), work.translator):
         if not src:
             continue
-        for part in re.split(r"[/&,]", src):
+        for part in re.split(r"[/&,]", re.sub(r"\([^)]*\)", " ", src)):
             words = part.strip().split()
             if words:
                 out.add(words[-1].lower())

@@ -3,10 +3,9 @@
 //     .term-mark with no hover tooltip (the click is the gesture);
 //   - or is an ordinary word → wrapped in `<span class="gw">` for the
 //     dashed-underline hover affordance. Greek / Hebrew / Arabic
-//     words get a HoverTip with their respective romanization (Greek
-//     via lib/greek.romanize, Hebrew via lib/hebrew.romanize, Arabic
-//     via lib/arabic.romanize); any word the user has previously
-//     clicked also gets a HoverTip carrying its cached translation.
+//     words get a HoverTip with their respective romanization
+//     (`utils/scripts`); any word the user has previously clicked
+//     also gets a HoverTip carrying its cached translation.
 // Selection still works across all spans, so the mouseUp → translate
 // flow is unaffected.
 
@@ -14,9 +13,8 @@ import { For, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { HoverTip } from "~/components/primitives/HoverTip";
 import { detectAnchorDirection } from "~/utils/popoverPosition";
-import { romanize as romanizeArabic } from "~/utils/arabic";
-import { romanize as romanizeGreek, tokenizeWords } from "~/utils/greek";
-import { romanize as romanizeHebrew } from "~/utils/hebrew";
+import { scriptForLang } from "~/utils/scripts";
+import { tokenizeWords } from "~/utils/words";
 import type { TermOccurrenceSpan } from "~/utils/types";
 import { occurrenceFor, type PinnedHighlight } from "~/Reader/utils";
 
@@ -65,17 +63,12 @@ export function WordRun(props: {
   onPinnedRemove?: (chunkId: string, start: number, end: number) => void;
   wordTranslation?: (chunkId: string, offset: number) => string | undefined;
 }) {
-  // Per-lang transliteration dispatch. `null` means no hover-
+  // Per-lang transliteration dispatch. `undefined` means no hover-
   // romanization for this chunk's source language (e.g., German
   // Hegel, English Hume — already in Latin script, no help needed).
   // Accessor, not an IIFE-computed const: `props.lang` must stay a
   // reactive read so the dispatch follows an edition swap.
-  const transliterate = () => {
-    if (props.lang === "grc") return romanizeGreek;
-    if (props.lang === "heb") return romanizeHebrew;
-    if (props.lang === "ara") return romanizeArabic;
-    return null;
-  };
+  const transliterate = () => scriptForLang(props.lang)?.romanize;
   const isHighlighted = (offset: number, length: number) => {
     for (const h of props.highlights) {
       if (h.start <= offset && offset + length <= h.end) return true;

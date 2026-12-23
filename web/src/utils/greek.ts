@@ -15,7 +15,7 @@
 //   - Other accents and iota subscript dropped
 //
 // If a scheme with macrons or strict ALA-LC is wanted later, swap the
-// table below; the tokenizer and Reader integration stay the same.
+// table below; the callers stay the same.
 
 import { stripMarks } from "~/utils/fold";
 
@@ -123,82 +123,13 @@ export function romanize(word: string): string {
   return out;
 }
 
-// Greek + Greek-Extended + combining-mark ranges. Anything else
-// (whitespace, punctuation, Latin) is treated as a non-word run.
-//   U+0370–U+03FF  Greek and Coptic
-//   U+1F00–U+1FFF  Greek Extended (precomposed polytonic glyphs)
-//   U+0300–U+036F + U+0345  combining accents/breathings/iota sub
-// `\p{Script=Greek}` matches Greek/Coptic + Greek-Extended letters but
-// not combining marks (those carry Script=Inherited); union with
-// `\p{M}` to keep accents/breathings attached to their word run.
-//
-// Two questions, two regexes (#367). `TOKEN_RE` asks "does this
-// character continue the run?", where a combining mark must say yes or
-// `ἄνθρωπος` in NFD splits at its own breathing. `GREEK_RE` asks "is
-// this Greek?", where a combining mark must say no — it carries
+// Script=Greek only, with no `\p{M}` arm (#367). A combining mark carries
 // Script=Inherited and belongs to whatever base letter precedes it, so
-// answering yes made decomposed Latin read as Greek. One constant
-// served both and the second question got the first one's answer.
+// accepting one here made decomposed Latin read as Greek. Splitting text into
+// words, where a mark does have to count, is `utils/words.ts`.
 const GREEK_RE = /\p{Script=Greek}/u;
-const TOKEN_RE = /[\p{Script=Greek}\p{M}]+|[^\p{Script=Greek}\p{M}]+/gu;
 
-// Language-agnostic word/non-word split. `\p{L}` covers Latin, Greek,
-// Cyrillic, Hebrew, Arabic, …
-//
-// The two constants below are deliberately NOT the same class, and the
-// asymmetry is the whole point (#422, generalising #367's split at
-// `GREEK_RE`):
-//
-//   - `ANY_TOKEN_RE` keeps `\p{M}` so a combining mark continues its
-//     host letter's run instead of splitting it. Load-bearing: without
-//     it, vocalized `رَيْبَ` fragments into letter and mark runs.
-//   - `ANY_LETTER_RE` is mark-FREE, because its question is "is this run
-//     a word?" and a run of nothing but marks is not one. A mark
-//     standing between non-letters — a Quranic waqf (pause) mark, say —
-//     is its own run, and `\p{M}` here typed it `word: true`, giving
-//     4,367 recitation signs across the corpus the Reader's per-word
-//     hover affordance.
-const ANY_LETTER_RE = /\p{L}/u;
-const ANY_TOKEN_RE = /[\p{L}\p{M}]+|[^\p{L}\p{M}]+/gu;
-
-export interface GreekToken {
-  /** True iff this run is a word (any letter script). False for
-   *  whitespace + punctuation runs. */
-  word: boolean;
-  s: string;
-  /** Character offset where this run starts in the input string.
-   *  Used by the Reader to map a word against term-occurrence spans
-   *  whose offsets are anchored to the same chunk text. */
-  offset: number;
-}
-
-export function tokenizeGreek(text: string): GreekToken[] {
-  const out: GreekToken[] = [];
-  for (const m of text.matchAll(TOKEN_RE)) {
-    const s = m[0];
-    // matchAll always populates `index` (TS still types it as
-    // possibly-undefined in older targets but our config narrows it).
-    out.push({ word: GREEK_RE.test(s), s, offset: m.index });
-  }
-  return out;
-}
-
-/** Tokenise any-script source text into alternating word / non-word
- *  runs. Used by the Reader to render per-word `.gw` hover affordance
- *  on German (and any future non-Greek source language) without
- *  language-specific tokenisation. Greek still routes through
- *  `tokenizeGreek` so its tighter Script=Greek regex catches the
- *  combining-mark interaction with breathings + accents. */
-export function tokenizeWords(text: string): GreekToken[] {
-  const out: GreekToken[] = [];
-  for (const m of text.matchAll(ANY_TOKEN_RE)) {
-    out.push({ word: ANY_LETTER_RE.test(m[0]), s: m[0], offset: m.index });
-  }
-  return out;
-}
-
-// Quick sniff for the Reader: only wrap words when the chunk actually
-// contains Greek script. Cheap enough to call per chunk.
+/** True when `text` contains any Greek letter, in either normalization form. */
 export function containsGreek(text: string): boolean {
   return GREEK_RE.test(text);
 }
