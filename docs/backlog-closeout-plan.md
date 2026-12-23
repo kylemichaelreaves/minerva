@@ -5708,15 +5708,52 @@ never match.
 
 **Measured.** Every candidate over all 26,157 French chunks outside Sacy, main
 against the branch: 0 removed, 710 added (Renan 682, Pascal 21, Descartes 5,
-Gobineau 2). All 710 were read. Four are wrong, each from OCR: `II Macch., l,
-10` (chapter i), `Tobie, xii, 45` (verse 15), and two mangled III/IV Esdras,
-which are weak. The first two are `rule_strong`, and the canon cannot refuse
-them because Sacy's text here lacks those books (#1027).
+Gobineau 2). All 710 were read, and four were judged wrong, each from OCR:
+`II Macch., l, 10` (chapter i), `Tobie, xii, 45` (verse 15), and two mangled
+III/IV Esdras, which are weak. The first two are `rule_strong`, and the canon
+cannot refuse them because Sacy's text here lacks those books (#1027).
+**That count was too low**: the window below rejected 22 more. The reading
+looked at the matched text and not at what followed it.
 
 **#953, CONFIRMED.** Owner's choice: drop it. Migration 0045 drops
 `occurrence_renderings`, and its writer, restore and sweep code go with it. The
 live table held 0 rows.
 
-**Live window owed after merge, approved by the owner:** snapshot, then `refs
-build --strategy rules` (which also adds #1015's 150 Boethius rows), then
-llm-verify on the new rows only.
+**Live window, run 2026-12-23** after snapshot
+`20261223T140803Z-pre-14x-french-names`. `refs build --strategy rules` added
+855 rows: the 710 French ones and 145 Boethius (150 mentions were expected;
+the difference was not looked into). llm-verify judged all 855 in 89 calls
+with no errors: 830 kept, 25 rejected. None of the 65,646 older rows changed.
+`Tobie, xii, 45` was kept although the judge's own note says that verse does
+not exist.
+
+### 14y Verse numbers OCR cut short (2026-12-23)
+
+Closes #1049, which came from reading 14x's 25 rejections. #796 was checked
+for this round and reproduces as filed; it, #817, #819 and #820 are left for
+the next parser round, since each needs a re-ingest.
+
+**#1049.** The verse group took the leading digits and never looked at what
+followed, so `XXV, 4G` (25:46) was stored as 25:4 and `xvi. 1 3` (16:13) as
+16:1. The shorter verse exists, so the canon passed it.
+
+- A verse that runs into a letter is dropped and the cite kept at chapter
+  level, `rule_weak`. `i` stands for both 1 and 4 in these scans, so the digit
+  cannot be read back. `16f`, `16ff`, `3a` and a glued `et suiv.` still count
+  as whole.
+- A single digit followed by a space and one more digit is joined when the
+  canon has that verse, `rule_weak`. "Philippians 2: 6 7" stays 2:6.
+
+**Measured.** Every candidate over all 345,357 non-Bible chunks, main against
+the branch: 53 of 33,274 changed and all 53 were read. 36 drop to the chapter,
+17 regain their verse (Renan 41, Hobbes 10, Hegel 2). Nothing else moved.
+
+**The issue's first count was wrong.** It gave 4,014 live verse rows because
+its query named the King James `KJV`; the author is `King James Bible`. The
+total is 4,896, and the omission hid Hegel's two rows.
+
+**Found here:** #1050, Renan's Hebrew verse numbering outside the Psalms. It
+belongs with #1029 and #1027; no batch covers it yet.
+
+**Live window owed, not yet approved:** snapshot, `refs build --strategy rules
+--prune`, then llm-verify on the replaced rows.
