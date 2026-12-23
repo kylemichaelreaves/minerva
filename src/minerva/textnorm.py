@@ -20,6 +20,7 @@ Stdlib-only; importable as ``from minerva import textnorm`` or
 
 from __future__ import annotations
 
+import re
 import unicodedata
 
 # Typographic-ligature → ASCII decompositions. Covers the medial
@@ -70,3 +71,52 @@ def normalize_ligatures(text: str) -> str:
     for src, dst in LIGATURE_MAP.items():
         text = text.replace(src, dst)
     return unicodedata.normalize("NFC", text)
+
+
+# Spacing characters that sources print as the breathing of a capital, mapped
+# to the combining mark: smooth (koronis, psili, modifier apostrophe) and
+# rough (dasia).
+_BREATHINGS: dict[str, str] = {
+    "\u1fbd": "\u0313",
+    "\u1fbf": "\u0313",
+    "\u02bc": "\u0313",
+    "\u1ffe": "\u0314",
+}
+_QUOTE_BREATHINGS: dict[str, str] = {**_BREATHINGS, "\u2019": "\u0313", "\u2018": "\u0314"}
+
+
+def _capital_breathing_re(marks: dict[str, str]) -> re.Pattern[str]:
+    # Not after a letter: there the mark is an elision (``ἀλλ᾿Αἴας``).
+    return re.compile(rf"(?<!\w)([{''.join(marks)}]+)([\u0370-\u03ff\u1f00-\u1fff])")
+
+
+_BREATHING_RE = _capital_breathing_re(_BREATHINGS)
+_QUOTE_BREATHING_RE = _capital_breathing_re(_QUOTE_BREATHINGS)
+
+
+def compose_capital_breathings(text: str, *, quotes_are_breathings: bool = False) -> str:
+    """Join a spacing breathing mark to the Greek capital after it (#1013).
+
+    ``᾿Αρχίλοχον`` becomes ``Ἀρχίλοχον``. NFC does not do this, because the
+    mark is a character of its own. Where the capital already has a breathing,
+    the extra mark is dropped. Where no such letter exists (``᾿Κ``, an OCR
+    misreading), nothing changes.
+
+    ``quotes_are_breathings`` also reads ``’`` and ``‘`` that way. Only for a
+    source that prints no quotation marks: in Theognis they open speeches.
+    Idempotent.
+    """
+
+    marks = _QUOTE_BREATHINGS if quotes_are_breathings else _BREATHINGS
+    pattern = _QUOTE_BREATHING_RE if quotes_are_breathings else _BREATHING_RE
+
+    def join(match: re.Match[str]) -> str:
+        letter = match[2]
+        if not letter.isupper():
+            return match[0]
+        if not {"\u0313", "\u0314"}.isdisjoint(unicodedata.normalize("NFD", letter)):
+            return letter
+        composed = unicodedata.normalize("NFC", letter + marks[match[1][0]])
+        return composed if len(composed) == 1 else match[0]
+
+    return pattern.sub(join, text)

@@ -5978,3 +5978,26 @@ wrong ones rejected by `--prune`, no other row changed.
 **Live window (2026-12-23).** Snapshot `20261223T210525Z-pre-15e-spinoza-verses`
 (66,626 xrefs, max id 89003). 4 rows added, 4 rejected, as replayed. Llm-verify
 kept the 4 in 1 call. Total 66,630.
+
+### 15f Greek breathing marks, Playwright output folders (2026-12-23)
+
+#1048 closes. #1013's code lands here; it stays open until its live window runs.
+
+**#1013, CORRECTED (extent).** The marks are in the raw files, so they are
+joined to their capitals at parse time. More text has them than the issue found:
+Origen twice, 7 more in Diels as `᾽`, and 22 in the Septuagint printed as `ʼ`,
+`’` or `‘`. Theognis uses the last two as quotation marks, so they count as
+breathings only in Swete's files.
+
+Old and new parser compared over the Septuagint, Diels, Origen and Aristotle
+sources: 405 of 29,022 chunks change, and 322 of them get a new id. No
+citation starts or ends in a chunk with a mark. Five marks stay, each before a
+letter the OCR misread. `heraclitus_archilochus_grc` now matches 22 B 42.
+
+**#1048, CONFIRMED.** Run together on the old config, the browser suite failed
+1 of 85 on a deleted trace. With its own folder for Storybook, 85 of 85 passed.
+
+**Live window: owed.** Septuagint, Diels, Origen, and #805's Epictetus split,
+which is still not in the index (its Kant half is). Then remove
+`heraclitus_archilochus_grc` from `silent_rules`, which `rule_fires.py` will ask
+for, and update the docstring in `refs/rules/heraclitus.py`.

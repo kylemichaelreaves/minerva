@@ -48,6 +48,7 @@ from minerva.tei import (
     text_excluding,
 )
 
+from ..textnorm import compose_capital_breathings
 from ..xml_safe import parse as _parse_xml
 
 _NS = {"tei": "http://www.tei-c.org/ns/1.0"}
@@ -251,7 +252,7 @@ def parse_file(
 
     for breadcrumb, paragraphs in _walk_textparts(edition, []):
         for idx, p in enumerate(paragraphs, 1):
-            text = _text_of(p)
+            text = compose_capital_breathings(_text_of(p))
             if not text:
                 continue
             book, section = _format_locator(breadcrumb, idx)

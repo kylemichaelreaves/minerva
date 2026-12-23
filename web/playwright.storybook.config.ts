@@ -9,6 +9,10 @@ const PORT = 6107;
 
 export default defineConfig({
   testDir: "./tests/storybook",
+  // Not the default test-results/, which the browser suite uses: Playwright
+  // empties its output folder at the start of a run, so two suites running at
+  // once deleted each other's traces (#1048).
+  outputDir: "./test-results-storybook",
   fullyParallel: false,
   workers: 1,
   retries: 0, // as playwright.config.ts: a flaky gate is a defective gate

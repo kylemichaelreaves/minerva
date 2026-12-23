@@ -84,3 +84,12 @@ def test_the_aesop_ingest_source_carries_the_title_overrides(tmp_path: Path):
     (source,) = [s for s in INGEST_SOURCES if s.id == "aesop"]
     by_file = {c.source_file: c.work for c in source.parse(d)}
     assert by_file == {"babrius_grc.xml": "Fables (Babrius)", "phaedrus_lat.xml": "Phaedrus"}
+
+
+def test_a_capitals_spacing_breathing_is_joined_to_it(tmp_path: Path):
+    """#1013: the Greek *Contra Celsum* prints ``῾Ρομφᾶ`` as two characters."""
+
+    path = _write(tmp_path / "aesop", "babrius_grc.xml")
+    path.write_text(_TEI.replace("A fable of some length", "τοῦ θεοῦ ῾Ρομφᾶ. τοὺς"))
+    (chunk,) = tei_p5.parse_file(path, work="Fables")
+    assert "τοῦ θεοῦ Ῥομφᾶ. τοὺς" in chunk.text
