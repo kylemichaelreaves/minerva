@@ -95,6 +95,35 @@ def test_principes_slice_raises_when_an_anchor_is_missing():
         _descartes()._slice_parts(raw)
 
 
+def test_principes_extract_runs_end_to_end(monkeypatch):
+    """`_extract` called two helpers that #795 had deleted from the
+    Boulainvilliers cleaner, and crashed; only `_slice_parts` was tested (#979).
+
+    The lines are from the real OCR, whose words sit two spaces apart. The
+    short-token ones are body text that the old column-edge filter dropped:
+    all 12 lines it removed from the full source were real text."""
+
+    mod = _descartes()
+    monkeypatch.setattr(mod._bv, "_FRENCH_DICT", {"disposition", "consistance"})
+    raw = "\n".join(
+        [
+            "SECONDE  PARTIE. ",
+            "la  difpo-",
+            "fition  de  la  confi- ftance",
+            "OEUVRES  DE  DESCARTES",
+            "104",
+            "&  inflexibles . . .",
+            "2  3  4,  &  6  7  8,  paJJ'ent  de  G  vers  F  :  en  forte  que  l'air  &  l'eau  de  la",
+            "TABLE    DES    PRINCIPES ",
+        ]
+    )
+    out = mod._extract(raw)
+    assert "SECONDE PARTIE." in out
+    assert "la  disposition  de  la  consistance" in out
+    assert "OEUVRES" not in out and "104" not in out
+    assert "2  3  4,  &  6  7  8," in out
+
+
 # --- Boulainvilliers: the cut lines must carry the expected text ---------------
 
 

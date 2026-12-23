@@ -85,10 +85,12 @@ WORKS: tuple[CorpusWork, ...] = (
         # work:
         #   • principes_pars1.txt — Wikisource Desrez transcription
         #     of Pars I (76 articles, clean text).
-        #   • principes_pars2to4.txt — Cousin Tome III OCR (Pars II,
-        #     III, IV; article numbering is approximate — the OCR
-        #     loses the marginal article markers, so we paragraph-
-        #     segment within each Partie and number sequentially).
+        #   • principes_pars2to4.txt — Adam-Tannery IX OCR (Pars II,
+        #     III, IV), written by
+        #     `perseus/extract_descartes_principes.py`. Article
+        #     numbering is approximate: the OCR loses the marginal
+        #     article markers, so we paragraph-segment within each
+        #     Partie and number sequentially.
         # Both files share the `[N.NNN]` marker format so the
         # existing `descartes_articles` splitter handles them
         # uniformly.

@@ -56,8 +56,9 @@ import sqlite3
 import sys
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_DB = REPO_ROOT / "data" / "index.sqlite"
+from minerva.paths import DATA_DIR
+
+DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 
 def resolve_db_path() -> Path:

@@ -37,8 +37,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 from minerva.agent.detect import _TITLE_STOPWORDS, _WORD_RE  # noqa: E402
+from minerva.paths import DATA_DIR  # noqa: E402
 
-DEFAULT_DB = REPO_ROOT / "data" / "index.sqlite"
+DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 # Every name a work answers to, the same three sources detect_work reads.
 _NAMES_SQL = """

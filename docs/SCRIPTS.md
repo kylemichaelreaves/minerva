@@ -29,7 +29,7 @@ anything that mutates `data/index.sqlite`. See
 `KEEP` markers are documented in the script's own header.
 
 <!-- BEGIN GENERATED: scripts/generate_scripts_index.py — edit the scripts' docstrings, not this table -->
-48 scripts: 36 workflow, 12 one-off.
+46 scripts: 36 workflow, 10 one-off.
 
 ### Workflow
 
@@ -83,10 +83,8 @@ Written for a migration or remediation that has landed. Nothing runs these.
 | [`clean-boulainvilliers-texts.py`](../scripts/clean-boulainvilliers-texts.py) | Cleanup for the Boulainvilliers source texts. |
 | [`clean-cicero-chrome.py`](../scripts/clean-cicero-chrome.py) | Strip Wikisource + Project Gutenberg chrome from Cicero files. |
 | [`clean-descartes-principes.py`](../scripts/clean-descartes-principes.py) | Partial cleanup for Descartes' *Principes* parts II-IV. |
-| [`clean-gobineau-texts.py`](../scripts/clean-gobineau-texts.py) | One-shot cleanup for the Gobineau source texts. |
 | [`clean-hegel-lectures-glossary.py`](../scripts/clean-hegel-lectures-glossary.py) | Remove the OCR'd German→English glossary word-lists from Hegel's *Lectures on the History of Philosophy*. |
 | [`clean-marx-gutenberg-chrome.py`](../scripts/clean-marx-gutenberg-chrome.py) | Strip the gutenberg.spiegel.de site chrome from Marx source files. |
-| [`clean-renan-texts.py`](../scripts/clean-renan-texts.py) | One-shot cleanup for Renan's source texts. |
 | [`clean-rousseau-long-s.py`](../scripts/clean-rousseau-long-s.py) | Normalize literal long-s codepoints in Rousseau's *Premier Discours*. |
 | [`extract-essai-pdf.py`](../scripts/extract-essai-pdf.py) | Extract Boulainvilliers's *Essai sur la noblesse de France* from the Gallica PDF (the one with a text layer — replaces the broken EPUB extraction). |
 | [`extract-hegel-phil-of-right-footnotes.py`](../scripts/extract-hegel-phil-of-right-footnotes.py) | Extract Hegel's *Elements of the Philosophy of Right* editor's endnotes from the EPUB and emit them as a stand-alone HTML file that the standard corpus-label pipeline can chunk. |

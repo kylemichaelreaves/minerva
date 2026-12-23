@@ -15,12 +15,12 @@ import sys
 from pathlib import Path
 
 from .. import concept_cache, conversations, llm, metrics, serve_lock, store, translations
+from ..paths import REPO_ROOT, display_path
 from ._shared import (
     DEFAULT_CONCEPT_CACHE_DB,
     DEFAULT_CONVERSATIONS_DB,
     DEFAULT_METRICS_DB,
     DEFAULT_TRANSLATIONS_DB,
-    REPO_ROOT,
     add_common_db_arg,
     add_llm_args,
     add_retrieval_args,
@@ -207,7 +207,7 @@ def register(parent_subparsers: argparse._SubParsersAction) -> None:  # type: ig
         help=(
             "SQLite path for chat history. Kept separate from the corpus "
             f"index so re-ingests don't wipe conversations (default: "
-            f"{DEFAULT_CONVERSATIONS_DB.relative_to(REPO_ROOT)})."
+            f"{display_path(DEFAULT_CONVERSATIONS_DB)})."
         ),
     )
     psv.add_argument(
@@ -217,7 +217,7 @@ def register(parent_subparsers: argparse._SubParsersAction) -> None:  # type: ig
         help=(
             "SQLite path for the reader's translation cache. Cache key is "
             "(source_text, target_lang); repeat selections skip the LLM. "
-            f"Default: {DEFAULT_TRANSLATIONS_DB.relative_to(REPO_ROOT)}."
+            f"Default: {display_path(DEFAULT_TRANSLATIONS_DB)}."
         ),
     )
     psv.add_argument(
@@ -228,7 +228,7 @@ def register(parent_subparsers: argparse._SubParsersAction) -> None:  # type: ig
             "SQLite path for the concept-expansion cache. Cache key is "
             "(normalized_query, corpus, target_lang); repeat questions skip "
             "the LLM concept-expansion call. Survives corpus re-ingests. "
-            f"Default: {DEFAULT_CONCEPT_CACHE_DB.relative_to(REPO_ROOT)}."
+            f"Default: {display_path(DEFAULT_CONCEPT_CACHE_DB)}."
         ),
     )
     psv.add_argument(
@@ -239,7 +239,7 @@ def register(parent_subparsers: argparse._SubParsersAction) -> None:  # type: ig
             "SQLite path for request-timing history. Kept separate from the "
             "corpus index because `index --reset` unlinks that file, which "
             "would erase the history on exactly the event it records "
-            f"(default: {DEFAULT_METRICS_DB.relative_to(REPO_ROOT)})."
+            f"(default: {display_path(DEFAULT_METRICS_DB)})."
         ),
     )
     psv.add_argument(

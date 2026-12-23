@@ -67,7 +67,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-_DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "index.sqlite"
+from minerva.paths import DATA_DIR
+
+_DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 # #414's accepted population has exactly one shape: a citation formula,
 # a colon, then the quote the span actually covers ("in Psalmo: cor meum

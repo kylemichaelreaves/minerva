@@ -28,6 +28,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from minerva.cli.terms.bulk import cmd_terms_import
+from minerva.paths import DATA_DIR
 
 
 def _yaml_specs(root: Path) -> list[Path]:
@@ -45,7 +46,7 @@ def main() -> int:
     p.add_argument(
         "--db",
         type=Path,
-        default=Path("data/index.sqlite"),
+        default=DATA_DIR / "index.sqlite",
         help="path to the index sqlite (default: data/index.sqlite)",
     )
     p.add_argument(

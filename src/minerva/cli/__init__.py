@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+from ..paths import REPO_ROOT
 from ..store.preserved_state import _maybe_snapshot_pre_index  # noqa: F401
 
 # Re-export the per-command handlers + shared helpers under the old
@@ -51,7 +52,6 @@ from ._shared import (
     DEFAULT_DB,
     DEFAULT_METRICS_DB,
     DEFAULT_TRANSLATIONS_DB,
-    REPO_ROOT,
 )
 
 # Aliased re-exports — tests patch these via module-attribute lookup

@@ -78,6 +78,12 @@
 # later. A listing that fails is reported too. Both are warnings only; the
 # snapshot this run took is never at stake. The dry run makes no AWS calls.
 #
+# Off-site switched off by accident (#969): when that listing finds a complete
+# copy, the remote's name is recorded in data/snapshots/.offsite-remote. A later
+# run with MINERVA_SNAPSHOT_REMOTE unset would otherwise look exactly like a
+# checkout that never had off-site copies; with the record there, it warns.
+# Delete the file to stop off-site copies on purpose.
+#
 # Role: workflow
 
 set -euo pipefail
@@ -264,7 +270,8 @@ if (( prunable_total > keep )); then
     done
 fi
 
-# Off-site staleness: see the header (#966).
+# Off-site staleness and the dropped variable: see the header (#966, #969).
+offsite_record="$snapshot_root/.offsite-remote"
 warn_if_offsite_stale() {
     local remote="${MINERVA_SNAPSHOT_REMOTE%/}" stale_days="${MINERVA_SNAPSHOT_STALE_DAYS:-90}"
     if ! [[ "$stale_days" =~ ^[0-9]+$ ]] || (( stale_days < 1 )); then
@@ -288,6 +295,9 @@ warn_if_offsite_stale() {
     local newest
     newest=$(awk '$4 ~ /\/OFFSITE\.txt$/ { print $1 }' <<<"$listing" | sort | tail -n 1)
     local cutoff
+    if [[ -n "$newest" ]]; then
+        printf '%s\n' "$remote" > "$offsite_record"
+    fi
     cutoff=$(date -v-"${stale_days}"d +%F 2>/dev/null || date -d "$stale_days days ago" +%F)
     if [[ -n "$newest" && ! "$newest" < "$cutoff" ]]; then
         return 0
@@ -303,6 +313,11 @@ warn_if_offsite_stale() {
 }
 if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
     warn_if_offsite_stale
+elif [[ -f "$offsite_record" ]]; then
+    echo "warning: MINERVA_SNAPSHOT_REMOTE is not set, but this checkout has off-site" >&2
+    echo "         copies under $(<"$offsite_record")/. Snapshots are no longer" >&2
+    echo "         pushed before rotation deletes them. Restore the variable in .envrc," >&2
+    echo "         or delete $offsite_record to turn this off." >&2
 fi
 
 echo "$snapshot_dir"

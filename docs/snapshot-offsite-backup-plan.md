@@ -160,8 +160,10 @@ plan run, then a manual apply. Follow it; don't apply locally.
      `.envrc` variable left only a warning in one terminal. The
      compensating control is now in `snapshot-db.sh` (#966): every real run
      checks the upload time of the newest remote `OFFSITE.txt` and warns
-     past 90 days, or when the listing fails. It still cannot see a dropped
-     `MINERVA_SNAPSHOT_REMOTE`, since then it has no bucket to ask.
+     past 90 days, or when the listing fails. A dropped
+     `MINERVA_SNAPSHOT_REMOTE` leaves it no bucket to ask, so a run that finds
+     a complete copy records the remote in `data/snapshots/.offsite-remote`,
+     and later runs without the variable warn (#969).
 4. **Writer identity: IAM user `minerva-snapshot-backup`.** Give it an
    inline policy allowing `s3:PutObject`, `s3:GetObject` and
    `s3:AbortMultipartUpload` on `…/snapshots/*`, plus `s3:ListBucket`

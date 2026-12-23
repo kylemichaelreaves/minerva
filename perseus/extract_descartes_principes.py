@@ -84,6 +84,11 @@ _PARTIE_HEADER = re.compile(
 )
 
 
+# A word divided at a line end, or mid-line where the OCR ran two lines
+# together. A capital after the hyphen starts a new sentence or heading.
+_DIVIDED_WORD = re.compile(r"(\w)-[\n ]([a-zàâéèêëîïôöùûüç])")
+
+
 def _first_match(lines: list[str], pattern: re.Pattern[str], start: int, name: str) -> int:
     for i in range(start, len(lines)):
         if pattern.match(lines[i]):
@@ -117,7 +122,10 @@ def _extract(raw: str) -> str:
     # Normalize ligatures + hyphenation join FIRST so the f→s pass
     # sees clean tokens.
     body = _bv._normalize_ligatures(body)
-    body = _bv._join_hyphenation(body)
+    # The Boulainvilliers cleaner dropped its own line-end join because
+    # `ocr_reflow` does it at ingest; this file does not go through the reflow
+    # (#979).
+    body = _DIVIDED_WORD.sub(r"\1\2", body)
     # Strip caret-bearing tokens (scattered OCR debris like ``i^i``,
     # ``del^us``) — same ``\\S*\\^\\S*`` filter as Boulainvilliers.
     body = _bv._strip_caret_artifacts(body)
@@ -141,9 +149,6 @@ def _extract(raw: str) -> str:
             continue
         # OCR junk lines
         if _bv._is_glyph_soup(s):
-            continue
-        # Drop column-edge garbage
-        if _bv._is_column_edge_garbage(s):
             continue
         out_lines.append(line.rstrip())
 

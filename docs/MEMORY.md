@@ -19,6 +19,12 @@ the satellite databases, and `chunks.jsonl` (when present). Required before:
 - `minerva refs build` with LLM verify
 - Manual SQL cleanups on the corpus DB
 
+`MINERVA_DATA_DIR` moves the whole set: `snapshot-db.sh`, every `minerva`
+command's default paths and the operator scripts all follow it, so a snapshot
+covers the database the next command writes (#1034). That includes
+`index --reset`. An explicit `--db`, or `MINERVA_DB` for the scripts that read
+it, still wins, and the snapshot does not follow those.
+
 The auto-snapshot inside `cmd_index` is a fallback; the manual snapshot
 from pre-flight is the primary recovery point.
 
@@ -87,6 +93,11 @@ newest complete copy was uploaded, and warns past `MINERVA_SNAPSHOT_STALE_DAYS`
 spell the fix is to push the snapshot just taken. The command is in the
 warning. A listing failure (expired key, network) warns too. Neither stops the
 snapshot.
+
+**Switched off by accident (#969).** Once that check has found a complete copy,
+`data/snapshots/.offsite-remote` records the remote's name. If
+`MINERVA_SNAPSHOT_REMOTE` later goes missing, every run warns until you restore
+it. Delete the file to stop off-site copies on purpose.
 
 ## never-cp-a-sqlite-database
 

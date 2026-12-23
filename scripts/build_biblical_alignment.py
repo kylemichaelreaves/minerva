@@ -47,10 +47,11 @@ from collections.abc import Iterable
 from pathlib import Path
 
 from minerva import store
+from minerva.paths import DATA_DIR
 from minerva.refs.schema import ensure_target, insert_cross_reference
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
-_DEFAULT_DB = _REPO_ROOT / "data" / "index.sqlite"
+_DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 
 def _snapshot_before_mutation(db_path: Path) -> None:
@@ -59,7 +60,8 @@ def _snapshot_before_mutation(db_path: Path) -> None:
     This script commits `curator_status='manual'`, `confidence=1.0` rows
     that bypass review, so a bad `_DIRECTIONS` edit or wrong re-ingest
     has nothing to roll back to without a snapshot. ``snapshot-db.sh``
-    only snapshots the default ``data/index.sqlite``; if a custom path
+    only snapshots the default index (which both sides take from
+    ``$MINERVA_DATA_DIR``, #1034); if a custom path
     is passed, refuse the auto-snapshot and require a manual one so we
     never claim to have backed up a DB we didn't."""
 
@@ -69,7 +71,7 @@ def _snapshot_before_mutation(db_path: Path) -> None:
             f"snapshot-db.sh only covers {_DEFAULT_DB}. Snapshot the "
             f"target DB yourself, then re-run with MINERVA_SKIP_SNAPSHOT=1."
         )
-    print("snapshotting data/index.sqlite before alignment build…", flush=True)
+    print(f"snapshotting {db_path} before alignment build…", flush=True)
     subprocess.run(
         [str(_REPO_ROOT / "scripts" / "snapshot-db.sh"), "biblical-alignment"],
         check=True,
@@ -236,5 +238,5 @@ def main(db_path: Path) -> int:
 
 
 if __name__ == "__main__":
-    db = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("data/index.sqlite")
+    db = Path(sys.argv[1]) if len(sys.argv) > 1 else _DEFAULT_DB
     raise SystemExit(main(db))

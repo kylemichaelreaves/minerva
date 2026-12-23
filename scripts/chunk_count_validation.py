@@ -23,8 +23,10 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from minerva.paths import DATA_DIR
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_DB = REPO_ROOT / "data" / "index.sqlite"
+DEFAULT_DB = DATA_DIR / "index.sqlite"
 MANIFEST_PATH = REPO_ROOT / "data" / "authors" / "manifest.yaml"
 # Committed stand-in for the gitignored index. CI has no DB, so without
 # this the band check silently no-ops there (#157) — which is how the
