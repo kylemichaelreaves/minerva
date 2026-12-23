@@ -5925,5 +5925,8 @@ fixed in 14y.
 `emitted_key.merge_duplicates` used the same key and would have deleted the
 corrected row again, so it is fixed too.
 
-**Live window owed, not approved:** snapshot, `refs build --strategy rules
---prune` (9 new rows), and llm-verify on them: 1 call.
+**Live window (2026-12-23).** Snapshot `20261223T195627Z-pre-15c-broken-verses`
+(66,554 xrefs, max id 88893). `refs build --strategy rules --prune` added 9
+rows and deleted the 7 wrong ones; no other row changed. Llm-verify kept all 9
+in 1 call. Total 66,556. `audit_invariants.py` reports the same violations as
+before.
