@@ -256,6 +256,9 @@ class BaseScriptureCiteRule:
     # The regex says where one may be read; a cite read through this table
     # is a repair, so it is emitted at the ambiguous tier (#1057).
     misread_numerals: ClassVar[Mapping[str, str]] = {}
+    # What follows a verse number whose second digit OCR broke, beyond the
+    # letters of `_VERSE_RUNS_ON`, in this language's scans (#1061).
+    broken_verse: ClassVar[re.Pattern[str] | None] = None
 
     @classmethod
     def canonical_abbr(cls, abbr: str) -> str:
@@ -338,7 +341,8 @@ class BaseScriptureCiteRule:
         if verse is None:
             return None
         end = m.end("verse")
-        if _VERSE_RUNS_ON.match(m.string, end):
+        broken = self.broken_verse is not None and self.broken_verse.match(m.string, end)
+        if broken or _VERSE_RUNS_ON.match(m.string, end):
             return None, m.end(), False
         split = _VERSE_SPLIT.match(m.string, end) if len(raw) == 1 else None
         sbl = _sbl_abbr_for(book)

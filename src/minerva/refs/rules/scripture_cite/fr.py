@@ -322,6 +322,11 @@ _MISREAD_NUMERALS_FR = {
     "11": "II", "Il": "II", "il": "II", "Ii": "II", "H": "II", "U": "II", "l": "I",
 }  # fmt: skip
 _MISREAD_FR = rf"(?:{'|'.join(_MISREAD_NUMERALS_FR)})(?=\s+(?:Sam|Rois|Chron|Macc|Cor|Thess|Tim))"
+# Renan's scans also break a verse's second digit into a mark (#1061): `1!`
+# is 11 in one place and 19 in another, `6"2` is 62, `4'k` is 44 and `1 i`
+# 11. A closing quotation mark has no digit after it. French only: a German
+# or English sentence can end "Matth. 5, 3!".
+_BROKEN_VERSE_FR = re.compile(r""" ?!|"\d|['’][^\W\d_]| i\b""")
 _PREFIX_FR = rf"(?:\b(?P<prefix>I{{1,3}}V?|[1-3](?!\s*\.)|{_MISREAD_FR})\s*\.?\s*)?"
 
 
@@ -362,6 +367,7 @@ class ScriptureCiteRuleFr(BaseScriptureCiteRule):
 
     lexicon = _LEXICON_FR
     misread_numerals = _MISREAD_NUMERALS_FR
+    broken_verse = _BROKEN_VERSE_FR
     cite_re = _CITE_RE_FR
     ambiguous_bare = _AMBIGUOUS_BARE_FR
 
@@ -425,6 +431,7 @@ class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
 
     lexicon = _LEXICON_FR
     misread_numerals = _MISREAD_NUMERALS_FR
+    broken_verse = _BROKEN_VERSE_FR
     cite_re = _CITE_RE_FR_ROMAN
     chapter_word_re: ClassVar[re.Pattern[str]] = _CHAPTER_WORD_RE_FR
     ambiguous_bare = _AMBIGUOUS_BARE_FR

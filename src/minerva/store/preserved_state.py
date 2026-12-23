@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .. import store
 from ..sqlite_util import foreign_keys_disabled, table_exists
+from . import moved_chunks
 from .ddl import chunk_lemmas_kwic_index_creates, chunk_lemmas_kwic_index_drops
 
 
@@ -236,6 +237,9 @@ def _maybe_restore_preserved_state_from_snapshot(conn: sqlite3.Connection, db_pa
                     target_restored = _restore_from_snap(conn, "reference_targets")
                 if xref_count:
                     xref_restored = _restore_from_snap(conn, "cross_references")
+                    # So that `insert_chunks` can move the citations of a
+                    # chunk that comes back under another id (#1059).
+                    moved_chunks.remember(conn, schema="snap")
                 state_restored = 0
                 if state_count:
                     state_restored = _restore_from_snap(conn, "chunk_lemma_state")

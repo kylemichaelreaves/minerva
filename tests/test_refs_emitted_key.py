@@ -326,3 +326,44 @@ class TestMerge:
 
         assert emitted_key.merge_duplicates(populated_db).deleted == 0
         assert _ids(populated_db) == ids
+
+
+class TestUnboundLocator:
+    """A citation with no target chunk is told apart by its verse (#1052)."""
+
+    def test_a_re_read_verse_is_a_new_row(self, populated_db: sqlite3.Connection) -> None:
+        old = refs_rules.insert_candidate(populated_db, _cand(target_locator="1Macc 4:3"))
+        again = refs_rules.upsert_candidate(populated_db, _cand(target_locator="1Macc 4:3"))
+        new = refs_rules.upsert_candidate(populated_db, _cand(target_locator="1Macc 4"))
+
+        assert again == ("unchanged", old)
+        assert new[0] == "inserted"
+
+    def test_a_row_with_no_recorded_locator_still_matches(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        old = refs_rules.insert_candidate(populated_db, _cand())
+
+        assert refs_rules.upsert_candidate(populated_db, _cand(target_locator="1Macc 4")) == (
+            "unchanged",
+            old,
+        )
+
+    def test_a_bound_row_is_matched_by_its_chunk(self, populated_db: sqlite3.Connection) -> None:
+        old = refs_rules.insert_candidate(
+            populated_db, _cand(target_chunk_id="ne-1097b", target_locator="1097b")
+        )
+
+        assert refs_rules.upsert_candidate(
+            populated_db, _cand(target_chunk_id="ne-1097b", target_locator="1097b1")
+        ) == ("unchanged", old)
+
+    def test_two_verses_are_not_merged_as_copies(self, populated_db: sqlite3.Connection) -> None:
+        a = _insert_raw(populated_db, target_locator="1Macc 4:3")
+        b = _insert_raw(populated_db, target_locator="1Macc 4")
+        c = _insert_raw(populated_db, target_locator="1Macc 4")
+
+        stats = emitted_key.merge_duplicates(populated_db)
+
+        assert _ids(populated_db) == [a, b]
+        assert (stats.groups, stats.deleted) == (1, 1), c
