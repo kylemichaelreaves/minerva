@@ -24,7 +24,6 @@
 perseus/download_augustine.py
 perseus/download_spinoza.py
 perseus/ocr_lpwh.py
-scripts/clean-sacy-fra.py
 scripts/generate_author_artifacts.py
 src/minerva/authors/cicero_works.py
 src/minerva/authors/homer_works.py

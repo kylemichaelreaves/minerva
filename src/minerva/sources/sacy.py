@@ -5,13 +5,12 @@ Per-edition adapter over :mod:`minerva.osis_bible`. The gratis-bible
 — an 18th-c. revised edition of Sacy's original 1696 Port-Royal
 translation.
 
-⚠ This used to say the numbering "follows the Vulgate canon (73 books
-incl. deuterocanon), so cross-corpus joins with Vulgate land on the same
-verse". Measured on the live index it does not (#1027). Sacy's Psalm
-sections are half-verse segments numbered in sequence (Vulgate Ps 26 has
-14 verses, Sacy 20), its Ezekiel runs a chapter behind from chapter 6, and
-the deuterocanon (137 chapters) is absent. 158 of 1,196 shared chapters
-number differently. Psalm *chapters* do follow the Vulgate.
+The file is not a copy of the Vulgate's numbering (#1027). It lacks the
+deuterocanon (137 chapters), and its Psalms are divided into more, shorter
+verses than the Vulgate's (Ps 26 has 20, not 14), though the Psalm
+*chapters* agree. Its verse ids also had errors of their own, such as two
+chapters of Ezekiel run together. ``scripts/clean-sacy-fra.py`` repairs
+those, and must be run on a fresh download before ``minerva ingest``.
 
 Source: gratis-bible's ``fr/sacc.xml``.
 """

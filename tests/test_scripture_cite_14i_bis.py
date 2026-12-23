@@ -86,8 +86,12 @@ class TestRepairRoman:
         assert _renan(text) == []
 
     def test_a_repair_the_canon_refuses_is_dropped(self) -> None:
-        # Deut 28:69 is Hebrew numbering (English 29:1); Sacy has no 28:69.
-        assert _renan("Deut., xxvill, 69") == []
+        # Deuteronomy 28 has 69 verses in the Hebrew and 68 in Sacy.
+        assert _renan("Deut., xxvill, 70") == []
+
+    def test_a_repaired_chapter_is_read_as_the_hebrew_numbers_it(self) -> None:
+        # Hebrew 28:69 is Sacy's 29:1 (#1050).
+        assert _renan("Deut., xxvill, 69") == [("Deut 29:1", "rule_weak")]
 
     def test_hobbes_latin_matthew(self) -> None:
         # "castellum quod contra vos est" is Matt 21:2.

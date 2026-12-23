@@ -30,7 +30,7 @@ class TestFullBookNames:
     @pytest.mark.parametrize(
         ("text", "locator"),
         [
-            ("Livre de l'alliance, Exode, XXII, 10.", "Exod 22:10"),
+            ("Livre de l'alliance, Exode, XXII, 10.", "Exod 22:11"),
             ("Nombres, xxviii, 9. Comp.", "Num 28:9"),
             ("1. Lévit., XXIV, 8;", "Lev 24:8"),
             ("2. Josué, v, 13-15.", "Josh 5:13"),
@@ -45,7 +45,7 @@ class TestFullBookNames:
 
     @pytest.mark.parametrize(
         ("text", "locator"),
-        [("2. Isaïe, XXV, 8;", "Isa 25:8"), ("i. Joël, III, 1 ;", "Joel 3:1")],
+        [("2. Isaïe, XXV, 8;", "Isa 25:8"), ("i. Joël, III, 1 ;", "Joel 2:28")],
     )
     def test_a_name_with_a_diaeresis_is_read(self, text: str, locator: str) -> None:
         assert _locators(text) == [locator]

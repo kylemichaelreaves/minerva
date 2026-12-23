@@ -5930,3 +5930,33 @@ corrected row again, so it is fixed too.
 rows and deleted the 7 wrong ones; no other row changed. Llm-verify kept all 9
 in 1 call. Total 66,556. `audit_invariants.py` reports the same violations as
 before.
+
+### 15d Sacy's verse ids, and Renan's Hebrew numbering (2026-12-23)
+
+#1050 closes. #1027 stays open for the Psalms and the missing books.
+
+**#1027, CORRECTED (cause).** No chapter of Ezekiel is missing. The source file
+runs chapters 6 and 7 together, so every later id was one low under a correct
+printed heading. The file also has about 65 misread verse numbers, 17 page
+headings filed as verses, and Jeremiah 46:6-15 at the end of chapter 44.
+`scripts/clean-sacy-fra.py` repairs them: 1,246 verses. The 96 ids that
+occurred twice are gone.
+
+**#1050, CORRECTED (cause and extent).** 46 of Renan's 1,157 bound Old
+Testament citations outside the Psalms and Ezekiel were on the wrong verse, not
+5. He does not always number as the Hebrew does: 7 of the 57 citations where
+the two differ use Sacy's numbers. `hebrew_verses.py` maps the ranges that
+differ, and `renan.py` lists the 7. The table was derived from the embeddings
+and agrees with them on 20,599 of 20,623 verses. The other 24 were read.
+
+**Replayed on a copy of the live DB.** 101 rows are added, 31 are deleted and
+41 are rejected by `--prune`. All 78 wrong links this batch covers are gone or
+already rejected, no correct link is touched, and 4 rows that opened nothing
+now open their verse. 5 wrong Psalm links remain (#1027, #1029). `index
+--incremental` re-identifies 1,226 chunks, whose embeddings and lemmas are
+recomputed.
+
+**Filed:** #1066. Llm-verify had kept 44 of the 54 wrong links it judged, so its
+verdict on the 101 new rows is weak evidence. The 65 outside Ezekiel were read
+against their footnotes. #1067: Spinoza also uses Hebrew numbers, and 4 of his
+214 Vulgate links are wrong.
