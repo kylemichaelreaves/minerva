@@ -386,6 +386,11 @@ queries when the user clicks a word. A content-stable
 chunk_ids (see the parser-development cycle above); only re-run
 lemmatize for languages where chunk text actually changed.
 
+To lemmatize one corpus, add `--corpora <slug>` (CSV). It combines with
+`--lang`, so a corpus in two languages takes two runs. Each pass also brings
+the Concordance's `lemma_counts` up to date, rebuilding only the works that
+changed; `terms aggregate-lemmas` rebuilds it in full.
+
 ## 8. Reader sidebar author order
 
 Edit the new author's `ordinal` (and optional `year` / atlas fields) in

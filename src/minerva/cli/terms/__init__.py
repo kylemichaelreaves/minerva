@@ -49,7 +49,7 @@ def _cmd_aggregate_lemmas(args: argparse.Namespace) -> int:
     """Rebuild the lemma_counts materialized aggregate."""
 
     from ... import store
-    from ...concordance import aggregate
+    from ...concordance import aggregate, aggregate_refresh
 
     # Open through store.open_db so schema + migrations are applied:
     # the `lemma_counts` table this command rebuilds is created by
@@ -59,7 +59,8 @@ def _cmd_aggregate_lemmas(args: argparse.Namespace) -> int:
     conn = store.open_db(args.db)
     conn.execute("PRAGMA journal_mode = WAL")
     try:
-        summary = aggregate.build(conn, verbose=True)
+        rebuild = aggregate_refresh.refresh if args.changed_only else aggregate.build
+        summary = rebuild(conn, verbose=True)
     finally:
         conn.close()
     print(f"aggregate-lemmas: {summary['total']:,} rows in {summary['elapsed_seconds']:.1f}s")
@@ -268,6 +269,15 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         help="Restrict to one edition; default is every chunk in the language.",
     )
     plm.add_argument(
+        "--corpora",
+        default="",
+        help=(
+            "CSV of corpus slugs to restrict the pass to (e.g. "
+            "'hegel,plato'). Combines with --lang: a corpus in two "
+            "languages takes two runs."
+        ),
+    )
+    plm.add_argument(
         "--all",
         action="store_true",
         help="Re-process every chunk, not just those missing from the cache.",
@@ -281,10 +291,10 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         "--skip-aggregate",
         action="store_true",
         help=(
-            "Don't rebuild the lemma_counts table at the end of the "
+            "Don't update the lemma_counts table at the end of the "
             "lemmatize pass. Use when running multiple languages "
-            "back-to-back and you'd rather rebuild aggregates once "
-            "via `minerva terms aggregate-lemmas`."
+            "back-to-back and you'd rather update it once via "
+            "`minerva terms aggregate-lemmas --changed-only`."
         ),
     )
     plm.add_argument(
@@ -319,12 +329,16 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
         "aggregate-lemmas",
         help=(
             "Rebuild the lemma_counts materialized aggregate from "
-            "chunk_lemmas. Auto-runs at the end of `terms lemmatize` "
-            "unless --skip-aggregate; this command is for ad-hoc "
-            "rebuilds (e.g. after a partial re-lemmatize)."
+            "chunk_lemmas, in full. `terms lemmatize` updates the works "
+            "it changed by itself unless --skip-aggregate."
         ),
     )
     _add_common_db_arg(pag)
+    pag.add_argument(
+        "--changed-only",
+        action="store_true",
+        help="Rebuild only the works that changed since the last build.",
+    )
     pag.set_defaults(func=_cmd_aggregate_lemmas)
 
     # ── suggest-locator ──

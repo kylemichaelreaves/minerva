@@ -5620,3 +5620,39 @@ Clerselier (Descartes, *Objections*) and Miller (Hegel, *Mind*). None of the
 three reaches the title-page check: their real sources were parsed and it was
 called 0 times. For every other work the set of names a label can match is
 unchanged, so no `chunk_id` moves.
+
+### 14o (half) scoped lemma aggregate (2026-12-22)
+
+#548 closes; #648 stays in 14o. No paid pass is owed. Migration 0044 reaches
+the live index the next time it is opened, and the first `terms lemmatize`
+after that still rebuilds in full, because nothing is recorded yet.
+
+**#548, CORRECTED.** The cost is as filed: 163.7s and 159.3s for a full
+rebuild. Two parts of the proposal changed:
+
+- **Scope comes from the index, not from the pass.** Rebuilding only what the
+  pass processed would have kept the counts of a work that
+  `index --incremental` deleted or renamed; the full rebuild used to clear
+  them as a side effect. `lemma_counts_sources` records each work's chunks,
+  tokens and latest lemmatize time, and a work that no longer matches is
+  rebuilt.
+- **`--corpora` cannot filter on `chunks_full.corpus` by slug.** That column
+  is `LOWER(author)`. Seven corpora (`hebrew_mt`, `kjv`, `luther_1545`,
+  `luther_1912`, `marcus_aurelius`, `new_testament`, `presocratic`) would have
+  matched nothing and exited 0. It resolves through `corpus_authors`.
+
+An unchanged pass now checks the table as well, so an interrupted pass is
+caught up by the next one.
+
+**Measured on a clone of the live index.** Four edits, refreshed one after
+another, then compared with a full rebuild: 4,185,044 rows in both, 0
+differing in either direction.
+
+| change | rows rewritten | time |
+|---|---:|---:|
+| none | 0 | 0.8–5.7s |
+| Hegel, *Phenomenology* (Inwood), 572 chunks | 31,841 | 3.2s |
+| Vulgate, *Genesis* (a title 7 authors share), 1,530 chunks | 52,674 | 13.3s |
+| Aquinas, *Summa Theologiae*, 23,325 chunks | 51,569 | 7.0s |
+| Euripides, *Electra*, deleted | 15,723 | 4.1s |
+| full rebuild | 4,185,044 | 159.3s |
