@@ -242,3 +242,22 @@ def _seed_fixture(conn: sqlite3.Connection) -> None:
         """
     )
     conn.commit()
+
+
+def test_a_fresh_db_never_reuses_a_citation_id(tmp_path: Path):
+    """0046 (#1055), on a database that never held the older table."""
+    conn = _open_fresh(tmp_path)
+    ddl = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'cross_references'").fetchone()[
+        0
+    ]
+    assert "PRIMARY KEY AUTOINCREMENT" in ddl
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(cross_references)")}
+    assert {"curated_by", "curated_at", "emitted_target_chunk_id", "judge_model"} <= columns
+    indexes = {r[1] for r in conn.execute("PRAGMA index_list(cross_references)")}
+    assert {
+        "xref_by_source_chunk",
+        "xref_by_target_chunk",
+        "xref_by_target_id",
+        "xref_by_status",
+        "xref_by_shadow",
+    } <= indexes

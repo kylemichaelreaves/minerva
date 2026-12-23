@@ -5883,3 +5883,19 @@ translations of one work that share a sentence (Plato's *Politeia* has two in
 German). Chunks are now paired by translator as well.
 
 **Filed:** #1059, and #1061 (verses printed `1!` are linked to verse 1).
+
+### 15b Citation ids are never reused (2026-12-23)
+
+**#1055, CONFIRMED.** The owner chose the table rebuild over documenting a
+workaround. Migration 0046 rebuilds `cross_references` with `AUTOINCREMENT`, so
+`--after-id <the snapshot's max(id)>` covers every row a window adds, also when
+the window deletes the newest ones. No foreign key, view or trigger points at
+the table.
+
+Rehearsed on a copy of the live DB: 6 s, all 66,554 rows byte-identical, the
+same columns and indexes, and the next id after deleting 88893 is 88894.
+
+The migration runs the first time this code opens the DB: take the snapshot
+first. A snapshot from before 0046 still has the old table, so one restored
+from it is migrated again on its first open. `index --reset` starts a new file,
+and its ids start again at 1.
