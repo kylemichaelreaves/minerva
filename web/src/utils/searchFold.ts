@@ -4,25 +4,11 @@
 // allowing for diacritics they cannot easily type and scripts they may not have
 // a keyboard for? `logos`, `λογος` and `λόγος` all have to find `λόγος`.
 //
-// Every transliterator here already existed — `romanize()` in `greek.ts`,
-// `hebrew.ts` and `arabic.ts`. This module only chooses between them and folds
-// the result.
+// The romanizers and the choice between them live in `utils/scripts.ts`. This
+// module folds the result.
 
 import { fold } from "~/utils/fold";
-import { containsArabic, romanize as romanizeArabic } from "~/utils/arabic";
-import { containsGreek, romanize as romanizeGreek } from "~/utils/greek";
-import { containsHebrew, romanize as romanizeHebrew } from "~/utils/hebrew";
-
-interface Script {
-  detect: (s: string) => boolean;
-  romanize: (word: string) => string;
-}
-
-const SCRIPTS: Script[] = [
-  { detect: containsGreek, romanize: romanizeGreek },
-  { detect: containsHebrew, romanize: romanizeHebrew },
-  { detect: containsArabic, romanize: romanizeArabic },
-];
+import { romanizeText, SCRIPTS } from "~/utils/scripts";
 
 /** Every form `s` can be matched by: the folded original, plus a folded
  *  romanization for each non-Latin script it is written in.
@@ -38,17 +24,12 @@ const SCRIPTS: Script[] = [
  *
  *  **Romanization runs on the original, per whitespace token.** The marks carry
  *  the vowels — Greek's rough breathing becomes an `h`, Hebrew's shuruq a `u` —
- *  so romanizing a stripped form would throw them away. And `romanize()` is
- *  documented for a single *word*: its rough-breathing and initial-ρ rules are
- *  word-initial, so a whole-string call mis-transliterates every word after the
- *  first (`περὶ ῥητορικῆς` → `peri retorikes`, losing the `rh`). */
+ *  so romanizing a stripped form would throw them away. */
 export function foldForms(s: string): string[] {
   const forms = [fold(s)];
   for (const script of SCRIPTS) {
     if (!script.detect(s)) continue;
-    forms.push(
-      fold(s.split(/(\s+)/).map((tok) => script.romanize(tok)).join("")),
-    );
+    forms.push(fold(romanizeText(script, s)));
   }
   return forms;
 }

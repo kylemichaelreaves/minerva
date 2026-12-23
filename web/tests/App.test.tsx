@@ -10,14 +10,13 @@ import { fakeMediaQueryList } from "./helpers/matchMedia";
 
 let fetchMock: MockedFunction<typeof fetch>;
 
-function withHash<T>(hash: string, fn: () => T): T {
-  const prev = window.location.hash;
-  window.history.replaceState(null, "", hash || "#");
-  try {
-    return fn();
-  } finally {
-    window.history.replaceState(null, "", prev || "#");
-  }
+/** Mount the app at `hash`, and leave the hash set. Putting the old one back
+ *  after the render navigates: happy-dom answers `replaceState` with a
+ *  `hashchange` a tick later, which no browser does, and the router re-reads
+ *  the URL on it (#1003). `afterEach` resets it instead. */
+function renderAt(hash: string) {
+  window.history.replaceState(null, "", hash);
+  return render(() => <App />);
 }
 
 describe("<App />", () => {
@@ -74,12 +73,11 @@ describe("<App />", () => {
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
     delete document.body.dataset.mobileDrawer;
+    window.history.replaceState(null, "", "#");
   });
 
   it("renders the landing shell on #/", async () => {
-    withHash("#/", () => {
-      render(() => <App />);
-    });
+    renderAt("#/");
     await waitFor(() => {
       expect(screen.getByPlaceholderText(LANDING_PROMPT_RE)).toBeInTheDocument();
     });
@@ -89,12 +87,21 @@ describe("<App />", () => {
   });
 
   it("hydrates a conversation route", async () => {
-    withHash("#/c/thread-1", () => {
-      render(() => <App />);
-    });
+    renderAt("#/c/thread-1");
     await waitFor(() => {
       expect(screen.getByText("What is virtue?")).toBeInTheDocument();
     });
+  });
+
+  // #1003: a test that waits must still be on the route it mounted at.
+  it("keeps a hydrated conversation on screen with no input", async () => {
+    renderAt("#/c/thread-1");
+    await waitFor(() => {
+      expect(screen.getByText("What is virtue?")).toBeInTheDocument();
+    });
+    await new Promise((r) => setTimeout(r, 1000));
+    expect(screen.getByText("What is virtue?")).toBeInTheDocument();
+    expect(document.querySelector(".landing")).toBeNull();
   });
 
   // #851: the document scrolls the thread, so the window's `scroll` drives the
@@ -115,9 +122,7 @@ describe("<App />", () => {
 
     async function openThread() {
       const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => undefined);
-      withHash("#/c/thread-1", () => {
-        render(() => <App />);
-      });
+      renderAt("#/c/thread-1");
       await waitFor(() => {
         expect(screen.getByText("What is virtue?")).toBeInTheDocument();
       });
@@ -139,9 +144,7 @@ describe("<App />", () => {
     });
 
     it("ignores window scrolls while the thread is not on screen", async () => {
-      withHash("#/", () => {
-        render(() => <App />);
-      });
+      renderAt("#/");
       await screen.findByPlaceholderText(LANDING_PROMPT_RE);
       scrollWindowTo(400);
       await new Promise((r) => setTimeout(r, 0));
@@ -150,9 +153,7 @@ describe("<App />", () => {
   });
 
   it("mounts the request-timing surface on #/metrics", async () => {
-    withHash("#/metrics", () => {
-      render(() => <App />);
-    });
+    renderAt("#/metrics");
     // The generic `okResponse({})` fallback in this file's fetch mock
     // answers `/api/metrics/summary` with no `rows` key, which exercises
     // the same "nothing recorded yet" path `MetricsPanel.test.tsx` covers
@@ -165,9 +166,7 @@ describe("<App />", () => {
   });
 
   it("opens the delete dialog from the sidebar", async () => {
-    withHash("#/", () => {
-      render(() => <App />);
-    });
+    renderAt("#/");
     await waitFor(() => {
       expect(document.querySelectorAll(".history-delete").length).toBeGreaterThan(0);
     });
@@ -187,9 +186,7 @@ describe("<App />", () => {
       dispatchEvent: () => false,
     }));
 
-    withHash("#/c/thread-1", () => {
-      render(() => <App />);
-    });
+    renderAt("#/c/thread-1");
     await waitFor(() => {
       expect(screen.getByText("What is virtue?")).toBeInTheDocument();
     });
@@ -218,19 +215,13 @@ describe("<App />", () => {
         .mockImplementation((query: string) =>
           fakeMediaQueryList(query, query.includes("max-width: 768px")),
         );
-      // Left set, not restored as `withHash` does: restoring it is itself a
-      // navigation, which takes the chat away a tick later with no Escape.
-      window.history.replaceState(null, "", "#/c/thread-1");
-      render(() => <App />);
+      renderAt("#/c/thread-1");
       await waitFor(() => {
         expect(screen.getByText("What is virtue?")).toBeInTheDocument();
       });
       fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
       expect(document.body.dataset.mobileDrawer).toBe("open");
     }
-    afterEach(() => {
-      window.history.replaceState(null, "", "#");
-    });
     // At the body, where a real keypress lands, so a capture-phase listener
     // on `window` runs before the bubble-phase ones.
     const escape = () => {

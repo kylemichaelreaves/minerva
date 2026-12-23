@@ -8,6 +8,8 @@ file uses that re-export to double-check the surface."""
 
 from __future__ import annotations
 
+import pytest
+
 from minerva import corpus as corpus_parse
 
 
@@ -110,6 +112,23 @@ def _make_work_full(title: str, translator: str = "T", author: str = "Hegel"):
         corpus="hegel",
         author=author,
     )
+
+
+@pytest.mark.parametrize(
+    ("translator", "expected"),
+    [
+        # Placeholders and notes are not names (#816).
+        ("(Original)", {"hegel"}),
+        ("(Phaedrus, Latin verse)", {"hegel"}),
+        # A note after a name must not hide the name in front of it.
+        ("C. Smart (Perseus perseus-eng1)", {"hegel", "smart"}),
+        ("Wallace / Miller (Inwood, ed.)", {"hegel", "wallace", "miller"}),
+        ("Brown / Stewart", {"hegel", "brown", "stewart"}),
+    ],
+)
+def test_surnames_ignore_parenthesised_notes(translator, expected):
+    w = _make_work_full(title="W", translator=translator)
+    assert corpus_parse._surnames_for(w) == expected
 
 
 def test_title_page_artifact_drops_translator_name():

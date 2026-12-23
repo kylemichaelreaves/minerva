@@ -1,22 +1,27 @@
-// Hover-to-transliterate wrapper for Greek words on the Concordance
-// page. Reuses the Reader's romanization scheme (utils/greek.romanize)
-// and the shared HoverTip popover, so hovering a Greek lemma or surface
-// form reveals its Latin transliteration — the same affordance the
-// Reader gives over Greek words in running text.
+// Hover-to-transliterate wrapper for words on the Concordance page. Reuses
+// the Reader's romanizers (`utils/scripts`) and the shared HoverTip popover,
+// so hovering a Greek, Hebrew or Arabic lemma or surface form reveals its
+// Latin transliteration — the same affordance the Reader gives over running
+// text.
 //
-// Non-Greek text (German / Latin / English lemmas, ASCII surface forms)
-// renders untouched: no wrapper, no tooltip. The Greek test is per-word
-// via `containsGreek`, so a mixed list shows tooltips only on the Greek
-// rows without threading the page language down to every cell.
+// Latin-script text (German / Latin / English lemmas, ASCII surface forms)
+// renders untouched: no wrapper, no tooltip. The script is read off each text
+// rather than the page language, so a mixed list shows tooltips only on the
+// rows that need one.
 
 import { Show } from "solid-js";
 import { HoverTip } from "~/components/primitives/HoverTip";
-import { containsGreek, romanize } from "~/utils/greek";
+import { romanizeText, scriptOf } from "~/utils/scripts";
 
 export function Romanizable(props: { text: string }) {
+  const latin = () => {
+    const script = scriptOf(props.text);
+    return script && romanizeText(script, props.text);
+  };
   return (
-    <Show when={containsGreek(props.text)} fallback={<>{props.text}</>}>
-      <HoverTip body={romanize(props.text)}>{props.text}</HoverTip>
+    // An empty romanization (a lone hamza) gets no tooltip, as in the Reader.
+    <Show when={latin()} fallback={<>{props.text}</>}>
+      {(body) => <HoverTip body={body()}>{props.text}</HoverTip>}
     </Show>
   );
 }
