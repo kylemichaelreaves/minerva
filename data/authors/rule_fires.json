@@ -139,8 +139,8 @@
       }
     },
     "Gobineau": {
-      "chars": 2507799,
-      "chunks": 4179,
+      "chars": 2507794,
+      "chunks": 4184,
       "fingerprint": "9ffd70d1b4ca549fe999fbb8a3c8e615a47138aa1cbee3f35518c24120ecbb47",
       "fires": {
         "gobineau_aristotle": 6,
@@ -432,8 +432,8 @@
       }
     },
     "Renan": {
-      "chars": 4379513,
-      "chunks": 11985,
+      "chars": 4378167,
+      "chunks": 12160,
       "fingerprint": "1709121876850d7a72f164160cae2b881be5102eb22edfc1d9bb28b8b2314f4a",
       "fires": {
         "renan_aristote": 14,
@@ -448,7 +448,7 @@
         "renan_platon": 30,
         "renan_quran_cite_fr_roman": 3,
         "renan_scripture_cite_fr": 2,
-        "renan_scripture_cite_fr_roman": 2460,
+        "renan_scripture_cite_fr_roman": 2458,
         "renan_seneque": 29,
         "renan_spinoza": 4,
         "renan_strauss": 8

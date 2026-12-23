@@ -5811,6 +5811,32 @@ real notes.
 No text is lost outside the 67 page heads and the stray `or`. All other corpora
 are identical.
 
-**Live window owed, not approved:** snapshot, re-ingest of the five corpora
-with the derived tables preserved, `refs build`, and llm-verify on new rows.
-The Cicero locators change shape, so check citations that target them.
+**Live window, rehearsed on a copy and then run 2026-12-23.** Snapshot
+`20261223T161011Z-pre-14z-parser-round`, quick_check ok. 412,603 → 412,783
+chunks; 66,506 → 66,503 xrefs. No other older row changed.
+
+- `index --incremental` deleted 1,345 rows with their chunks. `refs build
+  --strategy rules --prune` found 1,341 of them again. The four lost are two
+  wrong verses the merged notes had made and two rows already rejected.
+- 438 of the deleted rows had an llm verdict. The script in #1054 copied 402 to
+  the rebuilt row, on byte-identical text, and moved 2 with notes that are now
+  chunks of their own. Without it, 11 rejected citations came back live.
+- llm-verify judged 43 rows in 5 calls: 36 kept, 7 rejected. They were the 30
+  new `rule_weak` rows and 13 `rule_strong` rows judged before on other text.
+  The other 897 new `rule_strong` rows are unjudged, the default for that tier.
+- No citation targets a chunk of the five corpora, so the new Cicero locators
+  broke none.
+- `audit_invariants.py` reports the same violations as before the window.
+
+Traps: `cross_references` ids are reused, so compare on `(id,
+source_chunk_id)`, and `--after-id <max id>` can miss a row (#1055). A worktree
+venv has no spaCy models; lemmatize with the main checkout's.
+`check_author_ingest.py` needs `MINERVA_DATA_DIR` unset (#1056).
+
+**Mistake.** The snapshot was taken outside `direnv`, so
+`MINERVA_SNAPSHOT_REMOTE` was unset and rotation deleted
+`20261221T170259Z-pre-1019` without pushing it off-site. Run
+`snapshot-db.sh` under `direnv exec .`.
+
+**Filed:** #1054, #1055, #1056, and #1057 (`11 Chron.` read as 1 Chronicles).
+Three Ezekiel rejections are #1027's chapter offset, noted there.
