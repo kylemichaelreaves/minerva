@@ -245,7 +245,7 @@ def register_subparsers(parent_subparsers: argparse._SubParsersAction) -> None:
             "recorded emission while anything is still emitted at its site. "
             "A row a rule fix only re-read (same target, locator and "
             "emission, overlapping span) is moved onto its new form and "
-            "keeps its verdict (#1022). "
+            "keeps its verdict, with or without this flag (#1022). "
             "Chunks the skip cache passes over are not pruned; "
             "add --rescan-all for a full prune. Snapshot the DB first."
         ),

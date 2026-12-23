@@ -602,13 +602,13 @@ def rekey_chunk(
 ) -> dict[int, int]:
     """Move each row a rule fix only re-read onto the candidate that now
     reads it (#1022), so the row keeps its id and its verdict instead of
-    being pruned and re-inserted unjudged.
+    being duplicated, or pruned and re-inserted, unjudged.
 
     ``unmatched`` are this chunk's candidates no row matched; ``matched``
     the ids that some candidate did. A candidate re-keys a row when both
     carry the same target, locator, phrase and emission and their spans
     overlap, and each is the other's only such partner. Anything less
-    certain falls through to prune-and-insert, as before.
+    certain is inserted as new, and only ``--prune`` removes the old row.
 
     Returns ``{index into unmatched: row id}`` for every re-keyed pair."""
 

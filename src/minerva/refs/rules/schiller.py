@@ -3,10 +3,10 @@
 Schiller's aesthetic essays are a sustained dialogue with Kant's third
 Critique — the Aesthetic Education letters develop Kantian autonomy and
 aesthetic judgment toward an account of freedom through art. Plato (the
-Ideal, the Republic on education), Aristotle (the Poetics, in the tragedy
-essays), and Homer (the archetypal "naive" poet of *Über naive und
+Ideal, the Republic on education) and Homer (the archetypal "naive" poet of *Über naive und
 sentimentalische Dichtung*) are named openly. Schiller is German-only, so
-every rule gates on ``langs=("deu",)``.
+every rule gates on ``langs=("deu",)``. The ingested essays never name
+Aristotle or Goethe, so neither has a rule (#1015).
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ from . import AuthorMentionRule, StrongMentionRule
 from .scripture_cite import default_scripture_rules
 
 RULES = (
-    *default_scripture_rules("schiller"),
+    *default_scripture_rules("schiller", langs=("deu",)),
     # Kant — the dominant interlocutor. The Ästhetische Briefe are
     # built on the Critique of Judgment; Schiller names Kant openly
     # and pervasively. Strong rule.
@@ -55,19 +55,6 @@ RULES = (
         ),
     ),
     AuthorMentionRule(
-        name="schiller_aristotle",
-        target_author="Aristotle",
-        target_work="",
-        forms=("Aristoteles", "Aristotelisch", "Aristotelische", "Aristotelischen"),
-        confidence=0.65,
-        langs=("deu",),
-        note=(
-            "The tragedy essays (Über die tragische Kunst, Über das "
-            "Pathetische) engage Aristotle's Poetics on pity, fear, "
-            "and catharsis."
-        ),
-    ),
-    AuthorMentionRule(
         name="schiller_homer",
         target_author="Homer",
         target_work="",
@@ -91,17 +78,5 @@ RULES = (
             "naive/sentimental distinction reworks Rousseau's lament "
             "for lost naturalness."
         ),
-    ),
-    # Goethe — Schiller's closest collaborator; named in the
-    # naive/sentimental essay and Über epische und dramatische
-    # Dichtung. Out-of-corpus target.
-    AuthorMentionRule(
-        name="schiller_goethe",
-        target_author="Goethe",
-        target_work="",
-        forms=("Goethe", "Goethes", "Goethisch", "Goethesche", "Goetheschen"),
-        confidence=0.6,
-        langs=("deu",),
-        note="Schiller's collaborator; out-of-corpus target.",
     ),
 )

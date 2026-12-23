@@ -164,14 +164,4 @@ RULES = (
         confidence=0.8,
         langs=("fra", "lat"),
     ),
-    # Epicurus — named in the Objections & Réponses discussions of
-    # atomism and the senses.
-    AuthorMentionRule(
-        name="descartes_epicure",
-        target_author="Epicurus",
-        target_work="",
-        forms=("Épicure", "Epicure", "Epicurus", "épicurien", "épicuriens"),
-        confidence=0.7,
-        langs=("fra", "lat"),
-    ),
 )

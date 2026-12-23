@@ -22,12 +22,12 @@ forms the fragments share with Attic, use the shared tuples. ``Ἡσιόδωι``
 is left out on purpose: its one occurrence is a Plutarch quotation inside
 the apparatus.
 
-Three ``grc`` rules fire 0 times today, and the cause is the OCR, not the
-text. B 56 and B 105 name Homer as ``"Ounpwi``/``"Ounpov`` (#1014), B 42
-has ``᾿Αρχίλοχον`` with a spacing breathing mark (#1013), and B 38
-abbreviates Thales to ``Ἣ.``. Their ``deu`` twins fire, so every edge is
-still found, and the Greek rules start matching once the text is
-repaired (#1015 tracks rules that never fire).
+Two ``grc`` rules fire 0 times today, and the cause is the OCR, not the
+text. B 56 and B 105 name Homer as ``"Ounpwi``/``"Ounpov`` (#1014), and
+B 42 has ``᾿Αρχίλοχον`` with a spacing breathing mark (#1013). Their
+``deu`` twins fire, so every edge is still found, and the Greek rules
+start matching once the text is repaired. Until then ``silent_rules`` in
+manifest.yaml lists them (#1015).
 
 Every rule is ``rule_weak``, so llm-verify judges the rows. There are
 about two dozen, and ``rule_strong`` rows are never verified (#1011).
@@ -45,7 +45,7 @@ _NAMED: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Xenophanes", ("Ξενοφάνης", "Ξενοφάνεα", "Ξενοφάνεά"), ("Xenophanes",)),
     ("Hecataeus", ("Ἑκαταῖος", "Ἑκαταῖον"), ("Hekataios",)),
     ("Archilochus", ("Ἀρχίλοχος", "Ἀρχίλοχον"), ("Archilochos",)),
-    ("Thales", ("Θαλῆς",), ("Thales",)),
+    ("Thales", (), ("Thales",)),  # the Greek never names him (#1015)
     ("Bias", ("Βίας",), ("Bias",)),
 )
 
@@ -59,4 +59,5 @@ RULES = tuple(
     )
     for target, grc, deu in _NAMED
     for lang, forms in (("grc", grc), ("deu", deu))
+    if forms
 )

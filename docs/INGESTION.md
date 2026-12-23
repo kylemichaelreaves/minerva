@@ -444,7 +444,16 @@ follow-up.
 
 For authors who only need name-mention rules, add
 `refs/rules/specs/<module>.yaml` (see `gobineau.yaml`, `renan.yaml`).
-The loader also attaches scripture-cite rules for 19th-c. philosophers.
+The loader also attaches scripture-cite rules; name the languages of the
+author's text in `scripture_langs` (e.g. `[fra]`).
+
+**A rule must match something.** Sweep the text for a name before writing
+its rule: a rule that never fires looks exactly like a working one.
+`make generate-authors` counts every rule's matches into
+`data/authors/rule_fires.json`, and `make check-authors` fails on a rule
+at 0 unless `silent_rules` in `manifest.yaml` lists it with a reason
+(#1015). Editing any rule needs `make generate-authors` again.
+
 Mirror `aquinas.py` for a heavy structural author or `hegel.py` for a
 modern philosopher who engages predecessors by name. Two rule
 classes available:
@@ -586,11 +595,13 @@ otherwise it is left alone and counted. It prunes only the chunks the run
 visits, so a full prune needs `--rescan-all`.
 
 A rule fix that only widens or narrows a match (an ordinal, a verse range)
-is not a new citation. Before pruning, `--prune` moves such a row onto the
-candidate that now reads it, and the row keeps its id and verdict (#1022).
+is not a new citation. Every rules build moves such a row onto the
+candidate that now reads it, and the row keeps its id and verdict (#1022,
+#1025).
 That happens only when the target, locator, quoted phrase and emitted type
 and chunk are the same and the two spans overlap, and only when each is the
-other's only such partner. Anything else is pruned and inserted as before.
+other's only such partner. Anything else is inserted as new, and only
+`--prune` removes the old row. Curated and rejected rows never move.
 The report counts these as `re-keyed`.
 
 ```sh

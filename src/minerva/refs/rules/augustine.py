@@ -152,36 +152,6 @@ RULES = (
             "until a curator can refine."
         ),
     ),
-    # ── Tragedians (City of God uses tragedy as moral exempla) ────
-    # Augustine engages Greek tragedy in De Civitate Dei Bk II–III
-    # (against pagan stage shows) and occasionally in Confessions /
-    # De Doctrina Christiana. References are typically by Latinized
-    # name. Lower confidence than the philosophers because the
-    # mention is often a side-mention in a polemical aside.
-    AuthorMentionRule(
-        name="augustine_aeschylus",
-        target_author="Aeschylus",
-        target_work="",
-        forms=_figures.AESCHYLUS_LAT_ENG,
-        confidence=0.65,
-        langs=("lat", "eng"),
-    ),
-    AuthorMentionRule(
-        name="augustine_sophocles",
-        target_author="Sophocles",
-        target_work="",
-        forms=_figures.SOPHOCLES_LAT_ENG,
-        confidence=0.65,
-        langs=("lat", "eng"),
-    ),
-    AuthorMentionRule(
-        name="augustine_euripides",
-        target_author="Euripides",
-        target_work="",
-        forms=_figures.EURIPIDES_LAT_ENG,
-        confidence=0.65,
-        langs=("lat", "eng"),
-    ),
     # Origen — Augustine engages Origen on multiple doctrinal points
     # (apokatastasis, eschatology, allegorical exegesis). *De Civitate
     # Dei* XXI.17 critiques Origen by name; *De Haeresibus* lists him;
@@ -194,14 +164,6 @@ RULES = (
         confidence=0.9,
         langs=("lat", "eng"),
         note="De Civ. Dei XXI.17 + De Haeresibus + various letters.",
-    ),
-    AuthorMentionRule(
-        name="augustine_origen_eng",
-        target_author="Origen",
-        target_work="",
-        forms=("Origen", "Origenistic"),
-        confidence=0.88,
-        langs=("eng",),
     ),
     # Celsus — Augustine knows Celsus via Origen and occasionally
     # invokes him as a stand-in for pagan anti-Christian critique.

@@ -5656,3 +5656,29 @@ differing in either direction.
 | Aquinas, *Summa Theologiae*, 23,325 chunks | 51,569 | 7.0s |
 | Euripides, *Electra*, deleted | 15,723 | 4.1s |
 | full rebuild | 4,185,044 | 159.3s |
+
+### 14w Silent refs rules and the plain-build re-key (2026-12-22)
+
+#1015 and #1025 close, both on an owner decision taken this session.
+
+**#1015, CORRECTED.** 81 of 390 rules matched nothing, as filed. 40 mention
+rules are deleted because their text never names the target under any spelling
+swept, and 24 `scripture_cite` rules because they were for a language the
+author's text is not in. 326 rules remain. 16 may stay silent, each listed
+with its reason in `silent_rules` (manifest.yaml), and `make check-authors`
+fails on any other. No rule that ever fired was removed, and every other
+count is unchanged. Two of the 81 were not what the issue said:
+
+- `aquinas_boethius` was a real miss. The corpus spells the name "Boetius":
+  150 mentions in 144 chunks.
+- The two Greek Thales rules were not blocked by OCR. Neither Greek text names
+  him; the abbreviation in Heraclitus B 38 is Heraclitus's own name.
+
+**#1025, CONFIRMED.** Every rules build now re-keys a row a rule fix only
+re-read, not only `--prune`.
+
+**Owed, in the next live window:** `refs build --strategy rules` adds the 150
+Boethius rows. They are `rule_weak`, so the usual verification follows.
+
+**Finding:** #1044. The French scripture rules miss "Corinthiens, chap. VIII,
+vers. 2": 5 citations in Descartes, 1 in Renan. Not in any batch yet.

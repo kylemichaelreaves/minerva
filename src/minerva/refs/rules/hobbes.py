@@ -2,9 +2,10 @@
 
 Hobbes's principal named interlocutors are Aristotle ("the
 philosopher of Stagira" who frames the whole Leviathan ch. 46
-polemic), Plato, Cicero ("Tully"), Thucydides (whom Hobbes
-translated), and Descartes (the Objections to the Meditations were
-written before Leviathan). His standard term for the late medieval
+polemic), Plato and Cicero ("Tully"). He never names Descartes,
+Thucydides or Lucretius in the ingested texts, so they have no rules
+(#1015); Descartes's side of their exchange is a structural rule in
+``descartes.py`` (#522). His standard term for the late medieval
 Aristotelians is "the Schoolmen" — at the rough resolution of our
 corpus this almost always means Aquinas.
 
@@ -117,22 +118,6 @@ RULES = (
         confidence=0.7,
         langs=("lat",),
     ),
-    # Thucydides — Hobbes translated him in 1629; references in the
-    # later works are pointed and high-confidence. Out-of-corpus
-    # target (we don't have Thucydides in minerva yet) but rules
-    # still emit candidates that the verifier downstream can route.
-    StrongMentionRule(
-        name="hobbes_thucydides",
-        target_author="Thucydides",
-        target_work="",
-        forms=("Thucydides", "Thucydidem", "Thucydidis"),
-        confidence=0.85,
-        langs=(),  # both English and Latin
-        note=(
-            "Hobbes was Thucydides's first English translator (1629). "
-            "Any named reference is deliberate."
-        ),
-    ),
     # The Schoolmen → Aquinas-shaped (out of strict accuracy this
     # spans the whole scholastic tradition, but in minerva the only
     # scholastic we have ingested is Aquinas, so route there).
@@ -155,40 +140,6 @@ RULES = (
             "Aristotelians. Routed to Aquinas as the sole in-corpus "
             "representative; downstream verification may upgrade or "
             "broaden the target."
-        ),
-    ),
-    # Descartes — Hobbes wrote the Third Objections to the
-    # Meditations (1641), and the Cartesian framework is referenced
-    # in the De Corpore / De Homine cycle.
-    AuthorMentionRule(
-        name="hobbes_descartes_eng",
-        target_author="Descartes",
-        target_work="",
-        forms=("Descartes", "Cartesian", "Cartesians"),
-        confidence=0.7,
-        langs=("eng",),
-    ),
-    AuthorMentionRule(
-        name="hobbes_descartes_lat",
-        target_author="Descartes",
-        target_work="",
-        forms=("Cartesius", "Cartesii", "Cartesium", "Cartesio", "Cartesianus"),
-        confidence=0.7,
-        langs=("lat",),
-    ),
-    # Lucretius — Hobbes's materialist physics in De Corpore is
-    # explicitly Lucretian; the Elementa de Corpore reference
-    # Lucretius by name on atomism + the void.
-    AuthorMentionRule(
-        name="hobbes_lucretius",
-        target_author="Lucretius",
-        target_work="",
-        forms=("Lucretius", "Lucreti", "Lucretium", "Lucretian"),
-        confidence=0.85,
-        langs=("eng", "lat"),
-        note=(
-            "Hobbes's materialism descends from Lucretius's atomism. "
-            "De Corpore + De Homine cite Lucretius on void and matter."
         ),
     ),
 )

@@ -1,71 +1,5 @@
 [
  {
-  "confidence": 0.7,
-  "forms": [
-   "Ὁμήρου",
-   "Ὁμήρῳ",
-   "Ὅμηρον",
-   "Ὅμηρος",
-   "Ὅμηρός"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "aeschylus",
-  "name": "aeschylus_homer_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Homer",
-   "Homer's",
-   "Homeric"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "aeschylus",
-  "name": "aeschylus_homer_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Ἡσίοδον",
-   "Ἡσίοδος",
-   "Ἡσιόδου",
-   "Ἡσιόδῳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "aeschylus",
-  "name": "aeschylus_hesiod_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
- },
- {
-  "confidence": 0.65,
-  "forms": [
-   "Hesiod",
-   "Hesiod's"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "aeschylus",
-  "name": "aeschylus_hesiod_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
- },
- {
   "confidence": 0.95,
   "forms": [
    "Philosophi",
@@ -175,7 +109,11 @@
    "Boethii",
    "Boethio",
    "Boethium",
-   "Boethius"
+   "Boethius",
+   "Boetii",
+   "Boetio",
+   "Boetium",
+   "Boetius"
   ],
   "langs": [
    "lat"
@@ -882,60 +820,6 @@
   "target_author": "Manichaeus"
  },
  {
-  "confidence": 0.65,
-  "forms": [
-   "Aeschyli",
-   "Aeschylo",
-   "Aeschylum",
-   "Aeschylus"
-  ],
-  "langs": [
-   "lat",
-   "eng"
-  ],
-  "module": "augustine",
-  "name": "augustine_aeschylus",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Aeschylus"
- },
- {
-  "confidence": 0.65,
-  "forms": [
-   "Sophocle",
-   "Sophoclem",
-   "Sophocles",
-   "Sophoclis"
-  ],
-  "langs": [
-   "lat",
-   "eng"
-  ],
-  "module": "augustine",
-  "name": "augustine_sophocles",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Sophocles"
- },
- {
-  "confidence": 0.65,
-  "forms": [
-   "Euripide",
-   "Euripidem",
-   "Euripides",
-   "Euripidis"
-  ],
-  "langs": [
-   "lat",
-   "eng"
-  ],
-  "module": "augustine",
-  "name": "augustine_euripides",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Euripides"
- },
- {
   "confidence": 0.9,
   "forms": [
    "Origenem",
@@ -950,21 +834,6 @@
   ],
   "module": "augustine",
   "name": "augustine_origen",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Origen"
- },
- {
-  "confidence": 0.88,
-  "forms": [
-   "Origen",
-   "Origenistic"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "augustine",
-  "name": "augustine_origen_eng",
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Origen"
@@ -1343,25 +1212,6 @@
   "target_author": "Archimedes"
  },
  {
-  "confidence": 0.7,
-  "forms": [
-   "Epicure",
-   "Epicurus",
-   "Épicure",
-   "épicurien",
-   "épicuriens"
-  ],
-  "langs": [
-   "fra",
-   "lat"
-  ],
-  "module": "descartes",
-  "name": "descartes_epicure",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Epicurus"
- },
- {
   "confidence": 0.93,
   "forms": [
    "Socrates",
@@ -1453,166 +1303,6 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Plato"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Ὁμήρου",
-   "Ὁμήρῳ",
-   "Ὅμηρον",
-   "Ὅμηρος",
-   "Ὅμηρός"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "euripides",
-  "name": "euripides_homer_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Homer",
-   "Homer's",
-   "Homeric"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "euripides",
-  "name": "euripides_homer_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.65,
-  "forms": [
-   "Ἡσίοδον",
-   "Ἡσίοδος",
-   "Ἡσιόδου",
-   "Ἡσιόδῳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "euripides",
-  "name": "euripides_hesiod_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Hesiod",
-   "Hesiod's"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "euripides",
-  "name": "euripides_hesiod_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
- },
- {
-  "confidence": 0.65,
-  "forms": [
-   "Ἀναξαγόραν",
-   "Ἀναξαγόρας",
-   "Ἀναξαγόρου",
-   "Ἀναξαγόρᾳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "euripides",
-  "name": "euripides_anaxagoras_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Anaxagoras"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Anaxagoras"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "euripides",
-  "name": "euripides_anaxagoras_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Anaxagoras"
- },
- {
-  "confidence": 0.55,
-  "forms": [
-   "Πρωταγόραν",
-   "Πρωταγόρας",
-   "Πρωταγόρου",
-   "Πρωταγόρᾳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "euripides",
-  "name": "euripides_protagoras_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Protagoras"
- },
- {
-  "confidence": 0.55,
-  "forms": [
-   "Protagoras"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "euripides",
-  "name": "euripides_protagoras_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Protagoras"
- },
- {
-  "confidence": 0.55,
-  "forms": [
-   "Αἰσχύλον",
-   "Αἰσχύλος",
-   "Αἰσχύλου",
-   "Αἰσχύλῳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "euripides",
-  "name": "euripides_aeschylus_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Aeschylus"
- },
- {
-  "confidence": 0.55,
-  "forms": [
-   "Aeschylean",
-   "Aeschylus"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "euripides",
-  "name": "euripides_aeschylus_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Aeschylus"
  },
  {
   "confidence": 0.75,
@@ -2119,22 +1809,6 @@
   "target_author": "Origen"
  },
  {
-  "confidence": 0.72,
-  "forms": [
-   "Celsus",
-   "Kelsos"
-  ],
-  "langs": [
-   "deu",
-   "eng"
-  ],
-  "module": "hegel",
-  "name": "hegel_celsus",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Celsus"
- },
- {
   "confidence": 0.85,
   "forms": [
    "Achill",
@@ -2368,20 +2042,6 @@
  {
   "confidence": 0.8,
   "forms": [
-   "Θαλῆς"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "heraclitus",
-  "name": "heraclitus_thales_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Thales"
- },
- {
-  "confidence": 0.8,
-  "forms": [
    "Thales"
   ],
   "langs": [
@@ -2525,20 +2185,6 @@
   "target_author": "Cicero"
  },
  {
-  "confidence": 0.85,
-  "forms": [
-   "Thucydidem",
-   "Thucydides",
-   "Thucydidis"
-  ],
-  "langs": [],
-  "module": "hobbes",
-  "name": "hobbes_thucydides",
-  "reference_type": "cites",
-  "source_method": "rule_strong",
-  "target_author": "Thucydides"
- },
- {
   "confidence": 0.8,
   "forms": [
    "Scholastics",
@@ -2556,58 +2202,6 @@
   "reference_type": "cites",
   "source_method": "rule_strong",
   "target_author": "Aquinas"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Cartesian",
-   "Cartesians",
-   "Descartes"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "hobbes",
-  "name": "hobbes_descartes_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Descartes"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Cartesianus",
-   "Cartesii",
-   "Cartesio",
-   "Cartesium",
-   "Cartesius"
-  ],
-  "langs": [
-   "lat"
-  ],
-  "module": "hobbes",
-  "name": "hobbes_descartes_lat",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Descartes"
- },
- {
-  "confidence": 0.85,
-  "forms": [
-   "Lucreti",
-   "Lucretian",
-   "Lucretium",
-   "Lucretius"
-  ],
-  "langs": [
-   "eng",
-   "lat"
-  ],
-  "module": "hobbes",
-  "name": "hobbes_lucretius",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Lucretius"
  },
  {
   "confidence": 0.8,
@@ -3107,23 +2701,6 @@
   "reference_type": "cites",
   "source_method": "rule_strong",
   "target_author": "Aquinas"
- },
- {
-  "confidence": 0.85,
-  "forms": [
-   "Spinoza",
-   "Spinoza's",
-   "Spinozism",
-   "Spinozist"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "locke",
-  "name": "locke_spinoza",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Spinoza"
  },
  {
   "confidence": 0.95,
@@ -4165,71 +3742,6 @@
  {
   "confidence": 0.88,
   "forms": [
-   "Celsus",
-   "Kelsos",
-   "celsisch"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "nietzsche",
-  "name": "nietzsche_celsus",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Celsus"
- },
- {
-  "confidence": 0.78,
-  "forms": [
-   "Origen",
-   "Origenes",
-   "origenisch"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "nietzsche",
-  "name": "nietzsche_origen",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Origen"
- },
- {
-  "confidence": 0.8,
-  "forms": [
-   "Boulainviller",
-   "Boulainvillier",
-   "Boulainvilliers"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "nietzsche",
-  "name": "nietzsche_boulainvilliers",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Boulainvilliers"
- },
- {
-  "confidence": 0.85,
-  "forms": [
-   "Gobineau",
-   "Gobineaus",
-   "Graf Gobineau",
-   "comte de Gobineau"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "nietzsche",
-  "name": "nietzsche_gobineau",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Gobineau"
- },
- {
-  "confidence": 0.88,
-  "forms": [
    "Ernest Renan",
    "Renan",
    "Renans",
@@ -4442,22 +3954,6 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Cicero"
- },
- {
-  "confidence": 0.75,
-  "forms": [
-   "Origen",
-   "Origenes",
-   "Origène"
-  ],
-  "langs": [
-   "fra"
-  ],
-  "module": "pascal",
-  "name": "pascal_origene",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Origen"
  },
  {
   "confidence": 0.7,
@@ -5147,20 +4643,6 @@
   "target_author": "Cicero"
  },
  {
-  "confidence": 0.85,
-  "forms": [
-   "Hume"
-  ],
-  "langs": [
-   "fra"
-  ],
-  "module": "rousseau",
-  "name": "rousseau_hume",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hume"
- },
- {
   "confidence": 0.9,
   "forms": [
    "Kant",
@@ -5201,23 +4683,6 @@
   "target_author": "Plato"
  },
  {
-  "confidence": 0.65,
-  "forms": [
-   "Aristoteles",
-   "Aristotelisch",
-   "Aristotelische",
-   "Aristotelischen"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "schiller",
-  "name": "schiller_aristotle",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Aristotle"
- },
- {
   "confidence": 0.6,
   "forms": [
    "Homer",
@@ -5251,90 +4716,6 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Rousseau"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Goethe",
-   "Goethes",
-   "Goethesche",
-   "Goetheschen",
-   "Goethisch"
-  ],
-  "langs": [
-   "deu"
-  ],
-  "module": "schiller",
-  "name": "schiller_goethe",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Goethe"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Ὁμήρου",
-   "Ὁμήρῳ",
-   "Ὅμηρον",
-   "Ὅμηρος",
-   "Ὅμηρός"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "sophocles",
-  "name": "sophocles_homer_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Homer",
-   "Homer's",
-   "Homeric"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "sophocles",
-  "name": "sophocles_homer_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Homer"
- },
- {
-  "confidence": 0.6,
-  "forms": [
-   "Ἡσίοδον",
-   "Ἡσίοδος",
-   "Ἡσιόδου",
-   "Ἡσιόδῳ"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "sophocles",
-  "name": "sophocles_hesiod_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
- },
- {
-  "confidence": 0.55,
-  "forms": [
-   "Hesiod",
-   "Hesiod's"
-  ],
-  "langs": [
-   "eng"
-  ],
-  "module": "sophocles",
-  "name": "sophocles_hesiod_eng",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hesiod"
  },
  {
   "confidence": 0.93,
@@ -5371,23 +4752,6 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Maimonides"
- },
- {
-  "confidence": 0.7,
-  "forms": [
-   "Hobbes",
-   "Hobbesii",
-   "Hobbesium",
-   "Hobbesius"
-  ],
-  "langs": [
-   "lat"
-  ],
-  "module": "spinoza",
-  "name": "spinoza_hobbes",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Hobbes"
  },
  {
   "confidence": 0.6,
@@ -5501,20 +4865,6 @@
   "reference_type": "cites",
   "source_method": "rule_weak",
   "target_author": "Hesiod"
- },
- {
-  "confidence": 0.8,
-  "forms": [
-   "Θαλῆς"
-  ],
-  "langs": [
-   "grc"
-  ],
-  "module": "xenophanes",
-  "name": "xenophanes_thales_grc",
-  "reference_type": "cites",
-  "source_method": "rule_weak",
-  "target_author": "Thales"
  },
  {
   "confidence": 0.8,

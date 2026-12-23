@@ -1,5 +1,6 @@
 # Boulainvilliers — Histoire de l'ancien gouvernement, Essai sur la noblesse.
 author: Boulainvilliers
+scripture_langs: [fra]
 mentions:
   - name: boulainvilliers_tacitus
     target_author: Tacitus

@@ -124,15 +124,4 @@ RULES = (
             "in-corpus scholastic; downstream verification can broaden."
         ),
     ),
-    # Spinoza — contemporary; Locke references Spinoza occasionally
-    # in the Essay's discussion of substance and in the Letters
-    # Concerning Toleration.
-    AuthorMentionRule(
-        name="locke_spinoza",
-        target_author="Spinoza",
-        target_work="",
-        forms=_figures.SPINOZA_ENG,
-        confidence=0.85,
-        langs=("eng",),
-    ),
 )

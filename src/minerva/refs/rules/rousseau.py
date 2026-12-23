@@ -148,21 +148,4 @@ RULES = (
         confidence=0.85,
         langs=("fra",),
     ),
-    # Hume — Rousseau's English protector during his 1766 exile.
-    # The famous Hume-Rousseau quarrel makes these references
-    # biographically pointed; Rousseau also cites Hume on
-    # epistemology in the Confessions and Rêveries.
-    AuthorMentionRule(
-        name="rousseau_hume",
-        target_author="Hume",
-        target_work="",
-        forms=("Hume",),
-        confidence=0.85,
-        langs=("fra",),
-        note=(
-            "David Hume — Rousseau's protector in England (1766) "
-            "and the antagonist of the famous Hume-Rousseau quarrel. "
-            "Named references are biographically deliberate."
-        ),
-    ),
 )

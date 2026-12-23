@@ -1,72 +1,12 @@
-"""Rules that fire on Aeschylus chunks.
+"""Aeschylus has no refs rules, because the plays never name an author.
 
-Aeschylus (c. 525–456 BCE) is the earliest of the three tragedians.
-His outbound citation surface is narrow because:
-
-* Aeschylus famously called his plays "slices from Homer's banquet"
-  (Athenaeus 8.347e) — the *Iliad* and *Odyssey* are the dominant
-  source. Trojan-cycle figures saturate the *Oresteia* and *Persians*.
-* Hesiod's *Theogony* supplies the Prometheus / Titans cosmology that
-  *Prometheus Bound* dramatizes (authorship of which is disputed but
-  traditionally part of the corpus).
-* No direct name-mentions of Presocratic philosophers — Aeschylus
-  predates the heavy philosophical engagement that shows up in
-  Euripides.
-
-The rules below are deliberately conservative — the embedding +
-LLM verifier passes upgrade the rule-weak signal where the actual
-text is doing a real citation rather than a mythological allusion."""
+0 of his 816 chunks name Homer or Hesiod, in Greek or English, under any
+spelling, so the four rules that looked for them were removed (#1015). His
+debt to Homer is real, but it is allusion: that belongs to the embedding
+pass, not to a name match."""
 
 from __future__ import annotations
 
-from . import AuthorMentionRule, _figures
+from . import Rule
 
-RULES = (
-    # ── Homer ─────────────────────────────────────────────────────
-    # Greek inflections — only the by-name mentions, not "Homeric"
-    # references which would over-match.
-    AuthorMentionRule(
-        name="aeschylus_homer_grc",
-        target_author="Homer",
-        target_work="",
-        forms=_figures.HOMER_GRC,
-        confidence=0.7,
-        langs=("grc",),
-        note=(
-            "Aeschylus's debt to Homer is structural — Trojan-cycle "
-            "subjects, epic similes, formulaic diction. Direct "
-            "name-mentions are rare in the surviving plays; this rule "
-            "fires on the (few) explicit references."
-        ),
-    ),
-    AuthorMentionRule(
-        name="aeschylus_homer_eng",
-        target_author="Homer",
-        target_work="",
-        forms=_figures.HOMER_ENG,
-        confidence=0.6,
-        langs=("eng",),
-        note=(
-            "English Smyth translation occasionally adds 'Homeric' as "
-            "an interpretive gloss. Lower confidence since Smyth's "
-            "running commentary footnotes also use the word."
-        ),
-    ),
-    # ── Hesiod ───────────────────────────────────────────────────
-    AuthorMentionRule(
-        name="aeschylus_hesiod_grc",
-        target_author="Hesiod",
-        target_work="",
-        forms=_figures.HESIOD_GRC,
-        confidence=0.7,
-        langs=("grc",),
-    ),
-    AuthorMentionRule(
-        name="aeschylus_hesiod_eng",
-        target_author="Hesiod",
-        target_work="",
-        forms=_figures.HESIOD_ENG,
-        confidence=0.65,
-        langs=("eng",),
-    ),
-)
+RULES: tuple[Rule, ...] = ()

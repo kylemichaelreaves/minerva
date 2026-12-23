@@ -94,13 +94,6 @@ class TestHobbesEnglish:
         # also emits for the trailing "Aristotle".
         assert any(c[0] == "hobbes_schoolmen" and c[1] == "Aquinas" for c in cands)
 
-    def test_thucydides_strong_mention(self) -> None:
-        cands = _candidates_for(
-            "Thucydides describeth the plague of Athens",
-            lang="eng",
-        )
-        assert any(c[1] == "Thucydides" for c in cands)
-
 
 # ════════════════════════════════════════════════════════════════════
 # Latin forms
@@ -137,13 +130,6 @@ class TestHobbesLatin:
         )
         assert any(c[1] == "Cicero" and c[2] == "Cicero" for c in cands)
 
-    def test_cartesius_resolves_to_descartes(self) -> None:
-        cands = _candidates_for(
-            "ut autem dicit Cartesius in Meditationibus",
-            lang="lat",
-        )
-        assert any(c[1] == "Descartes" and c[2] == "Cartesius" for c in cands)
-
 
 # ════════════════════════════════════════════════════════════════════
 # Language gating
@@ -166,13 +152,3 @@ class TestHobbesLangFiltering:
             lang="eng",
         )
         assert not any(c[0] == "hobbes_aristotle_lat" for c in cands)
-
-    def test_thucydides_fires_in_both_langs(self) -> None:
-        # langs=() means "all languages" — Thucydides should fire in
-        # both English and Latin.
-        for lang in ("eng", "lat"):
-            cands = _candidates_for(
-                "Thucydides scripsit hoc",
-                lang=lang,
-            )
-            assert any(c[1] == "Thucydides" for c in cands), f"failed for lang={lang}"

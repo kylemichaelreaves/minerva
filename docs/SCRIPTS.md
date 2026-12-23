@@ -29,7 +29,7 @@ anything that mutates `data/index.sqlite`. See
 `KEEP` markers are documented in the script's own header.
 
 <!-- BEGIN GENERATED: scripts/generate_scripts_index.py — edit the scripts' docstrings, not this table -->
-46 scripts: 36 workflow, 10 one-off.
+47 scripts: 37 workflow, 10 one-off.
 
 ### Workflow
 
@@ -67,6 +67,7 @@ Run by the Makefile, CI, a hook, another script, or a documented procedure.
 | [`install-git-hooks.sh`](../scripts/install-git-hooks.sh) | Install the project's git hooks into .git/hooks/. |
 | [`repair_stale_xrefs.py`](../scripts/repair_stale_xrefs.py) | Delete the `cross_references` rows `xref_source_span` flags as genuinely stale (#407), so a subsequent `refs build` pass can rediscover them wherever the cited text still exists in the chunk. |
 | [`repair_xref_emitted_keys.py`](../scripts/repair_xref_emitted_keys.py) | Record the emission of cross-references verified before migration 0042, then delete the duplicates #801 let a rescan add beside them. |
+| [`rule_fires.py`](../scripts/rule_fires.py) | Gate refs rules that never match anything (#1015). |
 | [`seed_terms.py`](../scripts/seed_terms.py) | Thin wrapper around `minerva terms import` for the original hand-curated Aristotle seed set. |
 | [`snapshot-db.sh`](../scripts/snapshot-db.sh) | Snapshot the corpus DB + ingest JSONL before any destructive operation. |
 | [`snapshot-offsite.sh`](../scripts/snapshot-offsite.sh) | Push one snapshot directory off-site: zstd-compress each file and upload it to the S3 bucket named by $MINERVA_SNAPSHOT_REMOTE, with checksums (#962). |

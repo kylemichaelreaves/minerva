@@ -16,7 +16,7 @@ from . import AuthorMentionRule, StrongMentionRule, _figures
 from .scripture_cite import default_scripture_rules
 
 RULES = (
-    *default_scripture_rules("hegel"),
+    *default_scripture_rules("hegel", langs=("deu", "eng")),
     AuthorMentionRule(
         name="hegel_kant",
         target_author="Kant",
@@ -393,17 +393,6 @@ RULES = (
         forms=("Origenes", "Origen", "Origenian"),
         confidence=0.82,
         langs=("deu", "eng"),
-    ),
-    # Celsus — Hegel knows Celsus only via Origen; named in the LHP
-    # patristic section as exemplar pagan critic of Christianity.
-    AuthorMentionRule(
-        name="hegel_celsus",
-        target_author="Celsus",
-        target_work="",
-        forms=("Celsus", "Kelsos"),
-        confidence=0.72,
-        langs=("deu", "eng"),
-        note="LHP Vol II patristic-era discussion. Out-of-corpus.",
     ),
     # ─── Homer ───────────────────────────────────────────────────
     # Hegel cites Homer across the Phenomenology, the Aesthetics, the
