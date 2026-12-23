@@ -5897,5 +5897,33 @@ same columns and indexes, and the next id after deleting 88893 is 88894.
 
 The migration runs the first time this code opens the DB: take the snapshot
 first. A snapshot from before 0046 still has the old table, so one restored
-from it is migrated again on its first open. `index --reset` starts a new file,
-and its ids start again at 1.
+from it is migrated again on its first open. `index --reset` starts a new file
+and restores the citations with their ids, so counting goes on from the highest
+one restored.
+
+### 15c Verdicts across a split note, broken verse digits (2026-12-23)
+
+#1052, #1059 and #1061 close.
+
+**#1059, CONFIRMED; fixed in `index`, not in `refs build`.** The issue suggested
+that `rekey_chunk` look for the form in other new chunks. `index` can do it
+exactly: it has the old text, so a citation moves only when the part of the
+chunk it sat in is, word for word, one new chunk. For `--reset` the old text
+comes from the pre-index backup the citations are restored from.
+
+Replaying 14z's re-ingest on a copy of its snapshot: 1,337 of the 1,347
+affected citations keep their row (15a kept 1,230), and `--prune` rejects none.
+A `--reset` of the same data keeps the same ones.
+
+**#1061, CORRECTED (extent and cause).** `Matth., XVII, 18-1!` is right: only
+the end of its range is broken. The other marks were not searched for, and five
+more live links are wrong: `6"2`, `x,2"2`, `4'k`, `3'J`, `1 i`. Seven in all.
+They are now cited by chapter. A verse split by a space (`ix, 1 1`) was already
+fixed in 14y.
+
+**#1052, CONFIRMED.** One live row today (86626, `I Macch., IV, 3`).
+`emitted_key.merge_duplicates` used the same key and would have deleted the
+corrected row again, so it is fixed too.
+
+**Live window owed, not approved:** snapshot, `refs build --strategy rules
+--prune` (9 new rows), and llm-verify on them: 1 call.

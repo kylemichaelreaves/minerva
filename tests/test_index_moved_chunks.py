@@ -23,13 +23,15 @@ from minerva.cli.index_cmd import cmd_index
 NOTE = "3. Exode, xxvii, 17-20."
 
 
-def _index(db: Path, *chunks: dict, incremental: bool = True) -> sqlite3.Connection:
+def _index(
+    db: Path, *chunks: dict, incremental: bool = True, reset: bool = False
+) -> sqlite3.Connection:
     jsonl = db.with_suffix(".jsonl")
     jsonl.write_text("\n".join(json.dumps(c) for c in chunks))
     args = argparse.Namespace(
         db=db,
         input=jsonl,
-        reset=False,
+        reset=reset,
         incremental=incremental,
         corpora="renan" if incremental else "",
         from_ingest_only=False,
@@ -198,3 +200,106 @@ def test_the_log_counts_both_ends(tmp_path: Path, capsys: pytest.CaptureFixture[
     _index(db, VERSE, _renan("src", text="cites"), _renan("new")).close()
 
     assert "1 by source and 1 by target followed their text" in capsys.readouterr().out
+
+
+# ── A note split off into a chunk of its own (#1059) ──────────────────
+
+HEAD = "ennemis de Dieu. Son zèle était sans limites et son autorité presque nulle."
+
+
+def _cite_at(conn: sqlite3.Connection, source: str, text: str) -> int:
+    form = "Exode, xxvii, 17"
+    row = _cite(conn, source)
+    start = text.rindex(form)
+    conn.execute(
+        "UPDATE cross_references SET source_form_snapshot = ?, source_span_start = ?, "
+        "source_span_end = ? WHERE id = ?",
+        (form, start, start + len(form), row),
+    )
+    conn.commit()
+    return row
+
+
+def _sites(conn: sqlite3.Connection) -> list[tuple]:
+    return [
+        tuple(r)
+        for r in conn.execute(
+            "SELECT x.id, x.source_chunk_id, x.curator_status, "
+            "       substr(c.text, x.source_span_start + 1, x.source_span_end - x.source_span_start) "
+            "FROM cross_references x JOIN chunks c ON c.chunk_id = x.source_chunk_id ORDER BY x.id"
+        )
+    ]
+
+
+@pytest.mark.parametrize("kept", ["old", "head"])
+def test_a_verdict_follows_a_note_into_its_own_chunk(tmp_path: Path, kept: str) -> None:
+    """Whether the chunk it leaves keeps its id or not."""
+
+    db, whole = tmp_path / "a.sqlite", f"{HEAD}\n{NOTE}"
+    conn = _index(db, VERSE, _renan("old", text=whole), incremental=False)
+    row = _cite_at(conn, "old", whole)
+    conn.close()
+
+    conn = _index(db, VERSE, _renan(kept, text=HEAD), _renan("note", text=NOTE))
+
+    assert _sites(conn) == [(row, "note", "rejected", "Exode, xxvii, 17")]
+
+
+def test_a_citation_still_in_the_kept_chunk_stays(tmp_path: Path) -> None:
+    db = tmp_path / "a.sqlite"
+    whole = f"{NOTE}\n{HEAD}\n4. Autre note, sans renvoi."
+    conn = _index(db, VERSE, _renan("old", text=whole), incremental=False)
+    row = _cite_at(conn, "old", whole)
+    conn.close()
+
+    conn = _index(
+        db,
+        VERSE,
+        _renan("old", text=f"{NOTE}\n{HEAD}"),
+        _renan("note", text="4. Autre note, sans renvoi."),
+    )
+
+    assert _sites(conn) == [(row, "old", "rejected", "Exode, xxvii, 17")]
+
+
+def test_a_note_split_off_two_chunks_is_not_guessed(tmp_path: Path) -> None:
+    """The same note ended both; only one copy came back."""
+
+    db, first, second = tmp_path / "a.sqlite", f"{HEAD}\n{NOTE}", f"Autre texte.\n{NOTE}"
+    conn = _index(db, VERSE, _renan("o1", text=first), _renan("o2", text=second), incremental=False)
+    _cite_at(conn, "o1", first)
+    _cite_at(conn, "o2", second)
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("h1", text=HEAD), _renan("note", text=NOTE))
+
+    assert _rows(conn) == []
+
+
+def test_a_note_that_came_back_twice_is_not_guessed(tmp_path: Path) -> None:
+    db, whole = tmp_path / "a.sqlite", f"{HEAD}\n{NOTE}"
+    conn = _index(db, VERSE, _renan("old", text=whole), incremental=False)
+    _cite_at(conn, "old", whole)
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("n1", text=NOTE), _renan("n2", text=NOTE))
+
+    assert _rows(conn) == []
+
+
+# ── `index --reset` (#1059) ───────────────────────────────────────────
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_a_verdict_follows_its_text_across_a_reset(tmp_path: Path, split: bool) -> None:
+    db = tmp_path / "a.sqlite"
+    whole = f"{HEAD}\n{NOTE}" if split else NOTE
+    conn = _index(db, VERSE, _renan("old", text=whole), incremental=False)
+    row = _cite_at(conn, "old", whole)
+    conn.close()
+
+    new = [_renan("new", text=NOTE)] + ([_renan("old", text=HEAD)] if split else [])
+    conn = _index(db, VERSE, *new, incremental=False, reset=True)
+
+    assert _sites(conn) == [(row, "new", "rejected", "Exode, xxvii, 17")]
+    assert conn.execute("PRAGMA foreign_key_check").fetchall() == []

@@ -118,14 +118,20 @@ _KEEP_ORDER = """
 """
 
 
+# With no chunk to tell two verses apart, the locator does, as in
+# `rules.upsert_candidate` (#1052).
+_UNBOUND_LOCATOR = "CASE WHEN emitted_target_chunk_id IS NULL THEN target_locator END"
+
+
 def merge_duplicates(conn: sqlite3.Connection) -> MergeStats:
     """Delete every row that shares its emission key with a better one."""
 
     groups = conn.execute(
         "SELECT source_chunk_id, target_id, emitted_reference_type, "
-        "       source_form_snapshot, quoted_phrase, emitted_target_chunk_id "
+        "       source_form_snapshot, quoted_phrase, emitted_target_chunk_id, "
+        f"       {_UNBOUND_LOCATOR} "
         "FROM cross_references WHERE emitted_reference_type IS NOT NULL "
-        "GROUP BY 1, 2, 3, 4, 5, 6 HAVING count(*) > 1"
+        "GROUP BY 1, 2, 3, 4, 5, 6, 7 HAVING count(*) > 1"
     ).fetchall()
     deleted = conflicting = 0
     for key in groups:
@@ -136,6 +142,7 @@ def merge_duplicates(conn: sqlite3.Connection) -> MergeStats:
             "WHERE source_chunk_id = ? AND target_id = ? AND emitted_reference_type = ? "
             "  AND source_form_snapshot IS ? AND quoted_phrase IS ? "
             "  AND emitted_target_chunk_id IS ? "
+            f"  AND {_UNBOUND_LOCATOR} IS ? "
             f"ORDER BY {_KEEP_ORDER}",
             tuple(key),
         ).fetchall()

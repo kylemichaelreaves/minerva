@@ -404,7 +404,10 @@ def upsert_candidate(
     was *emitted* with (``emitted_*``, #801), not the ones a verifier
     has since written. ``target_chunk_id`` is included so author-level
     allusion candidates that share every other field don't collapse to
-    a single row (issue #44). This means a curator-approved manual row
+    a single row (issue #44). When there is no chunk to tell two readings
+    apart, ``target_locator`` does (#1052): a cite of 1 Maccabees, which
+    our Sacy lacks, re-read at another verse is another citation. No
+    verifier rewrites a locator, so it needs no ``emitted_`` copy. This means a curator-approved manual row
     at the same logical site is preserved unchanged
     and we don't grow a parallel auto-row alongside it on every
     `refs build` run — the curator's work survives subsequent passes.
@@ -453,6 +456,7 @@ def upsert_candidate(
         "  AND CASE WHEN emitted_reference_type IS NULL "
         "      THEN reference_type = ? AND target_chunk_id IS ? "
         "      ELSE emitted_reference_type = ? AND emitted_target_chunk_id IS ? END "
+        "  AND (? OR target_locator IS NULL OR target_locator = ?) "
         "ORDER BY id LIMIT 1",
         (
             cand.source_chunk_id,
@@ -463,6 +467,8 @@ def upsert_candidate(
             bound_chunk_id,
             cand.reference_type,
             bound_chunk_id,
+            bound_chunk_id is not None or cand.target_locator is None,
+            cand.target_locator,
         ),
     ).fetchone()
     if existing is not None:

@@ -303,7 +303,9 @@ def insert_chunks(
                 # data. With FKs off, dangling source_chunk_id /
                 # source_edition_id values in cross_references are tolerated
                 # until the rebind runs.
-                if xref_count_before:
+                # After `--reset` there is nothing here yet: the restore has
+                # already remembered the backup's chunks.
+                if xref_count_before and conn.execute("SELECT 1 FROM chunks LIMIT 1").fetchone():
                     moved_chunks.remember(conn)
                 conn.execute("DELETE FROM translations")
                 conn.execute("DELETE FROM editions")
