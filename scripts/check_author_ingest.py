@@ -350,7 +350,7 @@ def main() -> int:
             chunk_granularity.write_snapshot(chunk_granularity.build_snapshot(conn, manifest))
             work_slug_snapshot.write_snapshot(work_slug_snapshot.build_snapshot(conn))
             verse_canon.write_canon(verse_canon.build_canon(conn))
-        rule_fires.write_snapshot(rule_fires.build_snapshot(db_path))
+            rule_fires.write_snapshot(rule_fires.build_snapshot(conn))
         print(f"wrote {SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {chunk_granularity.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {work_slug_snapshot.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")

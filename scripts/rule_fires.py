@@ -25,7 +25,6 @@ from __future__ import annotations
 import json
 import sqlite3
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -77,12 +76,15 @@ def _count(job: tuple[str, str]) -> tuple[str, dict[str, int]]:
     return author, fires
 
 
-def build_snapshot(db_path: Path) -> dict[str, dict[str, Any]]:
-    with closing(sqlite3.connect(db_path)) as conn:
-        sizes = {a: (n, chars) for a, n, chars in conn.execute(_SIZE_SQL)}
+def build_snapshot(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]:
+    """Count every rule's matches. The scan runs in worker processes, which
+    open the file behind ``conn`` read-only: a connection cannot be shared."""
+
+    sizes = {a: (n, chars) for a, n, chars in conn.execute(_SIZE_SQL)}
+    db_path = conn.execute("PRAGMA database_list").fetchone()[2]
     compiled = compiled_rules(sorted(sizes))
     with ProcessPoolExecutor(_WORKERS) as pool:
-        counted = dict(pool.map(_count, [(str(db_path), a) for a in compiled]))
+        counted = dict(pool.map(_count, [(db_path, a) for a in compiled]))
     return {
         author: {
             "fingerprint": spec["fingerprint"],

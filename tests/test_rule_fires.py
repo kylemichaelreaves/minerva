@@ -36,18 +36,21 @@ def test_a_listed_silent_rule_passes() -> None:
 
 def test_an_unlisted_silent_rule_fails() -> None:
     (err,) = rf.validate_snapshot(_snapshot(), {}, COMPILED)
-    assert "Hobbes|hobbes_x" in err and "never matches" in err
+    assert "Hobbes|hobbes_x" in err
+    assert "never matches" in err
 
 
 def test_a_listed_rule_that_fires_is_stale() -> None:
     (err,) = rf.validate_snapshot(_snapshot(hobbes_x=1), LISTED, COMPILED)
-    assert "Hobbes|hobbes_x" in err and "now matches" in err
+    assert "Hobbes|hobbes_x" in err
+    assert "now matches" in err
 
 
 def test_a_listed_rule_that_no_longer_exists_is_stale() -> None:
     manifest = {"silent_rules": {**LISTED["silent_rules"], "Hobbes|gone": "x"}}
     (err,) = rf.validate_snapshot(_snapshot(), manifest, COMPILED)
-    assert "Hobbes|gone" in err and "no such rule" in err
+    assert "Hobbes|gone" in err
+    assert "no such rule" in err
 
 
 def test_a_listed_rule_needs_a_reason() -> None:
@@ -85,20 +88,23 @@ def db(tmp_path: Path) -> Path:
 
 
 def test_the_snapshot_counts_matches_per_rule(db: Path) -> None:
-    snap = rf.build_snapshot(db)
+    with sqlite3.connect(db) as conn:
+        snap = rf.build_snapshot(conn)
     assert set(snap) == {"Hobbes"}  # Homer has no rules
     fires = snap["Hobbes"]["fires"]
-    assert sum(fires.values()) == 2 and fires["hobbes_schoolmen"] == 0
+    assert sum(fires.values()) == 2
+    assert fires["hobbes_schoolmen"] == 0
     assert (snap["Hobbes"]["chunks"], snap["Hobbes"]["chars"]) == (1, 20)
 
 
 def test_text_that_changed_since_the_snapshot_is_drift(db: Path) -> None:
-    snap = rf.build_snapshot(db)
     with sqlite3.connect(db) as conn:
+        snap = rf.build_snapshot(conn)
         assert rf.snapshot_drift(conn, snap) == []
         conn.execute("UPDATE chunks_full SET text = text || '!' WHERE chunk_id = 'a'")
         (err,) = rf.snapshot_drift(conn, snap)
-    assert "Hobbes" in err and "make generate-authors" in err
+    assert "Hobbes" in err
+    assert "make generate-authors" in err
 
 
 def test_the_snapshot_round_trips(tmp_path: Path) -> None:
