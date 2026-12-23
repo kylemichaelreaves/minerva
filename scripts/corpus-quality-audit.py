@@ -59,8 +59,10 @@ import unicodedata
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from minerva.paths import DATA_DIR
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
-DB = REPO_ROOT / "data" / "index.sqlite"
+DB = DATA_DIR / "index.sqlite"
 
 
 def resolve_db_path() -> Path:

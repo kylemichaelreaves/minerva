@@ -7,14 +7,14 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from .. import tei
-from ..paths import REPO_ROOT
+from ..paths import DATA_DIR, REPO_ROOT
 from .registry import (
     INGEST_SOURCES,
     build_iter_corpus_kwargs,
     iter_registered_chunks,
 )
 
-DEFAULT_OUTPUT = REPO_ROOT / "data" / "chunks.jsonl"
+DEFAULT_OUTPUT = DATA_DIR / "chunks.jsonl"
 
 # The legacy ``DEFAULT_<SOURCE>_DIR`` constants (injected via a
 # hand-maintained globals() map that had already drifted from the

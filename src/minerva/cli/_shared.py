@@ -8,7 +8,7 @@ together by importing each module's ``register`` function.
 
 Helpers exposed here:
 
-* :data:`REPO_ROOT`, :data:`DEFAULT_DB`, :data:`DEFAULT_CHUNKS`,
+* :data:`DEFAULT_DB`, :data:`DEFAULT_CHUNKS`,
   :data:`DEFAULT_CONVERSATIONS_DB`, :data:`DEFAULT_TRANSLATIONS_DB`
 * :func:`add_common_db_arg`, :func:`add_retrieval_args`,
   :func:`add_llm_args`
@@ -31,7 +31,7 @@ from pathlib import Path
 
 from .. import embed, llm
 from ..corpus_registry import corpus_ids
-from ..paths import REPO_ROOT
+from ..paths import DATA_DIR, display_path
 
 # Retrieval language choices — the union of every corpus's original
 # language plus the major translation langs we ship. Kept here (not
@@ -66,15 +66,16 @@ RETRIEVAL_CORPUS_CHOICES: tuple[str, ...] = (
     "any",
     *sorted(corpus_ids()),
 )
-DEFAULT_DB = REPO_ROOT / "data" / "index.sqlite"
-DEFAULT_CONVERSATIONS_DB = REPO_ROOT / "data" / "conversations.sqlite"
-DEFAULT_TRANSLATIONS_DB = REPO_ROOT / "data" / "translations.sqlite"
-DEFAULT_CONCEPT_CACHE_DB = REPO_ROOT / "data" / "concept_cache.sqlite"
+# All six follow `$MINERVA_DATA_DIR`, as the snapshot scripts do (#1034).
+DEFAULT_DB = DATA_DIR / "index.sqlite"
+DEFAULT_CONVERSATIONS_DB = DATA_DIR / "conversations.sqlite"
+DEFAULT_TRANSLATIONS_DB = DATA_DIR / "translations.sqlite"
+DEFAULT_CONCEPT_CACHE_DB = DATA_DIR / "concept_cache.sqlite"
 # Separate file, never a table in the corpus index: `minerva index --reset`
 # unlinks that file outright, and a --reset re-index is exactly the event
 # this history exists to bracket. See `--metrics-db` help in `serve_cmd.py`.
-DEFAULT_METRICS_DB = REPO_ROOT / "data" / "metrics.sqlite"
-DEFAULT_CHUNKS = REPO_ROOT / "data" / "chunks.jsonl"
+DEFAULT_METRICS_DB = DATA_DIR / "metrics.sqlite"
+DEFAULT_CHUNKS = DATA_DIR / "chunks.jsonl"
 
 
 def add_common_db_arg(p: argparse.ArgumentParser) -> None:
@@ -82,7 +83,7 @@ def add_common_db_arg(p: argparse.ArgumentParser) -> None:
         "--db",
         type=Path,
         default=DEFAULT_DB,
-        help=f"SQLite index path (default: {DEFAULT_DB.relative_to(REPO_ROOT)}).",
+        help=f"SQLite index path (default: {display_path(DEFAULT_DB)}).",
     )
 
 

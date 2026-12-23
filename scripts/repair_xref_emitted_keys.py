@@ -39,9 +39,10 @@ import sys
 from pathlib import Path
 
 from minerva import store
+from minerva.paths import DATA_DIR
 from minerva.refs import emitted_key
 
-_DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "index.sqlite"
+_DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 
 def resolve_db_path() -> Path:

@@ -542,6 +542,49 @@ def test_a_listing_failure_warns_and_keeps_the_snapshot(env) -> None:
     assert Path(res.stdout.strip(), "index.sqlite").is_file()
 
 
+# --- the remote variable goes missing (#969) ---------------------------------
+
+
+def _marker(env: dict[str, str]) -> Path:
+    return Path(env["MINERVA_DATA_DIR"]) / "snapshots" / ".offsite-remote"
+
+
+def test_a_confirmed_copy_records_that_off_site_is_on(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _live_db(env)
+    _run(SNAPSHOT_DB, "pre-beta", env=env)
+    assert _marker(env).read_text().strip() == REMOTE
+
+
+def test_warns_when_the_remote_variable_is_dropped_after_a_copy(env) -> None:
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    _live_db(env)
+    _run(SNAPSHOT_DB, "pre-beta", env=env)
+    before = len(_calls(env))
+    res = _run(SNAPSHOT_DB, "pre-gamma", env={**env, "MINERVA_SNAPSHOT_REMOTE": ""})
+    assert "MINERVA_SNAPSHOT_REMOTE is not set" in res.stderr
+    assert REMOTE in res.stderr, "names the value to put back"
+    assert str(_marker(env)) in res.stderr, "names the file that turns it off"
+    assert Path(res.stdout.strip(), "index.sqlite").is_file()
+    assert len(_calls(env)) == before, "no AWS calls without a remote"
+
+
+def test_no_warning_where_off_site_was_never_on(env) -> None:
+    _live_db(env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env={**env, "MINERVA_SNAPSHOT_REMOTE": ""})
+    assert "warning" not in res.stderr
+    assert not _marker(env).exists()
+
+
+@pytest.mark.parametrize("extra", [{}, {"FAKE_AWS_LS_FAIL": "1"}])
+def test_an_unconfirmed_remote_is_not_recorded(env, extra: dict[str, str]) -> None:
+    """An empty bucket or a failed listing proves nothing was ever copied."""
+
+    _live_db(env)
+    _run(SNAPSHOT_DB, "pre-beta", env=env, **extra)
+    assert not _marker(env).exists()
+
+
 # --- transfer progress for manual runs ---------------------------------------
 #
 # aws's progress bar shows only when stdout is a terminal and the caller is not

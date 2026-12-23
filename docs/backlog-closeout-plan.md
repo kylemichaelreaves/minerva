@@ -5559,3 +5559,36 @@ llm-verify writes; it reaches the live index the next time that is opened.
 Nothing is backfilled: 90 translations and 42 concept expansions stay
 `anthropic`, and the 18,704 judged rows stay NULL. A cached translation is
 still served after the model changes (owner decision).
+
+### 14u operator tooling: data dir, broken cleaners, off-site record (2026-12-22)
+
+#1034, #979 and #969 close. Each needed an owner decision; no live window and
+no paid pass is owed. #1025 and #1015 were left out, as in 14s.
+
+**#1034, CORRECTED (more paths than the six).** Owner's choice: the CLI
+honours `MINERVA_DATA_DIR`. `paths.DATA_DIR` holds the rule, and an empty
+value counts as unset, as in `snapshot-db.sh`. Besides the six defaults, it
+now drives `ingest.DEFAULT_OUTPUT` and nine operator scripts that built the
+index path themselves. `build_biblical_alignment.py` had the exact hazard: it
+called `snapshot-db.sh` and then wrote to the checkout's index. The
+`--help` strings used `relative_to(REPO_ROOT)`, which raises for a path
+outside the checkout, so changing the six constants alone would have broken
+every command. The source texts the ingest registry reads do not move.
+
+**#979, CONFIRMED.** Owner's choice: the Gobineau and Renan cleaners are
+deleted. A repaired version would still drop 517 Gobineau and 676 Renan
+tokens that are an intact word plus a stray `^` (`temps^`), and
+`ocr_reflow.strip_carets` already removes only the caret at ingest. The
+Descartes extractor is repaired. On the real Adam-Tannery OCR, the pre-#795
+helpers rebuild the live file byte for byte. The repaired one gives the same
+file plus the 12 text lines the column-edge filter had dropped, none of them
+debris. `data/` was not touched; those lines arrive with #813's window (14n).
+
+**#969, CONFIRMED.** Owner's choice: a marker. When the staleness listing
+finds a complete copy, `snapshot-db.sh` writes the remote's name to
+`data/snapshots/.offsite-remote`, and later runs without the variable warn.
+The live checkout gets the file on its next real snapshot.
+
+**Correction on #813:** its hypothesis says no long-s pass ever ran on
+`principes_pars2to4.txt`. One did. It skips word-initial `f` by design, which
+is why `fe`, `fon` and `fur` survive.

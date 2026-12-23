@@ -49,7 +49,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-_DEFAULT_DB = Path(__file__).resolve().parents[1] / "data" / "index.sqlite"
+from minerva.paths import DATA_DIR
+
+_DEFAULT_DB = DATA_DIR / "index.sqlite"
 
 
 def resolve_db_path() -> Path:
