@@ -17,10 +17,19 @@ import sqlite3
 
 from ..sqlite_util import register_text_hash
 
-# A chunk is paired within its work, language and text. Texts repeat
-# ("Ibid."), so the n-th vanished copy goes to the n-th new one, and only
-# when there are as many of each.
-_PAIR = "PARTITION BY author, title, lang, hash"
+# What makes two chunks the same text of the same book: the work, the
+# language, the translation, and the text. The translation is named by its
+# translator: a full index reassigns the ids, and a year can be corrected.
+_IDENTITY = (
+    "chunk_id, author, work AS title, lang, ord, "
+    "COALESCE(translator, '') AS translator, "
+    "text_hash(text) AS hash"
+)
+_KEY = "author, title, lang, translator, hash"
+
+# Texts repeat ("Ibid."), so the n-th vanished copy goes to the n-th new one,
+# and only when there are as many of each.
+_PAIR = f"PARTITION BY {_KEY}"
 
 
 def remember(conn: sqlite3.Connection, where: str = "", params: tuple[str, ...] = ()) -> None:
@@ -30,9 +39,7 @@ def remember(conn: sqlite3.Connection, where: str = "", params: tuple[str, ...] 
     register_text_hash(conn)
     conn.execute("DROP TABLE IF EXISTS temp._prior_chunks")
     conn.execute(
-        "CREATE TEMP TABLE _prior_chunks AS "
-        "SELECT chunk_id, author, work AS title, lang, ord, text_hash(text) AS hash "
-        f"FROM chunks_full {where}",
+        f"CREATE TEMP TABLE _prior_chunks AS SELECT {_IDENTITY} FROM chunks_full {where}",
         params,
     )
     conn.execute("CREATE UNIQUE INDEX temp._prior_chunks_id ON _prior_chunks(chunk_id)")
@@ -53,7 +60,7 @@ def repoint(conn: sqlite3.Connection) -> frozenset[str]:
             WHERE chunk_id NOT IN (SELECT chunk_id FROM chunks)
         ),
         arrived AS (
-            SELECT chunk_id, author, work AS title, lang, ord, text_hash(text) AS hash
+            SELECT {_IDENTITY}
             FROM chunks_full
             WHERE author IN (SELECT author FROM temp._prior_chunks)
               AND chunk_id NOT IN (SELECT chunk_id FROM temp._prior_chunks)
@@ -64,17 +71,17 @@ def repoint(conn: sqlite3.Connection) -> frozenset[str]:
             FROM arrived
         )
         SELECT gone.chunk_id AS old_id, fresh.chunk_id AS new_id
-        FROM gone JOIN fresh USING (author, title, lang, hash, nth, copies)
+        FROM gone JOIN fresh USING ({_KEY}, nth, copies)
         """
     )
     conn.execute("CREATE UNIQUE INDEX temp._moved_chunks_old ON _moved_chunks(old_id)")
     arrived = frozenset(r[0] for r in conn.execute("SELECT new_id FROM temp._moved_chunks"))
 
-    moved = 0
+    moved = {}
     # The emitted target moves with the live one: it is half of the key
     # `refs build` finds the row by, and a stale one makes it add a copy.
     for column in ("target_chunk_id", "emitted_target_chunk_id", "source_chunk_id"):
-        moved = conn.execute(
+        moved[column] = conn.execute(
             f"UPDATE cross_references SET {column} = "
             f"(SELECT new_id FROM temp._moved_chunks WHERE old_id = {column}) "
             f"WHERE {column} IN (SELECT old_id FROM temp._moved_chunks)"
@@ -83,7 +90,8 @@ def repoint(conn: sqlite3.Connection) -> frozenset[str]:
     conn.execute("DROP TABLE temp._prior_chunks")
     if arrived:
         print(
-            f"  cross_references: {moved} rows followed their text to a new chunk id "
+            f"  cross_references: {moved['source_chunk_id']} by source and "
+            f"{moved['target_chunk_id']} by target followed their text to a new chunk id "
             f"({len(arrived)} chunks re-identified)",
             flush=True,
         )

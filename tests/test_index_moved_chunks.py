@@ -170,3 +170,31 @@ def test_a_target_follows_its_text_too(tmp_path: Path) -> None:
         "SELECT target_chunk_id, emitted_target_chunk_id FROM cross_references"
     ).fetchone()
     assert tuple(row) == ("new", "new")
+
+
+@pytest.mark.parametrize("incremental", [True, False])
+def test_a_verdict_stays_with_its_translation(tmp_path: Path, incremental: bool) -> None:
+    """Two translations share a sentence and swap places in the file."""
+
+    db = tmp_path / "a.sqlite"
+    a = {"lang": "deu", "translator": "Teuffel"}
+    b = {"lang": "deu", "translator": "Wiegand"}
+    conn = _index(db, VERSE, _renan("a1", **a), _renan("b1", **b), incremental=False)
+    row = _cite(conn, "a1")
+    conn.close()
+
+    conn = _index(db, VERSE, _renan("b2", **b), _renan("a2", **a), incremental=incremental)
+
+    assert _rows(conn) == [(row, "a2", "rejected", "why")]
+
+
+def test_the_log_counts_both_ends(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    db = tmp_path / "a.sqlite"
+    conn = _index(db, VERSE, _renan("src", text="cites"), _renan("old"), incremental=False)
+    _cite(conn, "src", target="old")
+    _cite(conn, "old")
+    conn.close()
+
+    _index(db, VERSE, _renan("src", text="cites"), _renan("new")).close()
+
+    assert "1 by source and 1 by target followed their text" in capsys.readouterr().out
