@@ -36,7 +36,6 @@ def test_open_db_creates_term_glossary_tables(tmp_path: Path):
         "term_relations",
         "term_renderings",
         "term_occurrences",
-        "occurrence_renderings",
         "schema_migrations",
     ):
         assert t in table_names, f"missing table: {t}"
@@ -75,11 +74,9 @@ def test_indexes_are_present(tmp_path: Path):
         "term_occ_by_edition_term",
         "term_occ_by_shadow",
         "term_render_by_translation",
-        "occ_render_by_translation",
         # 0004: partial UNIQUE for canonical editions.
         "editions_canonical_unique",
         # 0005: translation-side shadow address index.
-        "occ_render_by_shadow",
     }
     missing = expected - indexes
     assert not missing, f"missing indexes: {missing}"
@@ -168,14 +165,15 @@ def test_surah_ayah_citation_accepted(tmp_path: Path):
         )
 
 
-def test_occurrence_renderings_shadow_columns_exist(tmp_path: Path):
-    """0005 added the translation-side shadow columns. Their presence
-    is the contract that `terms.insert_occurrence_rendering` writes
-    against — assert it directly so a future ALTER doesn't drift them
-    silently."""
+def test_occurrence_renderings_is_gone(tmp_path: Path):
+    """0045 dropped it: nothing in production ever wrote to it (#953).
+    Its indexes go with it."""
     conn = _open_fresh(tmp_path)
-    cols = {row[1] for row in conn.execute("PRAGMA table_info(occurrence_renderings)")}
-    assert {"source_locator_sort_key", "rendered_form_snapshot", "instance_index"} <= cols
+    left = conn.execute(
+        "SELECT name FROM sqlite_master "
+        "WHERE name = 'occurrence_renderings' OR name LIKE 'occ_render_%'"
+    ).fetchall()
+    assert [tuple(r) for r in left] == []
 
 
 def test_term_occurrences_shadow_address_is_unique(tmp_path: Path):

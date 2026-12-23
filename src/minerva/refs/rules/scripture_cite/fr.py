@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
+from typing import ClassVar
 
+from .. import Candidate, ChunkInfo
 from ._base import BaseScriptureCiteRule
 from .de import ScriptureCiteRuleDe, ScriptureCiteRuleDeRoman
 from .en import ScriptureCiteRuleEn, ScriptureCiteRuleEnRoman
@@ -166,6 +168,97 @@ _LEXICON_FR: dict[tuple[str | None, str], str] = {
     (None, "Apoc"): "Revelation",
 }
 
+# The names in full, and Renan's longer abbreviations. The table above is
+# all short forms, so "Exode, xxi, 3" and "I Macch., ix, 23" named no book:
+# 620 cites were missed against 1,888 found, measured over every `fra`
+# chunk on 2026-12-23 (#1046). OCR spellings of the same names ("Mattli",
+# "Pelri") are left out on purpose.
+_LEXICON_FR.update(
+    {
+        (None, name): book
+        for book, names in {
+            "Genesis": ("Genèse",),
+            "Exodus": ("Exode", "Exod"),
+            "Leviticus": ("Lévitique", "Lévit"),
+            "Numbers": ("Nombres",),
+            "Deuteronomy": ("Deutéronome",),
+            "Joshua": ("Josué",),
+            "Nehemiah": ("Néhémie",),
+            "Esther": ("Esther",),
+            "Psalms": ("Psaume", "Psaumes"),
+            "Proverbs": ("Proverbes",),
+            "Ecclesiastes": ("Ecclésiaste",),
+            "Jeremiah": ("Jérémie", "Jérém"),
+            "Lamentations": ("Lamentations",),
+            "Ezekiel": ("Ézéchiel", "Ezéchiel", "Ézéch", "Ezéch"),
+            "Daniel": ("Daniel",),
+            "Amos": ("Amos",),
+            "Obadiah": ("Abdias",),
+            "Jonah": ("Jonas",),
+            "Micah": ("Michée",),
+            "Nahum": ("Nahum",),
+            "Habakkuk": ("Habacuc",),
+            "Zephaniah": ("Sophonie",),
+            "Haggai": ("Aggée",),
+            "Zechariah": ("Zacharie",),
+            "Malachi": ("Malachie",),
+            "Tobit": ("Tobie",),
+            "Judith": ("Judith",),
+            "Wisdom": ("Sagesse",),
+            "Sirach": ("Ecclésiastique",),
+            "Baruch": ("Baruch",),
+            "Matthew": ("Matthieu",),
+            "Acts": ("Actes",),
+            "Romans": ("Romains",),
+            "Galatians": ("Galates",),
+            "Ephesians": ("Éphésiens",),
+            "Philippians": ("Philippiens",),
+            "Colossians": ("Colossiens",),
+            "Titus": ("Tite",),
+            "Hebrews": ("Hébreux", "Hebr"),
+            "James": ("Jacques",),
+            "Revelation": ("Apocalypse",),
+            # `_AMBIGUOUS_BARE_FR` has these two: III and IV Esdras are
+            # apocryphal books, which Renan cites beside Ezra.
+            "Ezra": ("Esdras", "Esdr"),
+        }.items()
+        for name in names
+    }
+)
+# Numbered books: the ordinal is required, so a bare "Corinthiens" names
+# neither epistle. `I Esdras` is Ezra in the numbering that has a III and IV.
+_LEXICON_FR.update(
+    {
+        (ordinal, name): f"{number} {book}"
+        for book, names in {
+            "Samuel": ("Samuel",),
+            "Chronicles": ("Chroniques",),
+            "Maccabees": ("Macch", "Machabées"),
+            "Corinthians": ("Corinthiens",),
+            "Thessalonians": ("Thessaloniciens",),
+            "Timothy": ("Timothée",),
+            "Peter": ("Pétri", "Petri"),
+        }.items()
+        for name in names
+        for ordinal, number in (("I", 1), ("II", 2))
+    }
+)
+_LEXICON_FR.update({("I", "Esdras"): "Ezra", ("I", "Esdr"): "Ezra"})
+
+# Descartes cites an epistle as "la première aux Corinthiens" (#1044).
+_ORDINAL_WORDS_FR = {"première": 1, "seconde": 2, "deuxième": 2}
+_LEXICON_FR.update(
+    {
+        (word, name): f"{number} {book}"
+        for word, number in _ORDINAL_WORDS_FR.items()
+        for name, book in (
+            ("Corinthiens", "Corinthians"),
+            ("Thessaloniciens", "Thessalonians"),
+            ("Timothée", "Timothy"),
+        )
+    }
+)
+
 
 # Each numbered book was typed in one ordinal style only — `("I","Sam")`
 # but no `("1","Sam")`, `("1","Co")` but no `("I","Co")` — so whether a
@@ -205,6 +298,8 @@ _AMBIGUOUS_BARE_FR: frozenset[str] = frozenset(
         "Macc",
         "Jude",
         "Jud",
+        "Esdras",
+        "Esdr",
     }
 )
 
@@ -221,10 +316,21 @@ _AMBIGUOUS_BARE_FR: frozenset[str] = frozenset(
 _PREFIX_FR = r"(?:\b(?P<prefix>I{1,3}V?|[1-3](?!\s*\.))\s*\.?\s*)?"
 
 
+# The letters of a book name after its capital. `ï` and `ë` were missing,
+# which made the `Isaïe` and `Joël` entries unreachable (#1046). The length
+# limit covers "Thessaloniciens"; the lexicon does the real filtering.
+_NAME_FR = r"[A-Za-zéèàçïë]"
+_NAME_MAX_FR = 14
+
+# "Pseudo-Abdias, I, 16" and "Ascension d'Isaïe, iv, 2" cite apocrypha, not
+# the prophets they are named after. OCR turns the P of Pseudo into `l'`.
+_NOT_APOCRYPHAL_FR = r"(?<!seudo-)(?<!Ascension d['’])"
+
+
 # French regex tolerates BOTH "Rom 1, 18" (comma) AND "Rom 1:18" (colon)
 # because Pascal mixes the two conventions across his work.
 _CITE_RE_FR = re.compile(
-    _PREFIX_FR + r"\b(?P<abbr>[A-ZÉÈÀ][A-Za-zéèàç]{1,8})\.?"
+    _PREFIX_FR + rf"\b{_NOT_APOCRYPHAL_FR}(?P<abbr>[A-ZÉÈÀ]{_NAME_FR}{{1,{_NAME_MAX_FR}}})\.?"
     r"\s+"
     r"(?P<chap>\d{1,3})"
     r"\s*[,:]\s*"  # comma OR colon
@@ -263,7 +369,8 @@ def _cite_re_fr_roman(min_abbr: int) -> re.Pattern[str]:
         # mixed case (mixed-case runs are OCR noise). Verses stay
         # digits-only: a roman verse group would swallow French "il"
         # ("Marc, ii, il dit…" → Mark 2:49).
-        _PREFIX_FR + rf"\b(?P<abbr>[A-ZÉÈÀ][A-Za-zéèàç]{{{min_abbr - 1},8}})\.?,?"
+        _PREFIX_FR
+        + rf"\b{_NOT_APOCRYPHAL_FR}(?P<abbr>[A-ZÉÈÀ]{_NAME_FR}{{{min_abbr - 1},{_NAME_MAX_FR}}})\.?,?"
         r"\s+"
         r"(?P<chap>\d{1,3}|[ivxlc]{1,7}|[IVXLC]{1,7})"
         r"\s*[,:.]\s*"
@@ -275,12 +382,32 @@ def _cite_re_fr_roman(min_abbr: int) -> re.Pattern[str]:
 _CITE_RE_FR_ROMAN = _cite_re_fr_roman(min_abbr=2)
 
 
+# "Juges, ch. xi, 13", "Néhémie (ch. vii)", "Ecclésiaste, chap. VIII ,
+# vers. 17": a word for the chapter between the book and its number (#1044).
+# The word is what licenses a chapter with no verse, which the pattern above
+# refuses. `ch.` must be lowercase: Renan's "1. Ch. VI, 22" is a chapter of
+# whatever book he is discussing.
+_ORDINAL_WORD_PREFIX_FR = (
+    rf"(?:\b(?P<prefix>I{{1,3}}V?|[1-3](?!\s*\.)|(?:{'|'.join(_ORDINAL_WORDS_FR)})(?=\s+(?:aux|à)\s))"
+    r"\s*\.?\s*(?:(?:aux|à)\s+)?)?"
+)
+_CHAPTER_WORD_RE_FR = re.compile(
+    _ORDINAL_WORD_PREFIX_FR
+    + rf"\b{_NOT_APOCRYPHAL_FR}(?P<abbr>[A-ZÉÈÀ]{_NAME_FR}{{1,{_NAME_MAX_FR}}})\.?"
+    r"\s*(?:[,(]\s*)?"
+    r"(?:ch(?:ap)?\.|chapitre\b)\s*"
+    r"(?P<chap>\d{1,3}|[ivxlc]{1,7}|[IVXLC]{1,7})\b"
+    r"(?:\s*,\s*(?:(?:v(?:ers)?\.|verset)\s*)?(?P<verse>\d{1,3})\b(?:\s*[-–]\s*\d{1,3})?)?"
+)
+
+
 @dataclass(frozen=True)
 class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
     """French rule accepting Roman-numeral chapters and a comma after
     the book abbreviation — the 19th-c convention Renan uses
     throughout (Vie de Jésus, L'Antéchrist, Histoire du peuple
-    d'Israël)."""
+    d'Israël). It also reads a chapter introduced by a word ("Juges,
+    ch. xi"), with or without a verse."""
 
     name: str = "scripture_cite_sacy_fr_roman"
     target_author: str = "Sacy"
@@ -288,7 +415,13 @@ class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
 
     lexicon = _LEXICON_FR
     cite_re = _CITE_RE_FR_ROMAN
+    chapter_word_re: ClassVar[re.Pattern[str]] = _CHAPTER_WORD_RE_FR
     ambiguous_bare = _AMBIGUOUS_BARE_FR
+
+    def scan(self, chunk: ChunkInfo) -> Iterable[Candidate]:
+        yield from super().scan(chunk)
+        if chunk.lang in self.langs and chunk.author != self.target_author:
+            yield from self._scan_pattern(chunk, self.chapter_word_re)
 
 
 # The Vulgate numbers the four books of Kings straight through: its I–II

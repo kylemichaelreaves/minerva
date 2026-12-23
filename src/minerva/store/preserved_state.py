@@ -472,7 +472,7 @@ def restore_glossary_from_snapshot(conn: sqlite3.Connection, db_path: Path) -> N
 
 
 def _restore_glossary_tables(conn: sqlite3.Connection) -> dict[str, int]:
-    """The five inserts, in FK-dependency order. Returns rows written
+    """The four inserts, in FK-dependency order. Returns rows written
     per table (0 when everything was already present)."""
 
     written: dict[str, int] = {}
@@ -532,32 +532,6 @@ def _restore_glossary_tables(conn: sqlite3.Connection) -> dict[str, int]:
         {_TERM_REBIND.format(src="s_occ")}
         {_EDITION_REBIND}
         JOIN chunks c ON c.chunk_id = s_occ.source_chunk_id
-        """
-    ).rowcount
-
-    # The parent occurrence is found again through its shadow address —
-    # the same tuple the UNIQUE constraint is keyed on — which is what
-    # makes this survivable without preserving `term_occurrences.id`.
-    written["occurrence_renderings"] = conn.execute(
-        f"""
-        INSERT OR IGNORE INTO occurrence_renderings
-            (occurrence_id, translation_id, translation_chunk_id,
-             translation_start, translation_end, rendered_text, notes,
-             source_locator_sort_key, rendered_form_snapshot, instance_index)
-        SELECT n_occ.id, n_tr.id, s_or.translation_chunk_id,
-               s_or.translation_start, s_or.translation_end,
-               s_or.rendered_text, s_or.notes, s_or.source_locator_sort_key,
-               s_or.rendered_form_snapshot, s_or.instance_index
-        FROM glossnap.occurrence_renderings s_or
-        JOIN glossnap.term_occurrences s_occ ON s_occ.id = s_or.occurrence_id
-        {_EDITION_REBIND}
-        JOIN term_occurrences n_occ
-              ON n_occ.edition_id           = n_ed.id
-             AND n_occ.location_sort_key    = s_occ.location_sort_key
-             AND n_occ.source_form_snapshot = s_occ.source_form_snapshot
-             AND n_occ.instance_index       = s_occ.instance_index
-        {_TRANSLATION_REBIND.format(src="s_or")}
-        JOIN chunks c ON c.chunk_id = s_or.translation_chunk_id
         """
     ).rowcount
 
