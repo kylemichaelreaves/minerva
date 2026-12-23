@@ -5960,3 +5960,9 @@ recomputed.
 verdict on the 101 new rows is weak evidence. The 65 outside Ezekiel were read
 against their footnotes. #1067: Spinoza also uses Hebrew numbers, and 4 of his
 214 Vulgate links are wrong.
+
+**Live window (2026-12-23).** Snapshot `20261223T205011Z-pre-15d-sacy-verses`
+(66,556 xrefs, max id 88902), with the unrepaired `sacy.xml` beside it. The
+result matched the replay: 101 rows added, 31 deleted, 41 rejected. Llm-verify
+kept all 101 in 11 calls. Total 66,626. `audit_invariants.py` reports the same
+violations as before.
