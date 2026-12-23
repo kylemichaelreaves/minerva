@@ -5819,10 +5819,13 @@ chunks; 66,506 → 66,503 xrefs. No other older row changed.
   --strategy rules --prune` found 1,341 of them again. The four lost are two
   wrong verses the merged notes had made and two rows already rejected.
 - 438 of the deleted rows had an llm verdict. The script in #1054 copied 402 to
-  the rebuilt row, on byte-identical text, and moved 2 with notes that are now
-  chunks of their own. Without it, 11 rejected citations came back live.
-- llm-verify judged 43 rows in 5 calls: 36 kept, 7 rejected. They were the 30
-  new `rule_weak` rows and 13 `rule_strong` rows judged before on other text.
+  the rebuilt row, on byte-identical text. Of the other 36, 33 came back on
+  changed text and were judged again, and 3 were not found again. The script
+  also moved 2 verdicts, not among the 438, with notes that are now chunks of
+  their own. Without it, 11 rejected citations came back live.
+- llm-verify judged 43 rows in 5 calls: 36 kept, 7 rejected. They were the 33
+  above (20 `rule_weak`, 13 `rule_strong`) and 10 `rule_weak` rows with no
+  earlier verdict.
   The other 897 new `rule_strong` rows are unjudged, the default for that tier.
 - No citation targets a chunk of the five corpora, so the new Cicero locators
   broke none.
