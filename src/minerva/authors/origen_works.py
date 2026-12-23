@@ -27,8 +27,7 @@ numeral book label and ``section`` carries ``book.chapter`` or
 
 Celsus himself is added as an **out-of-corpus reference target** in
 the same pass — see ``refs/rules/origen.py``'s ``origen_celsus`` rule
-and the bidirectional ``nietzsche_celsus`` / ``hegel_celsus`` /
-``augustine_celsus`` rules. *De Principiis*, Origen's other major
+and ``augustine_celsus``. (Nietzsche and Hegel never name him, #1015.) *De Principiis*, Origen's other major
 work, is deferred to a Phase 2 Origen addition.
 
 See ``add-origen-celsus-plan`` memory for the full ingest plan and

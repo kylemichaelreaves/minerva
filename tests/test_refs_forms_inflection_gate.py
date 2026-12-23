@@ -96,7 +96,6 @@ EXEMPT: frozenset[tuple[str, str, str, str]] = frozenset(
         ("kant", "kant_spinoza", "deu", "Spinoza's"),
         ("kant", "kant_spinoza", "eng", "Spinoza's"),
         ("locke", "locke_hobbes", "eng", "Hobbes'"),
-        ("locke", "locke_spinoza", "eng", "Spinozas"),
         ("marx", "marx_democritus", "deu", "demokritisch"),
         ("marx", "marx_spinoza", "deu", "Spinoza's"),
         ("nietzsche", "nietzsche_aristoteles", "deu", "Aristotelisch"),
@@ -108,9 +107,6 @@ EXEMPT: frozenset[tuple[str, str, str, str]] = frozenset(
         ("nietzsche", "nietzsche_spinoza", "deu", "Spinoza's"),
         ("renan", "renan_augustin", "fra", "Augustinien"),
         ("renan", "renan_epictete", "fra", "Épictete"),
-        ("schiller", "schiller_aristotle", "deu", "aristotelisch"),
-        ("schiller", "schiller_aristotle", "deu", "aristotelische"),
-        ("schiller", "schiller_aristotle", "deu", "aristotelischen"),
         ("schiller", "schiller_plato", "deu", "platonisch"),
     }
 )

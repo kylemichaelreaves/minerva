@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import chunk_granularity
+import rule_fires
 import work_slug_snapshot
 from chunk_count_validation import (
     DEFAULT_DB,
@@ -257,6 +258,24 @@ def _verse_canon_errors(conn: sqlite3.Connection | None) -> list[str]:
     return errors
 
 
+def _rule_fires_errors(conn: sqlite3.Connection | None, manifest: dict) -> list[str]:
+    """Refs rules that match nothing, against the listed exceptions (#1015).
+
+    ``conn`` is None in CI, where only the committed snapshot can be read."""
+
+    path = rule_fires.SNAPSHOT_PATH
+    if not path.is_file():
+        return [f"no snapshot at {_display_path(path)} — {rule_fires.REGENERATE}"]
+    snapshot = rule_fires.load_snapshot(path)
+    authors = {a["display_name"] for a in manifest.get("authors") or []} | set(snapshot)
+    errs = rule_fires.validate_snapshot(
+        snapshot, manifest, rule_fires.compiled_rules(sorted(authors))
+    )
+    if conn is not None:
+        errs += rule_fires.snapshot_drift(conn, snapshot)
+    return errs
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--corpus", help="Check one corpus id")
@@ -331,10 +350,12 @@ def main() -> int:
             chunk_granularity.write_snapshot(chunk_granularity.build_snapshot(conn, manifest))
             work_slug_snapshot.write_snapshot(work_slug_snapshot.build_snapshot(conn))
             verse_canon.write_canon(verse_canon.build_canon(conn))
+            rule_fires.write_snapshot(rule_fires.build_snapshot(conn))
         print(f"wrote {SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {chunk_granularity.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {work_slug_snapshot.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {verse_canon.CANON_PATH.relative_to(REPO_ROOT)}")
+        print(f"wrote {rule_fires.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         return 1 if failed else 0
 
     if args.skip_chunk_counts:
@@ -350,6 +371,7 @@ def main() -> int:
     gran_errs: list[str] = []
     slug_errs: list[str] = []
     canon_errs: list[str] = []
+    fires_errs: list[str] = []
     if db_path.is_file():
         # Local: the index is authoritative. Check it against the bands,
         # and check the committed snapshot against it so the file CI
@@ -368,6 +390,7 @@ def main() -> int:
             gran_errs += _granularity_errors(conn, manifest)
             slug_errs += _slug_errors(conn)
             canon_errs += _verse_canon_errors(conn)
+            fires_errs += _rule_fires_errors(conn, manifest)
     elif SNAPSHOT_PATH.is_file():
         # CI: `data/index.sqlite` is gitignored and never built here, so
         # the committed snapshot is the only thing to validate against.
@@ -377,6 +400,7 @@ def main() -> int:
         gran_errs += _granularity_errors(None, manifest)
         slug_errs += _slug_errors(None)
         canon_errs += _verse_canon_errors(None)
+        fires_errs += _rule_fires_errors(None, manifest)
     else:
         failed = True
         print(
@@ -391,12 +415,14 @@ def main() -> int:
         # the silent skip #157 was about. The verse canon likewise.
         slug_errs += _slug_errors(None)
         canon_errs += _verse_canon_errors(None)
+        fires_errs += _rule_fires_errors(None, manifest)
 
     for label, errs in (
         ("chunk counts", count_errs),
         ("chunk granularity", gran_errs),
         ("work slugs", slug_errs),
         ("verse canon", canon_errs),
+        ("silent refs rules", fires_errs),
     ):
         if errs:
             failed = True

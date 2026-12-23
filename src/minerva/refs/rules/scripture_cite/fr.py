@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from ._base import BaseScriptureCiteRule
@@ -334,22 +335,29 @@ class ScriptureCiteRuleFrRomanVulgate(ScriptureCiteRuleFrRoman):
     cite_re = _cite_re_fr_roman(min_abbr=1)
 
 
+_VERNACULAR_RULES: dict[str, tuple[tuple[type[BaseScriptureCiteRule], str], ...]] = {
+    "deu": ((ScriptureCiteRuleDe, "de"), (ScriptureCiteRuleDeRoman, "de_roman")),
+    "eng": ((ScriptureCiteRuleEn, "en"), (ScriptureCiteRuleEnRoman, "en_roman")),
+    "fra": ((ScriptureCiteRuleFr, "fr"), (ScriptureCiteRuleFrRoman, "fr_roman")),
+}
+
+
 def default_scripture_rules(
-    prefix: str,
+    prefix: str, langs: Iterable[str] | None = None
 ) -> tuple[BaseScriptureCiteRule, ...]:
     """Standard vernacular scripture cite rules for 19th-c authors.
 
-    Includes both shapes (Arabic- and Roman-numeral chapters) of DE,
-    EN and FR. Every rule is lang-gated,
-    so a source corpus only ever fires the rules for languages it
-    actually contains — including all four here used to silently
-    hand a *French* author (Renan, via the YAML loader) only German
-    and English rules, making ~1,265 cite-bearing chunks invisible."""
-    return (
-        ScriptureCiteRuleDe(name=f"{prefix}_scripture_cite_de"),
-        ScriptureCiteRuleDeRoman(name=f"{prefix}_scripture_cite_de_roman"),
-        ScriptureCiteRuleEn(name=f"{prefix}_scripture_cite_en"),
-        ScriptureCiteRuleEnRoman(name=f"{prefix}_scripture_cite_en_roman"),
-        ScriptureCiteRuleFr(name=f"{prefix}_scripture_cite_fr"),
-        ScriptureCiteRuleFrRoman(name=f"{prefix}_scripture_cite_fr_roman"),
+    Both shapes (Arabic- and Roman-numeral chapters) for each of ``langs``,
+    the languages the author's text is in. Naming them keeps rules that
+    could never fire out of the set (#1015). Omit it to get all three
+    languages: every rule is lang-gated, so the extra ones are only idle."""
+
+    wanted = tuple(_VERNACULAR_RULES if langs is None else langs)
+    unknown = [lang for lang in wanted if lang not in _VERNACULAR_RULES]
+    if unknown:
+        raise ValueError(f"no scripture cite rules for {', '.join(unknown)}")
+    return tuple(
+        rule(name=f"{prefix}_scripture_cite_{suffix}")
+        for lang in wanted
+        for rule, suffix in _VERNACULAR_RULES[lang]
     )

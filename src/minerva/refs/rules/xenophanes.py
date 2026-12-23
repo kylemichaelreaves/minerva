@@ -9,9 +9,8 @@ As in ``heraclitus.py``, the ``grc`` chunks carry Diels's German apparatus
 inline (``Er wehrt die Rezitation von Hesiods Theog. ab``), so ``grc``
 rules match Greek script only and the German forms match only on ``deu``.
 Mentions of Xenophanes himself are dropped by ``AuthorMentionRule``'s
-self-reference check. ``xenophanes_thales_grc`` fires 0 times: the Thales
-of B 19 is a German report with no Greek name in the chunk. It is kept
-so that the ``grc``/``deu`` pair stays symmetric (#1015).
+self-reference check. Thales has only a ``deu`` rule: B 19 is a report
+with no Greek name in the chunk (#1015).
 """
 
 from __future__ import annotations
@@ -22,7 +21,7 @@ from . import AuthorMentionRule, _figures
 _NAMED: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     ("Homer", _figures.HOMER_GRC, ("Homer",)),
     ("Hesiod", _figures.HESIOD_GRC, ("Hesiod",)),
-    ("Thales", ("Θαλῆς",), ("Thales",)),
+    ("Thales", (), ("Thales",)),  # the Greek never names him (#1015)
 )
 
 RULES = tuple(
@@ -35,4 +34,5 @@ RULES = tuple(
     )
     for target, grc, deu in _NAMED
     for lang, forms in (("grc", grc), ("deu", deu))
+    if forms
 )

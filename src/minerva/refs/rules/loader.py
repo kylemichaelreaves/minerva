@@ -21,7 +21,7 @@ def load_author_rules_from_yaml(spec_path: Path, *, prefix: str) -> tuple[Rule, 
         ) from exc
 
     data: dict[str, Any] = yaml.safe_load(spec_path.read_text(encoding="utf-8"))
-    rules: list[Rule] = list(default_scripture_rules(prefix))
+    rules: list[Rule] = list(default_scripture_rules(prefix, langs=data.get("scripture_langs")))
     for entry in data.get("mentions") or []:
         target = entry["target_author"]
         slug = target.lower().replace(" ", "_")

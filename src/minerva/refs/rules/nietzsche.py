@@ -33,7 +33,7 @@ from . import AuthorMentionRule, StrongMentionRule, _figures
 from .scripture_cite import default_scripture_rules
 
 RULES = (
-    *default_scripture_rules("nietzsche"),
+    *default_scripture_rules("nietzsche", langs=("deu",)),
     # ─── Out-of-corpus targets, central interlocutors ────────────
     StrongMentionRule(
         name="nietzsche_sokrates",
@@ -491,86 +491,6 @@ RULES = (
             "Geburt der Tragödie §11–15 is a sustained polemic against "
             "Euripides as the agent of tragedy's death via Sokratic "
             "rationalism. Always a real reference."
-        ),
-    ),
-    # Celsus — *Der Antichrist* invokes Celsus by name as a forerunner
-    # of Nietzsche's own anti-Christian polemic; the *Genealogie der
-    # Moral* slave-morality thesis structurally reformulates Celsus's
-    # *Contra Celsum* 3.44 women/children/slaves critique. Out-of-
-    # corpus target — Nietzsche knew Celsus only via Origen, but the
-    # citations are direct enough to wire.
-    AuthorMentionRule(
-        name="nietzsche_celsus",
-        target_author="Celsus",
-        target_work="",
-        forms=("Celsus", "Kelsos", "celsisch"),
-        confidence=0.88,
-        langs=("deu",),
-        note=(
-            "Der Antichrist names Celsus directly; Genealogy of Morals "
-            "slave-morality is structurally Celsus 3.44. Out-of-corpus."
-        ),
-    ),
-    # Origen — Nietzsche's classical-philology training makes Origen
-    # a known quantity; references in the Nachlass and *Der Antichrist*
-    # critique Origenist allegorical exegesis.
-    AuthorMentionRule(
-        name="nietzsche_origen",
-        target_author="Origen",
-        target_work="",
-        forms=("Origenes", "Origen", "origenisch"),
-        confidence=0.78,
-        langs=("deu",),
-    ),
-    # Henri de Boulainvilliers — proximate historical source for the
-    # Frankish-conquest / two-race material that Nietzsche reformulates
-    # in *Genealogie der Moral* I.5/I.11 as the master-morality / blond-
-    # beast thesis. Direct citations are sparse (Nietzsche absorbs the
-    # thesis via 19th-c French historians — Renan, Thierry, Gobineau —
-    # more than via the 18th-c original), so confidence is moderate;
-    # the LLM-verify pass should disambiguate references to "die
-    # Eroberer" / "die Franken" that are NOT specifically Boulainvilliers.
-    # German spelling sometimes drops the second 'l' (Boulainviller) or
-    # uses the older Boulainviller variant.
-    AuthorMentionRule(
-        name="nietzsche_boulainvilliers",
-        target_author="Boulainvilliers",
-        target_work="Histoire de l'ancien gouvernement de la France",
-        forms=(
-            "Boulainvilliers",
-            "Boulainviller",
-            "Boulainvillier",
-        ),
-        confidence=0.80,
-        langs=("deu",),
-        note=(
-            "Frankish-conquest two-race thesis; GM I.5/I.11 master-"
-            "morality / blond-beast reformulation. Often mediated via "
-            "Renan / Thierry / Gobineau."
-        ),
-    ),
-    # Arthur de Gobineau — *Essai sur l'inégalité des races humaines*
-    # (1853-55) is the racial-determinism reformulation Nietzsche
-    # absorbs (and partly distances from). Direct mentions in
-    # Götzen-Dämmerung "Was den Deutschen abgeht", the Nachlass on
-    # Rasse, and Ecce Homo. The "blond beast" of GM I.5/I.11 is
-    # Gobineau's blond Aryan reread through Nietzsche's perspectival
-    # frame.
-    AuthorMentionRule(
-        name="nietzsche_gobineau",
-        target_author="Gobineau",
-        target_work="Essai sur l'inégalité des races humaines",
-        forms=(
-            "Gobineau",
-            "Gobineaus",
-            "comte de Gobineau",
-            "Graf Gobineau",
-        ),
-        confidence=0.85,
-        langs=("deu",),
-        note=(
-            "Race / aristocracy / Aryan material — GM I.5/I.11 blond "
-            "beast, Götzen-Dämmerung 'Was den Deutschen abgeht'."
         ),
     ),
     # Ernest Renan — Nietzsche names Renan repeatedly in *Der

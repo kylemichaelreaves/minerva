@@ -30,7 +30,7 @@ from . import AuthorMentionRule, StrongMentionRule, _figures
 from .scripture_cite import default_scripture_rules
 
 RULES = (
-    *default_scripture_rules("marx"),
+    *default_scripture_rules("marx", langs=("deu",)),
     # Hegel — Marx's central in-corpus interlocutor. Strong rule
     # because every "Hegel" mention in Marx is unambiguously THE
     # Hegel (G.W.F.), not a different person of the same name.

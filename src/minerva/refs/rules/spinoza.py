@@ -6,8 +6,8 @@ and Tractatus Theologico-Politicus; the Principia philosophiae
 Cartesianae more componentibus demonstrata is itself a geometric
 reconstruction of Descartes's project.
 
-Other targets (Maimonides, Hobbes, the Stoics) are mentioned less
-often and at lower confidence by default.
+Other targets (Maimonides, the Stoics) are mentioned less often and at
+lower confidence by default. Hobbes is never named (#1015).
 """
 
 from __future__ import annotations
@@ -45,15 +45,6 @@ RULES = (
         confidence=0.75,
         langs=("lat",),
         note=("Maimonides is named in the TTP's chapters on prophecy and biblical hermeneutics."),
-    ),
-    AuthorMentionRule(
-        name="spinoza_hobbes",
-        target_author="Hobbes",
-        target_work="",
-        forms=("Hobbes", "Hobbesius", "Hobbesii", "Hobbesium"),
-        confidence=0.7,
-        langs=("lat",),
-        note="The TTP and TP engage Hobbesian contractualism by name.",
     ),
     AuthorMentionRule(
         name="spinoza_aristoteles",

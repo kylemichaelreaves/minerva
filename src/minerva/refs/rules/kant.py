@@ -13,7 +13,7 @@ from . import AuthorMentionRule, StrongMentionRule, _figures
 from .scripture_cite import default_scripture_rules
 
 RULES = (
-    *default_scripture_rules("kant"),
+    *default_scripture_rules("kant", langs=("deu", "eng")),
     AuthorMentionRule(
         name="kant_plato",
         target_author="Plato",

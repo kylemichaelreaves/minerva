@@ -152,15 +152,4 @@ RULES = (
         confidence=0.85,
         langs=("fra",),
     ),
-    # Origen — the *Pensées* cite the Church Fathers occasionally for
-    # apologetic / prophecy / miracle arguments. Origen is named in a
-    # handful of fragments; the French form is "Origène".
-    AuthorMentionRule(
-        name="pascal_origene",
-        target_author="Origen",
-        target_work="",
-        forms=("Origène", "Origenes", "Origen"),
-        confidence=0.75,
-        langs=("fra",),
-    ),
 )

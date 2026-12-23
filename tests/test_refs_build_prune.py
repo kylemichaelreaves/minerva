@@ -337,15 +337,42 @@ def test_two_candidates_over_one_old_row_re_key_neither(populated_db, rules_emit
     assert sorted(r[1] for r in rows[1:]) == ["1 ad Corinth. 7", "Corinth. 7 v. 40"]
 
 
-def test_without_prune_nothing_is_re_keyed(populated_db, rules_emit, db_path) -> None:
+def test_a_plain_build_re_keys_too(populated_db, rules_emit, db_path, capsys) -> None:
+    # #1025: a plain build used to insert an unjudged copy beside it.
     rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
     rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
 
     assert _run(db_path) == 0
 
+    assert [(r[0], r[1], r[4]) for r in _rows(populated_db)] == [(rid, "1 ad Corinth. 7", "auto")]
+    assert "1 re-keyed" in capsys.readouterr().out
+
+
+def test_a_plain_build_keeps_a_row_it_cannot_re_key(populated_db, rules_emit, db_path) -> None:
+    # Two candidates over one row is ambiguous; only --prune may remove it.
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20), _spanned("ad Corinth. 7", 7, 20)]
+
+    assert _run(db_path) == 0
+
     rows = _rows(populated_db)
-    assert (rows[0][0], rows[0][1], rows[0][4]) == (rid, "Corinth. 7", "auto")
-    assert len(rows) == 2
+    assert len(rows) == 3
+    assert (rid, "Corinth. 7", "auto") in [(r[0], r[1], r[4]) for r in rows]
+
+
+@pytest.mark.parametrize("over", [{"curator_status": "approved"}, {"curated_by": "human"}])
+def test_a_plain_build_never_re_keys_a_curated_row(
+    populated_db, rules_emit, db_path, over: dict[str, str]
+) -> None:
+    rid = _seed_verified(populated_db, _spanned("Corinth. 7", 10, 20))
+    column, value = next(iter(over.items()))
+    populated_db.execute(f"UPDATE cross_references SET {column} = ? WHERE id = ?", (value, rid))
+    populated_db.commit()
+    rules_emit["rep-509d"] = [_spanned("1 ad Corinth. 7", 5, 20)]
+
+    assert _run(db_path) == 0
+
+    assert (rid, "Corinth. 7") in [(r[0], r[1]) for r in _rows(populated_db)]
 
 
 def test_refresh_only_prune_re_keys_too(populated_db, rules_emit, db_path, capsys) -> None:
