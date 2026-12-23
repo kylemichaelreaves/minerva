@@ -36,6 +36,7 @@ class _AcceptAll(llm.LLMBackend):
         self.seen: list[int] = []
         self.references = references
         self.name = "accept-all"
+        self.model = "judge-1"
 
     def complete(self, messages: list[llm.Message], *, temperature: float = 0.2) -> str:
         rows = json.loads(messages[-1].content)
@@ -53,6 +54,12 @@ class _ZeroEmbedder:
 
     def encode(self, phrases, **_: object) -> np.ndarray:
         return np.zeros((len(list(phrases)), 4), dtype=np.float32)
+
+
+def _judge(conn: sqlite3.Connection, rid: int) -> str | None:
+    return conn.execute("SELECT judge_model FROM cross_references WHERE id = ?", (rid,)).fetchone()[
+        0
+    ]
 
 
 def _seed(
@@ -153,6 +160,16 @@ class TestVerifiersStampThemselves:
         by, at = _provenance(populated_db, rid)
         assert by == "llm"
         assert at is not None
+        assert _judge(populated_db, rid) == "judge-1"
+
+    def test_a_human_decision_keeps_the_judge_on_record(
+        self, populated_db: sqlite3.Connection
+    ) -> None:
+        # `source_method` still says an LLM judged the row, so which one stays too.
+        rid = _seed(populated_db)
+        llm_verify.verify_rows_with_llm(populated_db, _AcceptAll(), skip_short_chunks=False)
+        _mark_human(populated_db, rid, "approved")
+        assert _judge(populated_db, rid) == "judge-1"
 
     def test_embed_verify_reject(self, populated_db: sqlite3.Connection) -> None:
         _seed_target_embedding(populated_db)

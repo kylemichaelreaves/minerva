@@ -5,6 +5,7 @@ from __future__ import annotations
 from conftest import StubBackend
 from conftest import make_deps as _make_deps
 
+from minerva import llm
 from minerva.http.handlers import _handle_chat, _handle_chat_stream
 
 
@@ -178,3 +179,28 @@ def test_handle_chat_stream_validation_errors_raise_before_first_event(
     with pytest.raises(_HTTPError) as info:
         _handle_chat_stream(deps, {"stream": True, "query": "hi", "conversation_id": "missing-cid"})
     assert info.value.status == 404
+
+
+def test_handle_chat_stream_says_when_the_answer_was_cut_off(populated_db, conversations_conn):
+    """A length-limited reply is not saved as a whole one (#1036)."""
+
+    cut = StubBackend(reply=llm.LLMTruncatedError("Anthropic reply cut off (max_tokens)"))
+    deps = _make_deps(populated_db, cut, conversations_conn=conversations_conn)
+    events = _collect_stream(deps, {"query": "What is the divided line?"})
+    assert events[-1] == ("error", {"error": llm.TRUNCATED_MESSAGE})
+    assert conversations_conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
+
+
+def test_handle_chat_stream_keeps_other_llm_errors_generic(populated_db, conversations_conn):
+    failing = StubBackend(reply=llm.LLMError("Anthropic HTTP 401: upstream detail"))
+    deps = _make_deps(populated_db, failing, conversations_conn=conversations_conn)
+    events = _collect_stream(deps, {"query": "What is the divided line?"})
+    assert events[-1] == ("error", {"error": "LLM backend error"})
+
+
+def test_blocking_routes_also_say_when_the_reply_was_cut_off():
+    from minerva.http.serve import _route_http_error
+
+    err = _route_http_error(llm.LLMTruncatedError("cut off"))
+    assert err is not None
+    assert (int(err.status), str(err)) == (502, llm.TRUNCATED_MESSAGE)

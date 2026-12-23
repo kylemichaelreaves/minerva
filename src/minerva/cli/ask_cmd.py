@@ -25,17 +25,21 @@ def cmd_ask(args: argparse.Namespace) -> int:
         print(str(exc), file=sys.stderr)
         return 2
     reply_lang = None if args.reply_lang == "auto" else args.reply_lang
-    ans = agent.answer(
-        conn=conn,
-        query=args.question,
-        backend=backend,
-        top_k=args.top_k,
-        lang=None if args.lang == "any" else args.lang,
-        corpus=None if args.corpus == "any" else args.corpus,
-        speaker=args.speaker,
-        embedder=embedder,
-        reply_lang=reply_lang,
-    )
+    try:
+        ans = agent.answer(
+            conn=conn,
+            query=args.question,
+            backend=backend,
+            top_k=args.top_k,
+            lang=None if args.lang == "any" else args.lang,
+            corpus=None if args.corpus == "any" else args.corpus,
+            speaker=args.speaker,
+            embedder=embedder,
+            reply_lang=reply_lang,
+        )
+    except llm.LLMError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
     print(agent.render_answer(ans))
     return 0
 

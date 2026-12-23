@@ -481,8 +481,10 @@ def _apply_verdicts(
     conn: sqlite3.Connection,
     unit: list[dict[str, Any]],
     verdicts: list[dict[str, Any]],
+    judge_model: str,
 ) -> tuple[int, int, int]:
-    """Write one call's verdicts back to ``cross_references``. Returns
+    """Write one call's verdicts back to ``cross_references``, naming the
+    model that gave them (#1037). Returns
     ``(promoted, rejected, missing)``; every row in ``unit`` counts as
     examined whether or not a verdict named it.
 
@@ -529,9 +531,10 @@ def _apply_verdicts(
                 "    source_method = 'rule+embed+llm', "
                 "    curator_note = ?, "
                 "    curated_by = 'llm', "
-                "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+                "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
+                "    judge_model = ? "
                 "WHERE id = ?",
-                (llm_notes, row["id"]),
+                (llm_notes, judge_model, row["id"]),
             )
             n_rejected += 1
             continue
@@ -550,13 +553,40 @@ def _apply_verdicts(
             "    source_method = 'rule+embed+llm', "
             "    curator_note = ?, "
             "    curated_by = 'llm', "
-            "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+            "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), "
+            "    judge_model = ? "
             "WHERE id = ?",
-            (new_conf, llm_type, llm_notes, row["id"]),
+            (new_conf, llm_type, llm_notes, judge_model, row["id"]),
         )
         n_promoted += 1
 
     return n_promoted, n_rejected, n_missing
+
+
+def _ask_judge(
+    backend: llm_mod.LLMBackend, unit: list[dict[str, Any]]
+) -> tuple[list[dict[str, Any]] | None, str]:
+    """One judge call: ``(verdicts, "")``, or ``(None, why)`` for a reply
+    that halving the unit might fix. Any other ``LLMError`` propagates."""
+
+    try:
+        response = backend.complete(
+            [
+                llm_mod.Message(role="system", content=_SYSTEM_PROMPT),
+                llm_mod.Message(role="user", content=_build_user_message(unit)),
+            ],
+            temperature=0.1,
+        )
+    except llm_mod.LLMTruncatedError as exc:
+        # The same payload would be cut off again (#1036).
+        return None, str(exc)
+    verdicts = _parse_verdicts(response)
+    if verdicts is None:
+        # The whole response, not a prefix: the #270 reply read as
+        # well-formed JSON for its first 200 chars and whatever broke the
+        # parse was past the cutoff, unrecoverable once the run ended.
+        return None, f"could not extract JSON array; response was:\n{response!r}"
+    return verdicts, ""
 
 
 def _hold_back(first_failed_id: int | None, unit: list[dict[str, Any]]) -> int:
@@ -701,7 +731,8 @@ def verify_rows_with_llm(
 
     A batch whose response won't parse is re-issued as two halves,
     recursively down to single rows, so one malformed response costs at
-    most one row instead of the whole batch (#270). Retries draw on the
+    most one row instead of the whole batch (#270). A reply cut off at
+    the length limit is handled the same way (#1036). Retries draw on the
     same ``max_llm_calls`` budget, so a pathological batch of N can cost
     up to 2N-1 calls before the budget stops it; every unit given up on
     is printed with its row ids.
@@ -838,16 +869,8 @@ def verify_rows_with_llm(
                 out_of_budget = True
                 break
 
-            user_payload = _build_user_message(unit)
-
             try:
-                response = backend.complete(
-                    [
-                        llm_mod.Message(role="system", content=_SYSTEM_PROMPT),
-                        llm_mod.Message(role="user", content=user_payload),
-                    ],
-                    temperature=0.1,
-                )
+                verdicts, failure = _ask_judge(backend, unit)
             except llm_mod.LLMError as exc:
                 # A backend error says nothing about the payload, so
                 # halving it would not change the outcome — unlike a
@@ -876,18 +899,11 @@ def verify_rows_with_llm(
                 continue
 
             n_calls += 1
-            verdicts = _parse_verdicts(response)
             if verdicts is None:
                 n_parse_errors += 1
                 if verbose:
-                    # The whole response, not a prefix: the #270 reply
-                    # read as well-formed JSON for its first 200 chars
-                    # and whatever broke the parse was past the cutoff,
-                    # unrecoverable once the run ended.
                     print(
-                        f"\n  [parse_error] batch {batch_no} "
-                        f"({len(unit)} row(s)): could not extract JSON array; "
-                        f"response was:\n{response!r}",
+                        f"\n  [parse_error] batch {batch_no} ({len(unit)} row(s)): {failure}",
                         flush=True,
                     )
                 if len(unit) > 1:
@@ -901,7 +917,7 @@ def verify_rows_with_llm(
                     time.sleep(sleep_between_calls)
                 continue
 
-            promoted, rejected, missing = _apply_verdicts(conn, unit, verdicts)
+            promoted, rejected, missing = _apply_verdicts(conn, unit, verdicts, backend.model)
             n_examined += len(unit)
             n_promoted += promoted
             n_rejected += rejected

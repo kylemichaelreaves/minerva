@@ -12,6 +12,7 @@ from minerva import llm as llm_mod
 from minerva.llm import (
     AnthropicBackend,
     LLMError,
+    LLMTruncatedError,
     Message,
     NullBackend,
     OllamaBackend,
@@ -434,3 +435,192 @@ def test_anthropic_rejects_an_unknown_effort():
 def test_make_backend_passes_effort_to_anthropic(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant")
     assert make_backend("anthropic", effort="medium").effort == "medium"
+
+
+# ---------- a reply that did not finish normally (#1036) ----------
+
+
+def _sse(*events: dict) -> bytes:
+    return b"".join(b"data: " + json.dumps(e).encode() + b"\n\n" for e in events)
+
+
+def _ndjson(*lines: dict) -> bytes:
+    return b"".join(json.dumps(e).encode() + b"\n" for e in lines)
+
+
+def _anthropic_text(text: str) -> dict:
+    return {"type": "content_block_delta", "delta": {"type": "text_delta", "text": text}}
+
+
+def _anthropic_stop(reason: str, **delta: object) -> dict:
+    return {"type": "message_delta", "delta": {"stop_reason": reason, **delta}}
+
+
+def _openai_chunk(text: str | None = None, finish: str | None = None) -> dict:
+    return {"choices": [{"delta": {"content": text} if text else {}, "finish_reason": finish}]}
+
+
+def _anthropic() -> AnthropicBackend:
+    return AnthropicBackend(api_key="k")
+
+
+def _openai() -> OpenAIBackend:
+    return OpenAIBackend(api_key="k")
+
+
+def _drain(monkeypatch, backend, body: bytes) -> list[str]:
+    """The fragments yielded before the stream ended or raised."""
+    monkeypatch.setattr(
+        "minerva.llm.urllib.request.urlopen", lambda req, timeout=None: _ByteStream(body)
+    )
+    got: list[str] = []
+    try:
+        for part in backend.stream_complete([Message("user", "q")]):
+            got.append(part)
+    except LLMError as exc:
+        exc.got = got  # type: ignore[attr-defined]
+        raise
+    return got
+
+
+@pytest.mark.parametrize(
+    "make,body",
+    [
+        pytest.param(
+            _anthropic, _sse(_anthropic_text("Half"), _anthropic_stop("max_tokens")), id="anthropic"
+        ),
+        pytest.param(
+            _anthropic,
+            _sse(_anthropic_text("Half"), _anthropic_stop("model_context_window_exceeded")),
+            id="anthropic-context-window",
+        ),
+        pytest.param(
+            _openai, _sse(_openai_chunk("Half"), _openai_chunk(finish="length")), id="openai"
+        ),
+        pytest.param(
+            OllamaBackend,
+            _ndjson({"message": {"content": "Half"}}, {"done": True, "done_reason": "length"}),
+            id="ollama",
+        ),
+    ],
+)
+def test_stream_cut_off_at_the_length_limit_raises(monkeypatch, make, body):
+    with pytest.raises(LLMTruncatedError) as info:
+        _drain(monkeypatch, make(), body)
+    assert info.value.got == ["Half"], "text before the cut is still streamed"
+
+
+@pytest.mark.parametrize(
+    "make,body,match",
+    [
+        pytest.param(
+            _anthropic,
+            _sse(_anthropic_stop("refusal", stop_details={"category": "cyber"})),
+            r"declined.*cyber",
+            id="anthropic",
+        ),
+        pytest.param(
+            _openai,
+            _sse(_openai_chunk("Half"), _openai_chunk(finish="content_filter")),
+            "content_filter",
+            id="openai",
+        ),
+    ],
+)
+def test_stream_refusal_raises(monkeypatch, make, body, match):
+    with pytest.raises(LLMError, match=match) as info:
+        _drain(monkeypatch, make(), body)
+    assert not isinstance(info.value, LLMTruncatedError)
+
+
+@pytest.mark.parametrize(
+    "make,body",
+    [
+        pytest.param(
+            _anthropic,
+            _sse(_anthropic_text("Half"), {"type": "error", "error": {"message": "Overloaded"}}),
+            id="anthropic",
+        ),
+        pytest.param(
+            _openai,
+            _sse(_openai_chunk("Half"), {"error": {"message": "Overloaded"}}),
+            id="openai",
+        ),
+        pytest.param(
+            OllamaBackend,
+            _ndjson({"message": {"content": "Half"}}, {"error": "Overloaded"}),
+            id="ollama",
+        ),
+    ],
+)
+def test_stream_error_event_raises(monkeypatch, make, body):
+    with pytest.raises(LLMError, match="Overloaded"):
+        _drain(monkeypatch, make(), body)
+
+
+@pytest.mark.parametrize(
+    "make,body",
+    [
+        pytest.param(
+            _anthropic, _sse(_anthropic_text("All"), _anthropic_stop("end_turn")), id="anthropic"
+        ),
+        pytest.param(
+            _openai, _sse(_openai_chunk("All"), _openai_chunk(finish="stop")), id="openai"
+        ),
+        pytest.param(
+            OllamaBackend,
+            _ndjson({"message": {"content": "All"}}, {"done": True, "done_reason": "stop"}),
+            id="ollama",
+        ),
+    ],
+)
+def test_stream_that_finished_normally_does_not_raise(monkeypatch, make, body):
+    assert _drain(monkeypatch, make(), body) == ["All"]
+
+
+@pytest.mark.parametrize(
+    "make,payload",
+    [
+        pytest.param(
+            _anthropic,
+            {"content": [{"type": "text", "text": "Half"}], "stop_reason": "max_tokens"},
+            id="anthropic",
+        ),
+        pytest.param(
+            _anthropic,
+            # Thinking can spend the whole budget before any text (#1036).
+            {"content": [], "stop_reason": "max_tokens"},
+            id="anthropic-no-text",
+        ),
+        pytest.param(
+            _openai,
+            {"choices": [{"message": {"content": "Half"}, "finish_reason": "length"}]},
+            id="openai",
+        ),
+        pytest.param(
+            OllamaBackend,
+            {"message": {"content": "Half"}, "done": True, "done_reason": "length"},
+            id="ollama",
+        ),
+    ],
+)
+def test_complete_cut_off_at_the_length_limit_raises(monkeypatch, make, payload):
+    backend = make()
+    _capture_anthropic_body(monkeypatch, backend, payload)
+    with pytest.raises(LLMTruncatedError):
+        backend.complete([Message("user", "q")])
+
+
+def test_openai_complete_content_filter_raises(monkeypatch):
+    backend = _openai()
+    payload = {"choices": [{"message": {"content": "Half"}, "finish_reason": "content_filter"}]}
+    _capture_anthropic_body(monkeypatch, backend, payload)
+    with pytest.raises(LLMError, match="content_filter"):
+        backend.complete([Message("user", "q")])
+
+
+def test_every_backend_names_its_model():
+    # Callers record `backend.model` in caches and on judged rows (#1037).
+    assert NullBackend().model == "none"
+    assert _anthropic().model == "claude-sonnet-5-6"
+    assert make_backend("ollama", model="m").model == "m"

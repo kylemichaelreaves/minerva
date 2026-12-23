@@ -13,6 +13,7 @@ import {
   buildChatBody,
   chatStream,
   deleteConversation,
+  errorTurn,
   getConversation,
   listConversations,
   parseSseBuffer,
@@ -34,6 +35,15 @@ function errorResponse(status: number, statusText: string, body?: unknown): Resp
     text: () => Promise.resolve(body === undefined ? "" : JSON.stringify(body)),
   } as unknown as Response;
 }
+
+describe("errorTurn()", () => {
+  it("does not blame the connection for an error the server reported", () => {
+    const turn = errorTurn("The answer was cut off at the model's length limit.");
+    expect(turn.paragraphs).toEqual([
+      "(No answer.) The answer was cut off at the model's length limit.",
+    ]);
+  });
+});
 
 describe("parseSseBuffer()", () => {
   it("parses event and data lines from SSE blocks", () => {

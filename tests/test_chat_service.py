@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from minerva import agent, chat_service, citations, retrieve
@@ -72,3 +74,21 @@ def test_parse_chat_payload_rejects_oversize_query(populated_db):
     huge = "x" * (chat_service._MAX_QUERY_CHARS + 1)
     with pytest.raises(PayloadTooLargeError):
         chat_service.parse_chat_payload(ctx, {"query": huge})
+
+
+def test_concept_cache_records_the_model_not_the_backend(populated_db, tmp_path):
+    """The column is called ``model``; the backend's name is the same for
+    every model it can run (#1037)."""
+
+    from conftest import StubBackend, make_deps
+
+    from minerva import concept_cache
+
+    conn = concept_cache.open_db(tmp_path / "concepts.sqlite")
+    deps = make_deps(
+        populated_db, StubBackend(reply='{"terms": ["ousia"]}'), concept_cache_conn=conn
+    )
+    ctx = dataclasses.replace(deps.to_chat_context(), enable_concept_expand=True)
+    assert chat_service._expand_concepts(ctx, "substance", "aristotle") == "substance ousia"
+    assert conn.execute("SELECT model FROM concept_expansions").fetchone()[0] == "stub-model"
+    conn.close()

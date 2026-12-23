@@ -96,7 +96,7 @@ def _leader_translate(
             return {
                 "translated_text": "",
                 "literal_text": "",
-                "model": deps.backend.name,
+                "model": deps.backend.model,
                 "cached": False,
             }
         with deps.trans_lock:
@@ -106,12 +106,12 @@ def _leader_translate(
                 target_lang=target,
                 translated_text=literary_text,
                 literal_text=literal_text,
-                model=deps.backend.name,
+                model=deps.backend.model,
             )
         return {
             "translated_text": literary_text,
             "literal_text": literal_text,
-            "model": deps.backend.name,
+            "model": deps.backend.model,
             "cached": False,
         }
     finally:

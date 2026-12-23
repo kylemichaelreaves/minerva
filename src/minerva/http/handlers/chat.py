@@ -144,6 +144,11 @@ def _stream_prepared_turn(
         completed = True
     except KeyboardInterrupt:
         raise
+    except llm.LLMTruncatedError as exc:
+        import logging
+
+        logging.getLogger(__name__).warning("chat stream: %s", exc)
+        yield ("error", {"error": llm.TRUNCATED_MESSAGE})
     except llm.LLMError:
         import logging
 
