@@ -5981,7 +5981,7 @@ kept the 4 in 1 call. Total 66,630.
 
 ### 15f Greek breathing marks, Playwright output folders (2026-12-23)
 
-#1048 closes. #1013's code lands here; it stays open until its live window runs.
+#1013, #1048 and #805 close.
 
 **#1013, CORRECTED (extent).** The marks are in the raw files, so they are
 joined to their capitals at parse time. More text has them than the issue found:
@@ -5997,7 +5997,19 @@ letter the OCR misread. `heraclitus_archilochus_grc` now matches 22 B 42.
 **#1048, CONFIRMED.** Run together on the old config, the browser suite failed
 1 of 85 on a deleted trace. With its own folder for Storybook, 85 of 85 passed.
 
-**Live window: owed.** Septuagint, Diels, Origen, and #805's Epictetus split,
-which is still not in the index (its Kant half is). Then remove
-`heraclitus_archilochus_grc` from `silent_rules`, which `rule_fires.py` will ask
-for, and update the docstring in `refs/rules/heraclitus.py`.
+**#805, CORRECTED (status).** Its Kant half was already in the index. The
+Epictetus split was not, and rode in this window.
+
+**Live window, rehearsed on a clone and then run 2026-12-23.** Snapshot
+`20261223T233633Z-pre-15f-greek-breathings` (66,630 xrefs, max id 89007). The
+result matched the rehearsal: 412,767 → 412,795 chunks, all from Epictetus
+(20 chapters → 48 pieces, longest 7,978 characters). `refs build --strategy
+rules --prune` added 16 rows and removed none; 34 older Epictetus rows moved to
+the smaller chunks under the same id. Total 66,646. Llm-verify judged the 8
+`rule_weak` ones in 1 call: 7 kept, 1 rejected (a translator's footnote citing
+Diogenes Laertius). The 8 `rule_strong` ones are unjudged, the default.
+`audit_invariants.py` reports the same violations as before. A search for
+`Ἀρχίλοχον` now finds 22 B 42.
+
+**Filed:** #1072. The English Euripides and Aeschylus have 523 footnotes in their
+body text. It needs a `tei_drama.py` fix and a re-ingest of both.
