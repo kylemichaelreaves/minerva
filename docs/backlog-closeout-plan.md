@@ -5870,5 +5870,16 @@ where the citation was not read at all. The fix finds 53 citations and removes
 **#1056, CONFIRMED.** One line. The other `relative_to(REPO_ROOT)` in that
 script formats a repo file and is safe.
 
-**Live window owed, not approved:** snapshot, `refs build --strategy rules
---prune`, and llm-verify on the 53 new rows, about 6 calls.
+**Live window (2026-12-23).** Snapshot `20261223T180447Z-pre-15a-book-numbers`
+(66,503 xrefs, max id 88840). `refs build --strategy rules --prune` added 53
+rows and deleted 2 (82506, 82511); no other row changed. Llm-verify judged the
+53 in 6 calls: 52 kept, 1 rejected (`Il Rois, ix, 1 !`, which is verse 11).
+Total 66,554. `audit_invariants.py` reports the same violations as before.
+Seven of the 53 cite Maccabees, which our Sacy lacks (#1027), so they have no
+target chunk.
+
+**Review of PR #1060.** The first version could move a verdict between two
+translations of one work that share a sentence (Plato's *Politeia* has two in
+German). Chunks are now paired by translator as well.
+
+**Filed:** #1059, and #1061 (verses printed `1!` are linked to verse 1).
