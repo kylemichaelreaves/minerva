@@ -133,6 +133,18 @@ def _chapter(raw: str) -> tuple[int | None, bool]:
     return chap, chap is not None
 
 
+# What follows a verse number when OCR broke it (#1049). A letter: "XXV,
+# 4G" is 25:46 and "x, 4o" is 10:40. The number then ends early, and the
+# shorter verse nearly always exists, so the canon passes it. Not damage: a
+# half-verse or "and following" suffix ("16f", "16ff", "3a"), and an "et
+# suiv." printed without its space.
+_VERSE_RUNS_ON = re.compile(r"(?!et|(?:ff?|[a-c])\b)[^\W\d_]")
+# A space: Hobbes's "Matth. xvi. 1 3" is 16:13. A digit before a capitalized
+# word is that word's instead: the ordinal of the next book ("1 2 Sam.") or
+# a footnote number ("1 2. Cf.").
+_VERSE_SPLIT = re.compile(r" (\d)(?![\d\w])(?!\s*\.?\s*[A-ZÉÈÀ])")
+
+
 # Targets whose psalter follows the Septuagint/Vulgate numbering. Hebrew
 # Ps 10 is the second half of their Ps 9, and they run one behind until
 # Hebrew 147 splits into their 146–147; Psalms 1–9 and 148–150 carry the
@@ -304,6 +316,32 @@ class BaseScriptureCiteRule:
         found = _verse_exists(_VERSE_CANON, self.target_author, sbl, chap, verse)
         return sbl if found is not False else None
 
+    def _verse(self, m: re.Match[str], book: str, chap: int) -> tuple[int | None, int, bool] | None:
+        """``(verse, span_end, repaired)`` for a match, or None when its
+        verse token is not a number a verse can have.
+
+        A verse whose digits run into a letter is dropped and the cite kept
+        at chapter level: ``i`` stands for both 1 and 4 in these scans, so
+        the letter cannot be read back. A verse split by a space is joined,
+        but only onto a verse the target is known to have (#1049)."""
+
+        raw = m.group("verse")
+        if not raw:
+            return None, m.end(), False
+        verse = _parse_cite_num(raw)
+        if verse is None:
+            return None
+        end = m.end("verse")
+        if _VERSE_RUNS_ON.match(m.string, end):
+            return None, m.end(), False
+        split = _VERSE_SPLIT.match(m.string, end) if len(raw) == 1 else None
+        sbl = _sbl_abbr_for(book)
+        if split is not None and sbl is not None:
+            joined = int(raw + split[1])
+            if _verse_exists(_VERSE_CANON, self.target_author, sbl, chap, joined):
+                return joined, split.end(), True
+        return verse, m.end(), False
+
     def _psalm_numbering_differs(self, book: str, chap: int) -> bool:
         return (
             self.hebrew_psalms
@@ -367,7 +405,7 @@ class BaseScriptureCiteRule:
             if cand is None:
                 pos = m.end("abbr")
                 continue
-            pos = m.end()
+            pos = max(m.end(), cand.source_span_end or 0)
             yield cand
 
     def _candidate(self, chunk: ChunkInfo, m: re.Match[str]) -> Candidate | None:
@@ -376,13 +414,13 @@ class BaseScriptureCiteRule:
             return None
         prefix, abbr, book, start = resolved
 
-        chap, repaired = _chapter(m.group("chap"))
+        chap, chap_repaired = _chapter(m.group("chap"))
         if chap is None:
             return None
-        verse_raw = m.group("verse")
-        verse = _parse_cite_num(verse_raw) if verse_raw else None
-        if verse_raw and verse is None:
+        read = self._verse(m, book, chap)
+        if read is None:
             return None
+        verse, end, verse_repaired = read
         if self._psalm_numbering_differs(book, chap):
             chap, verse = self._renumber_psalm(chap, verse), None
             if chap is None:
@@ -398,7 +436,7 @@ class BaseScriptureCiteRule:
             conf = _CONF_FULL
         else:
             # Chapter-level locator (Latin, a French cite with a word for
-            # the chapter, or a renumbered psalm): no chunks.section will
+            # the chapter, a renumbered psalm or a broken verse): no chunks.section will
             # match exactly (Bible sections are per-verse), so
             # the chunk binder leaves target_chunk_id NULL. The
             # row is still useful for "Aquinas cites Matthew 5
@@ -406,7 +444,7 @@ class BaseScriptureCiteRule:
             target_locator = f"{sbl} {chap}"
             conf = _CONF_CHAPTER_ONLY
 
-        if self._is_ambiguous(prefix, abbr) or repaired:
+        if self._is_ambiguous(prefix, abbr) or chap_repaired or verse_repaired:
             conf = _CONF_AMBIGUOUS
 
         # A word-collision abbrev without its period is prose as
@@ -417,8 +455,8 @@ class BaseScriptureCiteRule:
         return Candidate(
             source_chunk_id=chunk.chunk_id,
             source_span_start=start,
-            source_span_end=m.end(),
-            source_form_snapshot=chunk.text[start : m.end()],
+            source_span_end=end,
+            source_form_snapshot=chunk.text[start:end],
             target_author=self.target_author,
             target_work=book,
             target_locator=target_locator,
