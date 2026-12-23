@@ -5966,3 +5966,15 @@ against their footnotes. #1067: Spinoza also uses Hebrew numbers, and 4 of his
 result matched the replay: 101 rows added, 31 deleted, 41 rejected. Llm-verify
 kept all 101 in 11 calls. Total 66,626. `audit_invariants.py` reports the same
 violations as before.
+
+### 15e Spinoza's Hebrew numbering (2026-12-23)
+
+#1067 closes. **CONFIRMED.** Spinoza's scripture rule now uses the 15d map, with
+`Deut. cap. 13. v. 8.` listed as the one cite where he uses the Vulgate's number.
+The Vulgate needs one change to the map: it does not split Isaiah 45:23 as Sacy
+does. Replayed on a copy of the live DB: 4 rows added at the verse he quotes, the 4
+wrong ones rejected by `--prune`, no other row changed.
+
+**Live window (2026-12-23).** Snapshot `20261223T210525Z-pre-15e-spinoza-verses`
+(66,626 xrefs, max id 89003). 4 rows added, 4 rejected, as replayed. Llm-verify
+kept the 4 in 1 call. Total 66,630.

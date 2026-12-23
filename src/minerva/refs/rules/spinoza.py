@@ -77,5 +77,12 @@ RULES = (
     # four all misread Spinoza's `v.` (versus) as chapter 5. His own
     # convention, "Gen. cap. 20 v. 6", needs its own rule (#809), which
     # also covers the shapes the generic rules caught.
-    ScriptureCiteRuleSpinoza(name="spinoza_scripture_cite_lat"),
+    #
+    # He numbers verses as the Hebrew does (#1067), except in "Deut. cap. 13.
+    # v. 8. 9.": "nor conceal him, but kill him" is Hebrew 13:9-10.
+    ScriptureCiteRuleSpinoza(
+        name="spinoza_scripture_cite_lat",
+        hebrew_verses=True,
+        target_numbered=frozenset({"Deut 13:8"}),
+    ),
 )

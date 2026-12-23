@@ -54,13 +54,13 @@ RULES = (
         name="renan_scripture_cite_fr_roman",
         hebrew_psalms=True,
         hebrew_verses=True,
-        sacy_numbered=_SACY_NUMBERED,
+        target_numbered=_SACY_NUMBERED,
     ),
     ScriptureCiteRuleFr(
         name="renan_scripture_cite_fr",
         hebrew_psalms=True,
         hebrew_verses=True,
-        sacy_numbered=_SACY_NUMBERED,
+        target_numbered=_SACY_NUMBERED,
     ),
     # ── Quran → the ingested Arabic text. Same century, same numeral
     # convention as the scripture rule above, different book and
