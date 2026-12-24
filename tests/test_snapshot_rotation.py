@@ -17,7 +17,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from snapshot_env import FAKE_PUBLIC, make_env, mark_uploaded
 
 REPO = Path(__file__).resolve().parents[1]

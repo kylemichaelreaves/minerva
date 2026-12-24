@@ -44,6 +44,7 @@
 #      If that fails, keep the local copy, say how to retry, and exit 1.
 #   4. Delete older local snapshots, but only those whose completion marker
 #      (OFFSITE.txt) is in S3. Any other one is kept and named.
+#   5. Report how many snapshots S3 holds and what they cost a month.
 # S3 keeps every snapshot; nothing there expires. Restore one with
 # scripts/snapshot-restore.sh. Design:
 # docs/superpowers/specs/2026-12-23-snapshot-push-first-design.md.
@@ -55,6 +56,8 @@
 #                                   machine cannot delete from the bucket)
 #   MINERVA_SNAPSHOT_AWS_PROFILE    AWS CLI profile          (optional)
 #   MINERVA_SNAPSHOT_KEEP           local snapshots to keep  (default 1)
+#   MINERVA_SNAPSHOT_COST_WARN      warn when the copies in S3 cost more than
+#                                   this many dollars a month (default 5)
 #   MINERVA_SNAPSHOT_LOCAL_ONLY=1   work offline: no push, and no deletion
 #                                   either, so it can never remove a copy that
 #                                   exists nowhere else
@@ -330,8 +333,38 @@ prune_older_snapshots() {
     done
 }
 
+# Nothing in S3 expires, so say what it adds up to on every run. $0.004 per
+# GB-month is Glacier Instant Retrieval's list price in us-east-1 (2026-12), so
+# this reads low for copies still in Standard. An AWS Budget is the check that
+# does not depend on anyone reading this line.
+report_offsite_cost() {
+    local limit="${MINERVA_SNAPSHOT_COST_WARN:-5}" totals count gb cost over prefix=""
+    if ! [[ "$limit" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+        echo "warning: MINERVA_SNAPSHOT_COST_WARN='$limit' is not a dollar amount; using 5" >&2
+        limit=5
+    fi
+    totals=$(awk -v limit="$limit" '
+        { bytes += $3 }
+        $4 ~ /\/OFFSITE\.txt$/ { count++ }
+        END {
+            gb = bytes / (1024 * 1024 * 1024)
+            cost = gb * 0.004
+            printf "%d %.0f %.2f %d", count, gb, cost, (cost > limit + 0)
+        }' <<<"$offsite_listing")
+    read -r count gb cost over <<<"$totals"
+    if (( over )); then
+        prefix="warning: "
+    fi
+    echo "${prefix}off-site: $count snapshots, $gb GB, about \$$cost/month" >&2
+    if (( over )); then
+        echo "  That is over MINERVA_SNAPSHOT_COST_WARN (\$$limit). Raise it, or add an age" >&2
+        echo "  limit to the bucket: see docs/MEMORY.md, \"Off-site copies\"." >&2
+    fi
+}
+
 if [[ -n "$offsite_listing" ]]; then
     prune_older_snapshots
+    report_offsite_cost
 else
     echo "warning: pushed, but could not list $remote/, so nothing was pruned." >&2
 fi

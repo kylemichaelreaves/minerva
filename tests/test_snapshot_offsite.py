@@ -18,7 +18,6 @@ import subprocess
 from pathlib import Path
 
 import pytest
-
 from snapshot_env import FAKE_PUBLIC, REMOTE, make_env, mark_uploaded, remote_dir
 
 REPO = Path(__file__).resolve().parents[1]
@@ -581,6 +580,46 @@ def test_real_age_round_trip(env, tmp_path: Path) -> None:
     assert res.returncode == 0, res.stderr
     for f in ("index.sqlite", "conversations.sqlite"):
         assert (dest / f).read_bytes() == (snap / f).read_bytes(), f
+
+
+# --- the cost line (#1080) ---------------------------------------------------
+
+
+def _big_remote_file(env: dict[str, str], name: str, gib: int) -> None:
+    """Sparse, so it costs no disk. The fake reports st_size."""
+
+    d = _remote(env, name)
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / "index.sqlite.zst.age").open("wb") as f:
+        f.truncate(gib * 2**30)
+
+
+def test_a_run_reports_count_size_and_cost(db_env) -> None:
+    """A half-uploaded copy is billed but cannot be restored, so it counts
+    toward the size and not the number of snapshots."""
+
+    _live_db(db_env)
+    _big_remote_file(db_env, NAME, 100)
+    mark_uploaded(db_env, NAME)
+    _big_remote_file(db_env, "20260102T000000Z-pre-partial", 100)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert "off-site: 2 snapshots, 200 GB, about $0.80/month" in res.stderr
+    assert "warning" not in res.stderr
+
+
+def test_a_cost_past_the_threshold_warns(db_env) -> None:
+    _live_db(db_env)
+    _big_remote_file(db_env, NAME, 100)
+    mark_uploaded(db_env, NAME)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_COST_WARN="0.25")
+    assert "warning: off-site: 2 snapshots" in res.stderr
+    assert "MINERVA_SNAPSHOT_COST_WARN" in res.stderr
+
+
+def test_a_bad_cost_threshold_falls_back_to_five(db_env) -> None:
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_COST_WARN="lots")
+    assert "MINERVA_SNAPSHOT_COST_WARN='lots'" in res.stderr and "using 5" in res.stderr
 
 
 # --- transfer progress for manual runs ---------------------------------------
