@@ -49,10 +49,11 @@ gaps caused a regression caught later.
 ## Pre-flight
 
 ```sh
-scripts/snapshot-db.sh pre-<author>-ingest
+direnv exec . scripts/snapshot-db.sh pre-<author>-ingest
 ```
 
-Snapshots the live DB to `data/snapshots/<timestamp>-pre-<author>-ingest/`.
+Snapshots the live DB to `data/snapshots/<timestamp>-pre-<author>-ingest/` and
+pushes it to S3. If it exits non-zero, stop: there is no safe copy.
 Every step below mutates `data/index.sqlite`; if anything goes wrong,
 the snapshot is a one-`cp` recovery point. See [`MEMORY.md`](MEMORY.md#snapshot-before-destructive-ops)
 for the workflow rule that makes this binding.
@@ -605,7 +606,7 @@ other's only such partner. Anything else is inserted as new, and only
 The report counts these as `re-keyed`.
 
 ```sh
-scripts/snapshot-db.sh refs-refresh
+direnv exec . scripts/snapshot-db.sh refs-refresh
 .venv/bin/minerva refs build --strategy rules --refresh-only [--source-author X]
 .venv/bin/minerva refs build --strategy rules --rescan-all --prune [--source-author X]
 ```
@@ -758,7 +759,7 @@ after. Without `LLM_CALLS` it stops short of the paid llm-verify step and
 says so. The steps it runs, by hand:
 
 ```sh
-scripts/snapshot-db.sh pre-<author>-refs
+direnv exec . scripts/snapshot-db.sh pre-<author>-refs
 
 .venv/bin/minerva refs build --strategy rules --source-author <NewAuthor>
 .venv/bin/minerva refs build --strategy embed-verify

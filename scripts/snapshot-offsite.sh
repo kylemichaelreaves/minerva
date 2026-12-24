@@ -5,16 +5,15 @@
 # Usage:
 #   scripts/snapshot-offsite.sh data/snapshots/<timestamp>-<reason>
 #
-# snapshot-db.sh calls this on each snapshot it is about to prune, and keeps
-# the local copy if it fails. Run it by hand to push one you want off-site now,
-# e.g. a KEEP-protected baseline that rotation never prunes.
+# snapshot-db.sh calls this on each snapshot it takes, and fails if it fails.
+# Run it by hand to retry a push that failed.
 #
 # Environment (set in .envrc; see .envrc.example):
 #   MINERVA_SNAPSHOT_REMOTE       s3://<bucket>/snapshots   (required)
 #   MINERVA_SNAPSHOT_AWS_PROFILE  AWS CLI profile to use     (optional)
 #   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key (age1…)   (optional)
 #   MINERVA_SNAPSHOT_QUIET        set: no transfer progress  (optional;
-#                                 snapshot-db.sh sets it for rotation pushes)
+#                                 snapshot-db.sh sets it)
 #
 # With MINERVA_SNAPSHOT_AGE_RECIPIENT set, each compressed file is encrypted
 # with `age -r <recipient>` before it leaves the machine (#964). The snapshots
@@ -163,7 +162,7 @@ done
 } > "$staging/OFFSITE.txt"
 
 # Progress: aws's own transfer bar, but only when someone is watching, i.e.
-# stdout is a terminal and the caller isn't snapshot-db.sh's rotation, which
+# stdout is a terminal and the caller isn't snapshot-db.sh, which
 # sets MINERVA_SNAPSHOT_QUIET so its log keeps one line per snapshot. The
 # `${a[@]+…}` form expands an empty array safely under `set -u` in bash 3.2.
 quiet=(--only-show-errors)

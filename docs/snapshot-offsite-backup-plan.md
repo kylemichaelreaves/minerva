@@ -1,6 +1,9 @@
 # Off-site snapshot backups — plan
 
-Status: **proposed, not implemented** (2026-12-17). Tracked in #962.
+Status: **implemented** (#962), then partly replaced (#1080, 2026-12-23).
+[The push-first design](superpowers/specs/2026-12-23-snapshot-push-first-design.md)
+replaces push-on-prune (design step 5), the three-year expiry, and the
+staleness warning. The measurements, encryption and access design still hold.
 
 ## Goal
 
