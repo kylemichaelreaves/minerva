@@ -606,8 +606,8 @@ other's only such partner. Anything else is inserted as new, and only
 The report counts these as `re-keyed`.
 
 ```sh
-direnv exec . scripts/snapshot-db.sh refs-refresh
-.venv/bin/minerva refs build --strategy rules --refresh-only [--source-author X]
+direnv exec . scripts/snapshot-db.sh refs-refresh &&
+.venv/bin/minerva refs build --strategy rules --refresh-only [--source-author X] &&
 .venv/bin/minerva refs build --strategy rules --rescan-all --prune [--source-author X]
 ```
 
@@ -759,10 +759,9 @@ after. Without `LLM_CALLS` it stops short of the paid llm-verify step and
 says so. The steps it runs, by hand:
 
 ```sh
-direnv exec . scripts/snapshot-db.sh pre-<author>-refs
-
-.venv/bin/minerva refs build --strategy rules --source-author <NewAuthor>
-.venv/bin/minerva refs build --strategy embed-verify
+direnv exec . scripts/snapshot-db.sh pre-<author>-refs &&
+.venv/bin/minerva refs build --strategy rules --source-author <NewAuthor> &&
+.venv/bin/minerva refs build --strategy embed-verify &&
 .venv/bin/minerva refs build --strategy llm-verify \
     --llm-backend anthropic --llm-model claude-sonnet-5-6 \
     --batch-size 20 --max-llm-calls 500

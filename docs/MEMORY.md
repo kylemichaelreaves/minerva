@@ -77,18 +77,20 @@ direnv exec . scripts/snapshot-restore.sh <name>                 # → data/snap
 
 A restore takes ~3 min (download, decompress, checksums), plus ~2.5 min for the
 default `PRAGMA quick_check`. It never writes `data/index.sqlite`. To promote
-the restored copy, stop the server and copy it over by hand.
+the restored copy, stop the server and copy it over by hand. First `touch` a
+`KEEP` file in it: the snapshot you take before promoting it would otherwise
+prune it.
 
 **Encryption (#964).** The provider cannot read `conversations.sqlite`: every
 file is encrypted to `MINERVA_SNAPSHOT_AGE_RECIPIENT`, which `snapshot-db.sh`
-requires. The private key is in the operator's password manager, never in the
+requires, and so does a push by hand. The private key is in the operator's password manager, never in the
 repo or `.envrc`. Restore asks for it before downloading and checks it against
 the copy's recipient:
 
 ```sh
-op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
-op document get <title> | scripts/snapshot-restore.sh <name>   # key stored as a document
-scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
+op read 'op://<vault>/<item>/<field>' | direnv exec . scripts/snapshot-restore.sh <name>
+op document get <title> | direnv exec . scripts/snapshot-restore.sh <name>   # key stored as a document
+direnv exec . scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
 ```
 
 Lose the private key and every encrypted copy is unreadable.

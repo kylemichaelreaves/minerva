@@ -11,7 +11,7 @@
 # Environment (set in .envrc; see .envrc.example):
 #   MINERVA_SNAPSHOT_REMOTE       s3://<bucket>/snapshots   (required)
 #   MINERVA_SNAPSHOT_AWS_PROFILE  AWS CLI profile to use     (optional)
-#   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key (age1…)   (optional)
+#   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key (age1…)   (required)
 #   MINERVA_SNAPSHOT_QUIET        set: no transfer progress  (optional;
 #                                 snapshot-db.sh sets it)
 #
@@ -20,8 +20,9 @@
 # carry conversations.sqlite (chat history), and SSE-S3 alone leaves that
 # readable to the provider. Only the public key is needed here; the private
 # key lives in the operator's password manager and is supplied at restore
-# time (see snapshot-restore.sh). Unset, files go up compressed but not
-# encrypted, as before, and OFFSITE.txt records `encryption: none`.
+# time (see snapshot-restore.sh). Unset, the script refuses, unless
+# MINERVA_SNAPSHOT_PLAINTEXT=1 says an unencrypted copy is wanted; OFFSITE.txt
+# then records `encryption: none`.
 #
 # Layout written to <remote>/<snapshot-name>/:
 #   <file>.zst     one per snapshot file, `zstd -T0 --long=27 -3`
@@ -43,8 +44,9 @@
 #
 # A snapshot already off-site (its OFFSITE.txt exists, by exact name) is
 # skipped and the script exits 0. If the remote cannot be listed, the script
-# fails, and snapshot-db.sh keeps the local copy. The backup user cannot delete, and the bucket is versioned,
-# so re-uploading would only pay for a second copy of the same bytes.
+# fails, and snapshot-db.sh keeps the local copy. The backup user cannot delete,
+# and the bucket is versioned, so re-uploading would only pay for a second copy
+# of the same bytes.
 #
 # Measured on the ~11 GB index (2026-12-18): 9 s to compress to 3.66 GB,
 # 22 s to checksum, 174 s to upload at ~168 Mbps.
@@ -63,6 +65,12 @@ if [[ ! -d "$src" ]]; then
     echo "error: $src is not a directory" >&2
     exit 1
 fi
+# snapshot-db.sh writes manifest.txt last. Without it this is half a snapshot,
+# and uploading it would mark it complete.
+if [[ ! -f "$src/manifest.txt" ]]; then
+    echo "error: $src has no manifest.txt, so it is an incomplete snapshot" >&2
+    exit 1
+fi
 remote="${MINERVA_SNAPSHOT_REMOTE:-}"
 if [[ -z "$remote" ]]; then
     echo "error: MINERVA_SNAPSHOT_REMOTE is not set (e.g. s3://<bucket>/snapshots)" >&2
@@ -76,6 +84,11 @@ if [[ -n "$recipient" ]]; then
         exit 1
     fi
     tools+=(age)
+elif [[ "${MINERVA_SNAPSHOT_PLAINTEXT:-}" != 1 ]]; then
+    echo "error: MINERVA_SNAPSHOT_AGE_RECIPIENT is not set, so this would upload chat" >&2
+    echo "  history unencrypted, to a bucket this machine cannot delete from." >&2
+    echo "  Run it as: direnv exec . scripts/snapshot-offsite.sh $src" >&2
+    exit 1
 fi
 for tool in "${tools[@]}"; do
     if ! command -v "$tool" >/dev/null 2>&1; then

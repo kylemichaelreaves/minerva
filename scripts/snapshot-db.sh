@@ -147,9 +147,24 @@ if ! [[ "$keep" =~ ^[0-9]+$ ]] || (( keep < 1 )); then
     keep=1
 fi
 
+# On only for `1`; empty and `0` are off. Both switches make the script exit 0
+# without a copy in S3, so anything else is refused rather than guessed at.
+check_switch() {
+    case "${2:-}" in
+        "" | 0 | 1) ;;
+        *)
+            echo "error: $1='$2' is not 0 or 1. No snapshot was taken." >&2
+            exit 1
+            ;;
+    esac
+}
+local_only="${MINERVA_SNAPSHOT_LOCAL_ONLY:-0}"
+dry_run="${MINERVA_SNAPSHOT_DRY_RUN:-0}"
+check_switch MINERVA_SNAPSHOT_LOCAL_ONLY "$local_only"
+check_switch MINERVA_SNAPSHOT_DRY_RUN "$dry_run"
+
 remote="${MINERVA_SNAPSHOT_REMOTE:-}"
 remote="${remote%/}"
-local_only="${MINERVA_SNAPSHOT_LOCAL_ONLY:-}"
 
 # Print what would stop the push, or nothing.
 offsite_settings_problem() {
@@ -175,25 +190,25 @@ snapshot_name="${timestamp}-${reason_slug}"
 snapshot_dir="$snapshot_root/$snapshot_name"
 
 problem=""
-if [[ -z "$local_only" ]]; then
+if [[ "$local_only" != 1 ]]; then
     problem=$(offsite_settings_problem)
 fi
 
-if [[ -n "${MINERVA_SNAPSHOT_DRY_RUN:-}" ]]; then
+if [[ "$dry_run" == 1 ]]; then
     scan_older_snapshots "$snapshot_name"
     # Counts the snapshot this run WOULD have taken, since that is the one
     # whose arrival does the evicting.
     overflow_count=$(( ${#prunable_snapshots[@]} + 1 - keep ))
     echo "dry run: nothing written." >&2
     echo "  ${#prunable_snapshots[@]} prunable + ${#protected_snapshots[@]} protected snapshot(s); keep=$keep" >&2
-    if [[ -n "$local_only" ]]; then
+    if [[ "$local_only" == 1 ]]; then
         echo "  local only: would push nothing and would prune 0" >&2
     elif [[ -n "$problem" ]]; then
         echo "  a real run would fail: $problem" >&2
     else
         echo "  would push the new snapshot to $remote" >&2
     fi
-    if [[ -z "$local_only" ]]; then
+    if [[ "$local_only" != 1 ]]; then
         if (( overflow_count > 0 )); then
             echo "  would prune $overflow_count, each only if S3 has a complete copy:" >&2
             for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
@@ -214,12 +229,18 @@ fi
 
 if [[ -n "$problem" ]]; then
     echo "error: $problem. No snapshot was taken." >&2
-    echo "  Run it as:    direnv exec . scripts/snapshot-db.sh $reason_slug" >&2
+    echo "  Rerun the command you ran, make included, under: direnv exec . <command>" >&2
     echo "  Offline only: MINERVA_SNAPSHOT_LOCAL_ONLY=1 keeps the copy on this machine." >&2
     exit 1
 fi
 
-mkdir -p "$snapshot_dir"
+mkdir -p "$snapshot_root"
+# Plain mkdir: two runs with the same reason in the same second must not share a
+# directory. The second would find the first's marker and skip its own upload.
+if ! mkdir "$snapshot_dir" 2>/dev/null; then
+    echo "error: $snapshot_dir already exists, or cannot be created. Run it again." >&2
+    exit 1
+fi
 
 # WAL-safe copy via the backup API (see header). Fallback for hosts
 # without the sqlite3 CLI: copy main + -wal + -shm together — only
@@ -280,7 +301,7 @@ fi
     fi
 } > "$snapshot_dir/manifest.txt"
 
-if [[ -n "$local_only" ]]; then
+if [[ "$local_only" == 1 ]]; then
     echo "local only: $snapshot_name was NOT pushed off-site, and nothing was pruned." >&2
     echo "$snapshot_dir"
     exit 0

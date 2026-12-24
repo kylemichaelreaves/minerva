@@ -145,9 +145,10 @@ In `environments/minerva-backups`, through that repo's PR and CI apply:
   already uploaded to Standard.
 - Keep versioning, the 90-day window on overwritten versions, and the cleanup
   of abandoned uploads.
-- Add an `aws_budgets_budget` for S3: $5 a month, with email notifications on
-  actual and forecast spend. The address is a sensitive variable supplied by
-  CI, not committed. Check first that the CI roles may read and create budgets.
+- Add an `aws_budgets_budget` for S3: $5 a month, notifying an SNS topic on
+  actual and forecast spend. The operator subscribes their address to the topic
+  by hand, once. (This first said a CI secret, but the address would then have
+  been stored in the saved plan artifacts and the state.)
 - Update the comments and the README, which call expiry the only deletion path.
 
 The two changes can land in either order. The first copy would not expire

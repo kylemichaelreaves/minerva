@@ -34,14 +34,21 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def env(tmp_path: Path) -> dict[str, str]:
-    return make_env(tmp_path)
+    """For the upload and restore scripts, whose tests mostly read the payload,
+    so they opt in to an unencrypted push."""
+
+    return {**make_env(tmp_path), "MINERVA_SNAPSHOT_PLAINTEXT": "1"}
 
 
 @pytest.fixture
 def db_env(env) -> dict[str, str]:
     """For `snapshot-db.sh`, which refuses to push unencrypted."""
 
-    return {**env, "MINERVA_SNAPSHOT_AGE_RECIPIENT": FAKE_PUBLIC}
+    return {
+        **env,
+        "MINERVA_SNAPSHOT_AGE_RECIPIENT": FAKE_PUBLIC,
+        "MINERVA_SNAPSHOT_PLAINTEXT": "",
+    }
 
 
 def _snapshot(env: dict[str, str], name: str = NAME) -> Path:
@@ -580,6 +587,71 @@ def test_real_age_round_trip(env, tmp_path: Path) -> None:
     assert res.returncode == 0, res.stderr
     for f in ("index.sqlite", "conversations.sqlite"):
         assert (dest / f).read_bytes() == (snap / f).read_bytes(), f
+
+
+# --- review findings on #1080 ------------------------------------------------
+
+
+def test_an_upload_without_a_recipient_is_refused(env) -> None:
+    """This script is the documented retry. An unencrypted push here would be
+    marked complete, and nothing on this machine can delete it."""
+
+    res = _run(OFFSITE, str(_snapshot(env)), env=env, ok=False, MINERVA_SNAPSHOT_PLAINTEXT="")
+    assert res.returncode != 0
+    assert "MINERVA_SNAPSHOT_AGE_RECIPIENT" in res.stderr
+    assert not _remote(env).exists()
+
+
+def test_an_incomplete_snapshot_is_not_uploaded(env) -> None:
+    """Uploaded, it would get a completion marker, and the next run would trust
+    that marker over the local copy."""
+
+    snap = _snapshot(env)
+    (snap / "manifest.txt").unlink()
+    res = _run(OFFSITE, str(snap), env=env, ok=False)
+    assert res.returncode != 0
+    assert "incomplete" in res.stderr
+    assert not _remote(env).exists()
+
+
+def test_local_only_zero_means_off(db_env) -> None:
+    _live_db(db_env)
+    snap = Path(
+        _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_LOCAL_ONLY="0").stdout.strip()
+    )
+    assert (_remote(db_env, snap.name) / "OFFSITE.txt").is_file()
+
+
+def test_dry_run_zero_means_off(db_env) -> None:
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_DRY_RUN="0")
+    assert Path(res.stdout.strip(), "index.sqlite").is_file()
+
+
+@pytest.mark.parametrize("var", ["MINERVA_SNAPSHOT_LOCAL_ONLY", "MINERVA_SNAPSHOT_DRY_RUN"])
+def test_an_unclear_switch_is_refused(db_env, var: str) -> None:
+    """Both switches make the script exit 0 without a copy in S3, so a guess
+    at what `false` means would be the wrong place to be lenient."""
+
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False, **{var: "false"})
+    assert res.returncode != 0
+    assert var in res.stderr
+    assert not (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots").exists()
+
+
+def test_two_runs_never_share_a_directory(db_env, tmp_path: Path) -> None:
+    """Same reason, same second. The second would find the first's marker,
+    skip its own upload and exit 0."""
+
+    _live_db(db_env)
+    clock = tmp_path / "bin" / "date"
+    clock.write_text("#!/bin/sh\necho 20260101T000000Z\n")
+    clock.chmod(0o755)
+    _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False)
+    assert res.returncode != 0
+    assert "already exists" in res.stderr
 
 
 # --- the cost line (#1080) ---------------------------------------------------
