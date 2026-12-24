@@ -6114,3 +6114,15 @@ each of the three authors. `audit_invariants.py` reports the same violations as
 before.
 
 **Filed:** #1083, a stray space before punctuation in 4,889 chunks of TEI text.
+
+### 15j The stale serve lock (2026-12-24)
+
+#1086 closes. **CONFIRMED.** `minerva serve` refused to start because a lock left
+on 2026-12-19 named a pid that, after a reboot, belonged to Figma's helper app.
+#722 had fixed one way of leaving a lock behind. The server now holds an `flock`
+for as long as it runs, which the system drops however the process ends, so a
+leftover file means nothing. The lock is taken before any database is opened, so
+two servers starting at once cannot both run migrations. No live window.
+
+Left out: `make run` still starts Vite when the backend refuses. The refusal now
+means a server really is running, usually on the port Vite talks to.
