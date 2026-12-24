@@ -6104,4 +6104,13 @@ because its helper gave the script a pipe for stderr, which is where the push
 writes. Each of the five behaviours was broken in turn, and a test failed each
 time.
 
+**Live window, rehearsed on a clone and then run 2026-12-24.** Snapshot
+`20261224T150110Z-pre-15i-perseus-notes`. The result matched the rehearsal: 47
+notes now credit Perseus, all 11 doubled readings are gone, 7 chunks were
+embedded again and 5 lemmatized again. Still 413,645 chunks and 66,646
+citations. A chunk with a new id counts as never scanned for citations, even in
+a play with no rules, so the window ends with `refs build --strategy rules` for
+each of the three authors. `audit_invariants.py` reports the same violations as
+before.
+
 **Filed:** #1083, a stray space before punctuation in 4,889 chunks of TEI text.
