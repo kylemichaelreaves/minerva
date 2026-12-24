@@ -1,6 +1,6 @@
 # Snapshots go to S3 first — design
 
-Status: **awaiting approval** (2026-12-23). Tracked in #1080.
+Status: **approved** (2026-12-23). Tracked in #1080.
 Replaces the push-on-prune rule in
 [snapshot-offsite-backup-plan.md](../../snapshot-offsite-backup-plan.md)
 (design step 5) and that plan's three-year expiry.
