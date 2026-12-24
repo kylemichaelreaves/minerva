@@ -22,6 +22,7 @@ usually with the one just taken. One local copy covers that.
 - The laptop keeps one snapshot, not five.
 - S3 keeps every snapshot, with no expiry.
 - The laptop's AWS key still cannot delete anything.
+- The storage bill cannot grow unnoticed.
 
 Not goals: continuous replication, deduplication, pruning in S3, or changing
 the `.bak.pre-index` file that `minerva index` writes. That file is working
@@ -32,6 +33,7 @@ state for the re-index, not a backup.
 - Push every snapshot when it is taken.
 - Do not keep several copies on the laptop.
 - No expiry and no count limit in S3.
+- No large bill from losing track of how many backups there are.
 
 ## Approaches
 
@@ -60,7 +62,8 @@ be added later without redoing any of this.
 4. **Delete older local snapshots**, only after step 3 succeeds. Each one must
    have its own `OFFSITE.txt` in S3. One without it is kept and named, with
    its push command.
-5. **Print the snapshot path** on stdout, as now.
+5. **Report what S3 holds** (see *Keeping the cost visible*).
+6. **Print the snapshot path** on stdout, as now.
 
 `MINERVA_SNAPSHOT_KEEP` stays and its default goes from 5 to 1. `KEEP` files
 still protect a snapshot from deletion.
@@ -105,6 +108,33 @@ Both are removed, with their tests.
 `snapshot-restore.sh` needs no change: Glacier Instant Retrieval downloads
 start immediately, at about 10 cents per restore.
 
+## Keeping the cost visible
+
+Nothing expires, so the bill only goes up. Two checks keep that from going
+unnoticed, and the second does not depend on this laptop:
+
+1. **Every run prints the total**, from one listing of the bucket:
+
+   ```
+   off-site: 13 snapshots, 44 GB, about $0.18/month
+   ```
+
+   Past `MINERVA_SNAPSHOT_COST_WARN` (default $5 a month) the line becomes a
+   warning. The figure is size times $0.004/GB-month, so it reads low while
+   older copies are still in Standard. If the listing fails, the run warns but
+   does not fail, because the snapshot is already uploaded.
+2. **AWS emails the operator** when the account's S3 spend passes $5 in a
+   month, or is forecast to. This is an AWS Budget. On 2026-12-23 the account
+   had none (`aws budgets describe-budgets` returned null).
+
+$5 a month is about 370 snapshots. At 2026-12-23's pace of about 6 a day that
+takes two months, and each further month at that pace adds about $2.50 to the
+monthly bill. So the alert arrives while the bill is still small.
+
+**These are alerts, not a cap.** Nothing is deleted or blocked. When one
+arrives, the operator chooses: raise the threshold, or add an age limit to the
+lifecycle rule. Deleting copies older than 90 days costs nothing extra.
+
 ## Infrastructure (`kylereaves.infrastructure`)
 
 In `environments/minerva-backups`, through that repo's PR and CI apply:
@@ -115,6 +145,9 @@ In `environments/minerva-backups`, through that repo's PR and CI apply:
   already uploaded to Standard.
 - Keep versioning, the 90-day window on overwritten versions, and the cleanup
   of abandoned uploads.
+- Add an `aws_budgets_budget` for S3: $5 a month, with email notifications on
+  actual and forecast spend. The address is a sensitive variable supplied by
+  CI, not committed. Check first that the CI roles may read and create budgets.
 - Update the comments and the README, which call expiry the only deletion path.
 
 The two changes can land in either order. The first copy would not expire
@@ -134,6 +167,9 @@ With the existing fake `aws`:
 - a missing remote or recipient exits non-zero and writes nothing
 - an older snapshot with a marker is deleted; one without is kept and named
 - `KEEP` still protects, and local-only mode neither pushes nor deletes
+- the run reports the snapshot count, size and estimated cost, and warns past
+  the threshold; incomplete uploads count toward size but not the count
+- a failed listing after a good push warns and still exits 0
 - snapshot files are uploaded with the `GLACIER_IR` storage class
 
 Then one real run, followed by a real restore from S3 with the checksum and
@@ -158,6 +194,7 @@ line of the old plan.
 
 ## Calls made here, not by the operator
 
+- The alert threshold is $5 a month, and it alerts rather than caps.
 - One local snapshot is kept rather than none.
 - Encryption is required, not optional.
 - A failed push stops the run.
