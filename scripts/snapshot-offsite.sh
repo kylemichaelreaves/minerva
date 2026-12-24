@@ -33,6 +33,11 @@
 #                  marks the copy complete, so an interrupted upload never looks
 #                  restorable. snapshot-restore.sh refuses a copy without it.
 #
+# Snapshot files go straight to Glacier Instant Retrieval (#1080): about 1.4
+# cents a month per snapshot instead of 8, downloads still start immediately,
+# and each object is billed for at least 90 days. OFFSITE.txt stays in Standard
+# because every restore reads it.
+#
 # `*-shm` files are skipped: they are SQLite's shared-memory index, rebuilt on
 # open. `*-wal` files are kept even when empty. A snapshot taken by the cp
 # fallback in snapshot-db.sh carries committed data in its WAL.
@@ -167,7 +172,7 @@ if [[ -t 1 && -z "${MINERVA_SNAPSHOT_QUIET:-}" ]]; then
 fi
 
 echo "$name: uploading $(du -sh "$staging" | cut -f1) to $dest/" >&2
-"${aws_cmd[@]}" s3 cp --recursive ${quiet[@]+"${quiet[@]}"} --exclude OFFSITE.txt "$staging/" "$dest/"
+"${aws_cmd[@]}" s3 cp --recursive ${quiet[@]+"${quiet[@]}"} --storage-class GLACIER_IR --exclude OFFSITE.txt "$staging/" "$dest/"
 # The completion marker, last. See the header.
 "${aws_cmd[@]}" s3 cp --only-show-errors "$staging/OFFSITE.txt" "$dest/OFFSITE.txt"
 

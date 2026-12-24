@@ -2,7 +2,7 @@
 
 Implements only what scripts/snapshot-offsite.sh, snapshot-restore.sh and
 snapshot-db.sh call: `aws [--profile P] s3 cp SRC DST [--recursive]
-[--exclude PAT] [--only-show-errors]` (DST may be `-`, stdout) and
+[--exclude PAT] [--storage-class CLASS] [--only-show-errors]` (DST may be `-`, stdout) and
 `aws [--profile P] s3 ls [--recursive] URL`. An `s3://bucket/key` URL maps to
 `$FAKE_S3_ROOT/bucket/key`. Listings print each object's mtime as its
 LastModified, so a test can age an upload with `os.utime`.
@@ -19,6 +19,8 @@ simulate a failed upload.
 matched by PREFIX (`ls .../OFFSITE` lists `OFFSITE.txt`), nothing matching
 exits 1, and a real error exits 254. `FAKE_AWS_LS_FAIL=1` makes every `ls`
 fail that way, like an AccessDenied or a network error.
+`FAKE_AWS_LS_RECURSIVE_FAIL=1` fails only the `--recursive` ones, so a test can
+let a push succeed and then lose the bucket listing that follows it.
 
 `FAKE_AWS_POPULATE=<dir>` writes `<dir>/intruder` during a recursive
 download, standing in for something else filling the restore destination
@@ -35,6 +37,7 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(os.environ["FAKE_S3_ROOT"])
+VALUE_FLAGS = ("--exclude", "--storage-class")
 
 
 def _local(url: str) -> Path:
@@ -53,7 +56,7 @@ def _cp(args: list[str]) -> int:
     positional = [
         a
         for i, a in enumerate(args)
-        if not a.startswith("--") and (i == 0 or args[i - 1] != "--exclude")
+        if not a.startswith("--") and (i == 0 or args[i - 1] not in VALUE_FLAGS)
     ]
     src, dst = positional
     fail_on = os.environ.get("FAKE_AWS_FAIL_ON")
@@ -99,10 +102,12 @@ def _cp(args: list[str]) -> int:
 
 
 def _ls(args: list[str]) -> int:
-    if os.environ.get("FAKE_AWS_LS_FAIL"):
+    recursive = "--recursive" in args
+    if os.environ.get("FAKE_AWS_LS_FAIL") or (
+        recursive and os.environ.get("FAKE_AWS_LS_RECURSIVE_FAIL")
+    ):
         print("An error occurred (AccessDenied) when calling ListObjectsV2", file=sys.stderr)
         return 254
-    recursive = "--recursive" in args
     url = next(a for a in args if not a.startswith("--"))
     path = _local(url)
     if recursive:

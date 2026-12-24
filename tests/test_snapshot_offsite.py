@@ -129,6 +129,17 @@ def test_upload_writes_the_completion_marker_last(env) -> None:
     assert all("OFFSITE.txt" not in c.split()[-1] for c in cps[:-1])
 
 
+def test_snapshot_files_go_to_glacier_ir_and_the_marker_does_not(env) -> None:
+    """Straight to the cheap class, not via 30 days at the Standard rate. The
+    marker is read on every restore, so it stays in Standard (#1080)."""
+
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    (upload,) = _recursive_cps(env)
+    assert "--storage-class GLACIER_IR" in upload
+    marker = [c for c in _calls(env) if c.endswith("/OFFSITE.txt") and " cp " in c]
+    assert marker and all("--storage-class" not in c for c in marker)
+
+
 def test_upload_uses_the_configured_profile(env) -> None:
     _run(OFFSITE, str(_snapshot(env)), env=env)
     assert all(c.startswith("--profile minerva-backup ") for c in _calls(env))
