@@ -199,7 +199,7 @@ export function ArcPanel(props: {
       <div class="net-arc-wrap">
         <ArcLegend active={active()} />
         <div class="net-arc-stage" ref={stageEl}>
-          <FitSvg w={geo().w} h={geo().h}>
+          <FitSvg label="Citations between authors over time" w={geo().w} h={geo().h}>
             <EraBrackets eras={geo().eras} />
             <line
               x1={PAD_X - 6}

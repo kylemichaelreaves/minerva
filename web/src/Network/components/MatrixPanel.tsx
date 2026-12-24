@@ -138,7 +138,7 @@ export function MatrixPanel(props: {
           <div>{MODE_HINT[mode()]}</div>
         </div>
         <div class="net-matrix-svg-wrap" ref={wrapEl}>
-          <FitSvg w={geo().w} h={geo().h}>
+          <FitSvg label="Author × Author citation matrix" w={geo().w} h={geo().h}>
             <rect
               x={PAD.l}
               y={PAD.t}

@@ -29,6 +29,8 @@ import "~/Network/components/atlas.css";
 const fmtStat = (n: number | undefined): string =>
   typeof n === "number" ? n.toLocaleString() : "—";
 
+const tickColor = (t: Tradition): string => `var(--atlas-${t})`;
+
 export function Atlas(props: {
   onPickAuthor: (name: string) => void;
   stats: LandingStats | null;
@@ -42,15 +44,12 @@ export function Atlas(props: {
   const layout = createMemo(() => assignAtlasRows(ATLAS_AUTHORS, labelFontSize()));
   const rowGap = () => (isMobile() ? 26 : ROW_GAP);
 
-  function tickColor(t: Tradition) {
-    return `var(--atlas-${t})`;
-  }
-
   return (
     <div class="net-atlas">
       <div class="net-atlas-scroll">
         <svg
           class="net-atlas-svg"
+          aria-label="Authors on a timeline"
           viewBox={`0 0 ${VB_WIDTH} ${VB_HEIGHT}`}
           preserveAspectRatio="xMidYMid meet"
         >

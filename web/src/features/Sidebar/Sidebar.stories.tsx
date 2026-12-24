@@ -122,7 +122,7 @@ export const Mobile: Story = {
   },
   decorators: [
     (Story: () => JSX.Element) => {
-      document.body.setAttribute("data-mobile-drawer", "open");
+      document.body.dataset.mobileDrawer = "open";
       return Story();
     },
   ],
@@ -141,7 +141,7 @@ export const MobileReaderTree: Story = {
   },
   decorators: [
     (Story: () => JSX.Element) => {
-      document.body.setAttribute("data-mobile-drawer", "open");
+      document.body.dataset.mobileDrawer = "open";
       return Story();
     },
   ],

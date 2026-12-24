@@ -62,7 +62,7 @@ export function useTheme(accentKey: AccentKey): ThemeApi {
   createEffect(
     () => ({ t: theme(), persist: userOverrode() }),
     ({ t, persist }) => {
-      document.documentElement.setAttribute("data-theme", t);
+      document.documentElement.dataset.theme = t;
       if (persist) writeString(STORAGE_KEYS.theme, t);
       applyAccent(t, accentKey);
     },

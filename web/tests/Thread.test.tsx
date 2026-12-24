@@ -180,6 +180,32 @@ describe("<Thread />", () => {
     }
   });
 
+  it.each([
+    [700, 20],
+    [300, 8],
+    [150, 4],
+    [50, 2],
+    [10, 1],
+  ])("with %i characters waiting, reveals %i on the next tick", (waiting, revealed) => {
+    vi.useFakeTimers();
+    try {
+      const msg: MinervaTurn = {
+        ...POIETES_TURN,
+        paragraphs: [],
+        citations: [],
+        streaming: true,
+        streamText: "x".repeat(waiting),
+      };
+      const { container } = render(() => (
+        <Thread messages={[msg]} thinking={false} marginNotes={true} />
+      ));
+      tick(16);
+      expect(container.querySelectorAll(".turn-body-streaming .tok-reveal")).toHaveLength(revealed);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("shows the thinking indicator only when thinking=true", () => {
     const { container, unmount } = render(() => (
       <Thread messages={[USER_TURN]} thinking={true} marginNotes={false} />

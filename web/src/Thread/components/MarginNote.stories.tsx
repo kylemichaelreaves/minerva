@@ -71,7 +71,8 @@ export const Expanded: Story = {
   },
 };
 
-export const Error: Story = {
+export const Failed: Story = {
+  name: "Error",
   args: {
     state: { status: "error", message: "network timeout" },
   },

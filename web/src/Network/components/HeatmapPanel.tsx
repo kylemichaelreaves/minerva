@@ -77,7 +77,7 @@ export function HeatmapPanel(props: {
     >
         <div class="net-heatmap-wrap">
           <div class="net-heatmap-svg-wrap" ref={wrapEl}>
-            <FitSvg w={size().w} h={size().h}>
+            <FitSvg label="Scripture citation heatmap" w={size().w} h={size().h}>
               {/* cells + rotated book labels, one column per book */}
               <For each={books()}>
                 {(book, col) => (

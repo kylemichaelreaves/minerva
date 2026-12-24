@@ -282,9 +282,9 @@ export default function Reader(props: ReaderProps) {
     const r = range();
     if (!stage || !r) return undefined;
     const stageTop = stage.getBoundingClientRect().top;
-    for (const el of stage.querySelectorAll("[data-chunk-id]")) {
+    for (const el of stage.querySelectorAll<HTMLElement>("[data-chunk-id]")) {
       if (el.getBoundingClientRect().bottom >= stageTop + 4) {
-        const id = el.getAttribute("data-chunk-id");
+        const id = el.dataset.chunkId;
         return r.chunks.find((c) => c.chunk_id === id)?.section ?? undefined;
       }
     }

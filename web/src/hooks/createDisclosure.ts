@@ -25,7 +25,7 @@ export interface DisclosureOptions {
   event?: NonNullable<UseClickOutsideOptions["event"]>;
   /** A target that is outside `root` but is not an outside click, such as
    *  the anchor whose own click opens or toggles the popup. */
-  ignore?: UseClickOutsideOptions["ignore"];
+  ignore?: NonNullable<UseClickOutsideOptions["ignore"]>;
   /** Caller-owned open state (#981). Given this, the disclosure keeps none of
    *  its own: `open` reads it, and closing is reported through `onClose`. */
   open?: Accessor<boolean>;

@@ -67,7 +67,7 @@ export async function askMinerva(text: string, deps: AskMinervaDeps): Promise<vo
 
   function applyStreamDelta(delta: string) {
     deps.setMessages((m) => {
-      const last = m[m.length - 1];
+      const last = m.at(-1);
       if (last?.role !== "minerva" || !last.streaming) return m;
       return [
         ...m.slice(0, -1),
@@ -93,7 +93,7 @@ export async function askMinerva(text: string, deps: AskMinervaDeps): Promise<vo
       citations: renumbered.citations,
     };
     deps.setMessages((m) => {
-      const last = m[m.length - 1];
+      const last = m.at(-1);
       if (last?.role === "minerva" && last.streaming) {
         return [...m.slice(0, -1), { ...normalized, streaming: false }];
       }
@@ -108,7 +108,7 @@ export async function askMinerva(text: string, deps: AskMinervaDeps): Promise<vo
 
   function dropPartialStreamTurn() {
     deps.setMessages((m) => {
-      const last = m[m.length - 1];
+      const last = m.at(-1);
       if (last?.role === "minerva" && last.streaming) return m.slice(0, -1);
       return m;
     });

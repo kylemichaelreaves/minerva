@@ -55,7 +55,7 @@ function LeaderboardSparkline(props: { n: number; max: number }) {
     ),
   );
   return (
-    <svg width={sw} height={sh} viewBox={`0 0 ${sw} ${sh}`} style={{ display: "block" }}>
+    <svg aria-hidden="true" width={sw} height={sh} viewBox={`0 0 ${sw} ${sh}`} style={{ display: "block" }}>
       <rect x={0} y={0} width={sw} height={sh - 2} fill="var(--paper-edge)" />
       <rect
         x={0}

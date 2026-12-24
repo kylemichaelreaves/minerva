@@ -104,6 +104,12 @@
 .landing-monogram-wrap {
   position: relative;
   display: inline-block;
+  /* The Hegel epigraph used to sit as two visible lines under the mark; it
+     now lives in the mark's popover (`.landing-monogram-tooltip-epigraph`).
+     This margin stands in for the space those lines took — 14px margin +
+     2 × 13px × 1.45 line-height + 2px gap ≈ 54px — so the gap from the mark
+     to the composer is what it was (74px with the composer's own 20px). */
+  margin-bottom: 54px;
 }
 /* A <button> so the tab stop carries a role and a name (see the comment in
    Landing/index.tsx). The first four declarations strip the UA button chrome
@@ -127,14 +133,6 @@
   display: block;
   height: 88px;
   width: auto;
-}
-/* The Hegel epigraph used to sit as two visible lines under the mark; it
-   now lives in the mark's popover (`.landing-monogram-tooltip-epigraph`).
-   This margin stands in for the space those lines took — 14px margin +
-   2 × 13px × 1.45 line-height + 2px gap ≈ 54px — so the gap from the mark
-   to the composer is what it was (74px with the composer's own 20px). */
-.landing-monogram-wrap {
-  margin-bottom: 54px;
 }
 .landing-monogram-tooltip {
   position: absolute;
@@ -432,6 +430,14 @@
 
 .thread-skeleton .skeleton-turn {
   animation: fadeIn 320ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thinking .dots span,
+  .fade-in,
+  .thread-skeleton .skeleton-turn {
+    animation: none;
+  }
 }
 
 .skeleton-meta {

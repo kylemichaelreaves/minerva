@@ -123,7 +123,7 @@
 
 .turn-minerva .turn-body-streaming {
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Token-stream reveal — each character flashes the accent selection tint
@@ -533,8 +533,6 @@
 /* Widen the margin column whenever any note is expanded, at the
    expense of the prose. Prose stays comfortably readable; the rail
    approaches sidebar width for full-quote presentation. */
-.thread.has-margin .turn-minerva.has-expanded {
-}
 .turn-minerva.has-expanded .margin-notes {
   left: calc(var(--col) - 80px);
 }

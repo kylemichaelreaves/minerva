@@ -118,7 +118,8 @@ export function WordRun(props: {
         const baseClass = (extra: string) => {
           const lemma = isHighlighted(t.offset, t.s.length) ? " lemma-hl" : "";
           const p = pin();
-          const pCls = p ? (p.saved ? " pin-hl saved" : " pin-hl") : "";
+          const savedCls = p?.saved ? " saved" : "";
+          const pCls = p ? ` pin-hl${savedCls}` : "";
           return `${extra}${lemma}${pCls}`;
         };
         const titleAttr = () => {

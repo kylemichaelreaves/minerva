@@ -29,20 +29,20 @@ import { hasModifier, isEditableTarget } from "~/utils/keys";
 /** Which modal picker is open over the selected token, if any. */
 type PickerMode = null | LabelKind;
 
+const SWATCH_STROKE = {
+  corr: "var(--syn-corr)",
+  mach: "var(--syn-mach)",
+  oxide: "var(--syn-oxide)",
+} as const;
+
 /** A bracket in the legend, drawn the same way the arcs are. */
 function Swatch(props: { kind: "corr" | "mach" | "oxide" }) {
-  const stroke = () =>
-    props.kind === "corr"
-      ? "var(--syn-corr)"
-      : props.kind === "oxide"
-        ? "var(--syn-oxide)"
-        : "var(--syn-mach)";
   return (
     <svg width="26" height="9" aria-hidden="true">
       <path
         d="M1 8 L1 3 Q1 1 3 1 L23 1 Q25 1 25 3 L25 8"
         fill="none"
-        stroke={stroke()}
+        stroke={SWATCH_STROKE[props.kind]}
         stroke-width={props.kind === "corr" ? 1.9 : 1.4}
         stroke-dasharray={props.kind === "oxide" ? "3 3" : undefined}
       />
@@ -290,7 +290,8 @@ export function SyntaxOverlay(props: SyntaxOverlayProps) {
     const ids = tokens().map((t) => t.id);
     if (ids.length === 0) return;
     const at = ids.indexOf(focused() ?? -1);
-    const next = at === -1 ? (delta > 0 ? 0 : ids.length - 1) : at + delta;
+    const entry = delta > 0 ? 0 : ids.length - 1;
+    const next = at === -1 ? entry : at + delta;
     setFocused(ids[Math.min(Math.max(next, 0), ids.length - 1)] ?? null);
   };
 

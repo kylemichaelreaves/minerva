@@ -77,6 +77,12 @@ export function ThreadSearchSheet(props: {
     props.onClose();
   }
 
+  const countLabel = () => {
+    if (!query().trim()) return "Type to search";
+    const n = matches().length;
+    return n === 1 ? "1 match" : `${n} matches`;
+  };
+
   return (
     <MobileSheet open={props.open} title="Search thread" onClose={props.onClose}>
       <input
@@ -87,9 +93,7 @@ export function ThreadSearchSheet(props: {
         onInput={(e) => setQuery(e.currentTarget.value)}
       />
       <p class="thread-search-count">
-        {query().trim()
-          ? `${matches().length} match${matches().length === 1 ? "" : "es"}`
-          : "Type to search"}
+        {countLabel()}
       </p>
       <ul class="thread-search-results">
         <For each={matches()}>

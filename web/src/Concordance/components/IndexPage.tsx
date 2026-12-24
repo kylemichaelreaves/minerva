@@ -313,15 +313,16 @@ export function ConcordanceIndexPage(props: IndexPageProps) {
       <div class="az-rail az-rail-grid">
         <For each={alphabetFor(lang())}>
           {(L) => {
-            const klass = () =>
-              "l " + (L === letter() ? "cur" : lettersWithHits().has(L) ? "has" : "");
+            const klass = () => {
+              if (L === letter()) return "l cur";
+              return lettersWithHits().has(L) ? "l has" : "l ";
+            };
             // The dot says "something here"; the count says how much, which is
             // what makes the rail worth reading before clicking (#376).
             const title = () => {
               const n = letterCounts()[L];
-              return n === undefined
-                ? `${L} — nothing in scope`
-                : `${L} — ${n.toLocaleString()} lemma${n === 1 ? "" : "s"}`;
+              if (n === undefined) return `${L} — nothing in scope`;
+              return `${L} — ${n.toLocaleString()} lemma${n === 1 ? "" : "s"}`;
             };
             return (
               <button

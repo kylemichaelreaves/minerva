@@ -195,7 +195,7 @@ export function ArcDiagram(props: ArcDiagramProps) {
     fields().forEach((f, k) => {
       for (const run of fieldRuns(f.tokens, ids, isPunct)) {
         const first = g.edge.get(run[0] ?? -1);
-        const last = g.edge.get(run[run.length - 1] ?? -1);
+        const last = g.edge.get(run.at(-1) ?? -1);
         if (first && last) out.push({ name: f.name, l: first.l, r: last.r, stagger: k % 2 === 1 });
       }
     });
@@ -333,6 +333,8 @@ export function ArcDiagram(props: ArcDiagramProps) {
                     const b = xOf(s.to);
                     return a === null || b === null ? null : { xh: a, xd: b };
                   };
+                  // Which edge of the row a cut arc runs off.
+                  const cutAtRight = (s.cutTo ? s.to : s.from) === "R";
                   const dimClass = () => {
                     const d = dimmed();
                     if (!d) return "";
@@ -362,17 +364,11 @@ export function ArcDiagram(props: ArcDiagramProps) {
                           <Show when={s.cutTo || s.cutFrom}>
                             <text
                               class="syn-cut"
-                              x={
-                                s.cutTo
-                                  ? c().xd - (s.to === "R" ? 4 : -4)
-                                  : c().xh - (s.from === "R" ? 4 : -4)
-                              }
+                              x={(s.cutTo ? c().xd : c().xh) - (cutAtRight ? 4 : -4)}
                               y={apex() - side * 5}
-                              text-anchor={(s.cutTo ? s.to : s.from) === "R" ? "end" : "start"}
+                              text-anchor={cutAtRight ? "end" : "start"}
                             >
-                              {(s.cutTo ? s.to : s.from) === "R"
-                                ? `→ ${s.partner}`
-                                : `← ${s.partner}`}
+                              {cutAtRight ? `→ ${s.partner}` : `← ${s.partner}`}
                             </text>
                           </Show>
                         </g>

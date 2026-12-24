@@ -18,10 +18,9 @@ import type {
   ReplyLang,
 } from "~/api/types/chat";
 import type { MinervaTurn } from "~/utils/uiTypes";
-import { readErrorDetail } from "~/api/client";
 import { renumberCitations } from "~/utils/renumber";
 import { errorMessage, isAbortError } from "~/utils/util";
-import { apiDelete, apiGet } from "~/api/client";
+import { apiDelete, apiGet, readErrorDetail } from "~/api/client";
 
 // Dominant codes come from the server's corpus_registry; any single
 // character is a valid code (dominantGlyph falls back to rendering the

@@ -77,6 +77,11 @@ export function FilterRail(props: {
    *  so joining the set yields exactly that work — the same value as
    *  `scopeWorks[0]`, duplicates included. */
   const soleWork = () => [...selectedWorks()].join("");
+  const workLabel = () => {
+    const n = selectedWorks().size;
+    if (n === 0) return "Work";
+    return n === 1 ? abbrevWork(soleWork()) : `${n} works`;
+  };
 
   /** Author segment label: one author → its name; multiple → "N
    *  authors"; none → the "Author" prompt. */
@@ -167,11 +172,7 @@ export function FilterRail(props: {
               }
             }}
           >
-            {selectedWorks().size === 0
-              ? "Work"
-              : selectedWorks().size === 1
-                ? abbrevWork(soleWork())
-                : `${selectedWorks().size} works`}
+            {workLabel()}
           </button>
         </div>
       </div>

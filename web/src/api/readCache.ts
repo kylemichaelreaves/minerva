@@ -96,7 +96,7 @@ export function invalidateReads(substring?: string): void {
     entries.clear();
     return;
   }
-  for (const key of [...entries.keys()]) {
+  for (const key of entries.keys()) {
     if (key.includes(substring)) entries.delete(key);
   }
 }

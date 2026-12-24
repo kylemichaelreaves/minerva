@@ -277,7 +277,7 @@ export function Select(props: SelectProps): JSX.Element {
     const isRepeat = typeBuf.length > 1 && /^(.)\1+$/.test(typeBuf);
     const needle = isRepeat ? typeBuf.charAt(0) : typeBuf;
     const n = props.options.length;
-    const startBase = current < 0 ? 0 : current;
+    const startBase = Math.max(0, current);
     const start = isRepeat ? startBase + 1 : startBase;
 
     for (let k = 0; k < n; k++) {

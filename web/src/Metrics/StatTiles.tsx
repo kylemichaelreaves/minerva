@@ -22,7 +22,9 @@ export function formatDelta(delta: number | undefined, windowLabel: string): For
   if (delta === undefined) return { text: "—", direction: "" };
   const pct = Math.round(delta * 100);
   const sign = pct > 0 ? "+" : "";
-  const direction: DeltaDirection = pct > 0 ? "up" : pct < 0 ? "down" : "";
+  let direction: DeltaDirection = "";
+  if (pct > 0) direction = "up";
+  else if (pct < 0) direction = "down";
   return { text: `${sign}${pct}% vs previous ${windowLabel}`, direction };
 }
 

@@ -7,9 +7,9 @@ import { stringsToSelectOptions } from "~/features/Refs/components/refsList";
 export interface RefsFiltersBarProps {
   variant?: "browse" | "review";
   sourceAuthor: string | undefined;
-  targetAuthor?: string | undefined;
+  targetAuthor?: string;
   referenceType: string | undefined;
-  includeRejected?: boolean | undefined;
+  includeRejected?: boolean;
   sourceOptions: string[];
   targetOptions?: string[];
   onChange: (patch: {
