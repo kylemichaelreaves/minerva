@@ -6014,23 +6014,32 @@ Diogenes Laertius). The 8 `rule_strong` ones are unjudged, the default.
 **Filed:** #1072. The English Euripides and Aeschylus have 523 footnotes in their
 body text. It needs a `tei_drama.py` fix and a re-ingest of both.
 
-### 15g Footnotes in the tragedies (2026-12-23)
+### 15g Footnotes and lost lines in the tragedies (2026-12-23)
 
-#1072's code lands here; it stays open until its live window runs.
+#1072 and #1073 close.
 
 **#1072, CONFIRMED.** `tei_drama.py` skipped speakers and stage directions but
 not `<note>`. Notes are now `block_type="note"` chunks after their scene, each
 cited by the line it comments on (`strophe 115`).
 
-Old and new parser compared over all 66 play files: 564 notes separated (Euripides
-388, Aeschylus 176) and no letter of the plays lost. 156 body chunks keep their
-id with shorter text and 92 get a new id. Eight fewer body chunks, because five
-plays had scenes that fit the size limit once their notes were out. No citation
-starts or ends in a tragedy chunk.
+**#1073, CONFIRMED.** The parser emitted only textparts with none nested inside,
+so an episode's own speeches were dropped when it also held an ode. It now emits
+each run of a scene's children between the nested parts, so nothing can be
+skipped. One oversized *Agamemnon* scene also lost a bare line when split; the
+same change fixes it.
 
-**Filed:** #1073. The three tragedians are missing 8,925 of their 62,515 `<l>`
-lines: an episode's own speeches are dropped when it also holds an ode. 122
-notes sit in those speeches or outside the scenes, so they come with that fix.
+**Found on the way.** The size limit did not count the spaces that join
+speeches, so pieces came out just over 8,000 characters. That was the whole
+reason for 21 of the tragedies' `known_coarse` entries. They are gone.
 
-**Live window: owed**, for Aeschylus, Sophocles and Euripides, after #1073. It
-changes the same chunks, so one window serves both.
+Over all 66 play files, the emitted speech is now letter for letter the text of
+the 62,515 `<l>` elements.
+
+**Live window, rehearsed on a clone and then run 2026-12-23.** Snapshot
+`20261224T004952Z-pre-15g-tragedy-lines`. 412,795 → 413,605 chunks: 146 more of
+speech and 664 notes. The 66,646 citations are untouched, since the plays name no
+author and have no rules; that claim was rechecked on the full text. No
+llm-verify was needed. `audit_invariants.py` counts one more Greek word with a
+Latin letter typed in it, an existing class.
+
+**Filed:** #1075, Euripides's cast lists, which sit outside every scene.
