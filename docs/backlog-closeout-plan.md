@@ -6073,3 +6073,35 @@ and `audit_invariants.py` reports nothing new.
 
 **Filed:** #1077, Perseus's own notes are credited to the translator. #1079, a
 misprint and its correction are both printed, in 9 places.
+
+### 15i Perseus's notes, misprints, snapshot script (2026-12-24)
+
+#1077, #1079 and #1081 close.
+
+**#1077, CONFIRMED.** 47 of 705 notes on the tragedies are by Perseus's own
+editors. The parser now passes a note's author along (`Chunk.note_author`), and
+`attribute_chunk` prefers it. The owner chose this over dropping the notes, and
+kept the translator's name on the 173 that name no author. Only the tragedies
+have such notes.
+
+Retrieval named the edition's translator without looking at
+`chunks.attributed_to`, so the stored credit would not have shown. It now reads
+it, which also corrects 730 of the 11,481 labels already in the index: a
+transcriber's note in *Leviathan* was labelled as Thomas Hobbes's, and Diels's
+apparatus as by "Fragments (DK 31)".
+
+**#1079, CORRECTED (extent).** 11 places, not 9. *Oedipus at Colonus* 801 and a
+note on *Libation Bearers* 695 hold the pair in a `<corr>`, with no `<choice>`,
+and the proposed rule would have missed both. No other corpus has either tag. A
+`<sic>` with no correction beside it stays: there are 223.
+
+Old and new parser compared over all 66 play files: 3,651 chunks before and
+after, 7 with new text, 3 of them with a new id.
+
+**#1081, CONFIRMED.** A failed copy now names the directory it leaves, and a
+racing prune prints no error. The test for the quiet push could not fail,
+because its helper gave the script a pipe for stderr, which is where the push
+writes. Each of the five behaviours was broken in turn, and a test failed each
+time.
+
+**Filed:** #1083, a stray space before punctuation in 4,889 chunks of TEI text.

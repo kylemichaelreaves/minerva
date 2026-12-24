@@ -465,6 +465,7 @@ def insert_chunks(
                             author=obj["author"],
                             source_file=obj["source_file"],
                             responsible=obj.get("translator"),
+                            note_author=obj.get("note_author"),
                         ),
                     )
                 )
@@ -804,14 +805,17 @@ def iter_chunks(conn: sqlite3.Connection, *, lang: str | None = None) -> Iterato
 def fetch_chunks(conn: sqlite3.Connection, chunk_ids: Iterable[str]) -> dict[str, sqlite3.Row]:
     """Return chunks-with-joined-metadata, keyed by chunk_id. Reads
     from ``chunks_full`` so callers still see ``row['work']`` /
-    ``row['author']`` / ``row['translator']`` etc."""
+    ``row['author']`` / ``row['translator']`` etc., plus
+    ``attributed_to`` from ``chunks``, which the view does not carry."""
 
     ids = list(chunk_ids)
     if not ids:
         return {}
     placeholders = ",".join("?" * len(ids))
     rows = conn.execute(
-        f"SELECT * FROM chunks_full WHERE chunk_id IN ({placeholders})", ids
+        "SELECT cf.*, c.attributed_to FROM chunks_full cf "
+        f"JOIN chunks c ON c.chunk_id = cf.chunk_id WHERE c.chunk_id IN ({placeholders})",
+        ids,
     ).fetchall()
     return {row["chunk_id"]: row for row in rows}
 

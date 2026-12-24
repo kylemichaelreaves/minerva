@@ -15,7 +15,7 @@ from collections.abc import Iterable
 import numpy as np
 
 from . import embed, orthography, store
-from .apparatus_attribution import clean_responsible
+from .apparatus_attribution import UNIDENTIFIED_EDITOR, clean_responsible
 from .block_types import APPARATUS_LABEL, APPARATUS_TYPES
 from .corpus_registry import corpus_authors
 from .metrics.recorder import sub_span
@@ -655,11 +655,25 @@ def search(
     return out
 
 
+def _apparatus_author(meta: dict) -> str | None:
+    """Who to name for an apparatus chunk, or None when nobody is known.
+
+    ``attributed_to`` is the stored credit, and knows more than the edition's
+    ``translator``: a note by Perseus's editors, or a transcriber's (#1077). A
+    spurious fragment's credit only repeats its label, so the editor who judged
+    it is named instead."""
+
+    credit = meta.get("attributed_to")
+    if not credit or meta.get("block_type") == "spurious":
+        return _clean_responsible(meta.get("translator"))
+    return None if credit == UNIDENTIFIED_EDITOR else credit
+
+
 def format_locator(meta: dict) -> str:
     """Compose a human citation like `Plato, Republic 514a (Bk 7)`.
 
     Editorial apparatus (block_type 'note'/'cast') is attributed to the
-    responsible translator/editor — NOT the work's author — so a footnote is
+    person who wrote it, usually the translator/editor — NOT the work's author — so a footnote is
     never presented as the philosopher's words: e.g.
     `Republic 327a — editorial note (W.R.M. Lamb)`."""
 
@@ -670,7 +684,7 @@ def format_locator(meta: dict) -> str:
         loc_bits = [b for b in (work, section) if b]
         loc = " ".join(loc_bits) if loc_bits else "(unknown)"
         label = _APPARATUS_LABEL.get(block_type, "editorial")
-        who = _clean_responsible(meta.get("translator"))
+        who = _apparatus_author(meta)
         return f"{loc} — {label}" + (f" ({who})" if who else "")
 
     if block_type == "objection":

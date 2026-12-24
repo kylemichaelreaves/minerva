@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from minerva import retrieve, store
 
@@ -158,6 +159,44 @@ def test_format_locator_attributes_apparatus_to_translator():
     assert retrieve.format_locator(body_meta).startswith("Plato, Republic 327a")
 
 
+@pytest.mark.parametrize(
+    ("attributed_to", "tail"),
+    [
+        ("Perseus", "editorial note (Perseus)"),
+        # Nobody to name, so nobody is: not the translator field's "Thomas Hobbes".
+        ("unidentified editor", "editorial note"),
+        (None, "editorial note (Edward P. Coleridge)"),
+    ],
+)
+def test_format_locator_names_who_wrote_the_note(attributed_to, tail):
+    """The stored credit wins over the edition's translator (#1077)."""
+    meta = {
+        "author": "Euripides",
+        "work": "Medea",
+        "section": "episode 945",
+        "translator": "Edward P. Coleridge",
+        "block_type": "note",
+        "attributed_to": attributed_to,
+    }
+    assert retrieve.format_locator(meta) == f"Medea episode 945 — {tail}"
+
+
+def test_format_locator_still_names_the_editor_of_a_spurious_fragment():
+    """Its stored credit is "Heraclitus (doubtful or spurious)", which the
+    label already says."""
+    meta = {
+        "author": "Heraclitus",
+        "work": "Fragments",
+        "section": "22 B 126a",
+        "translator": "Hermann Diels",
+        "block_type": "spurious",
+        "attributed_to": "Heraclitus (doubtful or spurious)",
+    }
+    assert retrieve.format_locator(meta) == (
+        "Fragments 22 B 126a — doubtful or spurious fragment (Hermann Diels)"
+    )
+
+
 def test_format_locator_does_not_misattribute_signature_lines():
     """A 'signature' chunk is Nietzsche's own draft title/valediction, not
     editorial apparatus (#291) — it must cite him normally, not the
@@ -300,6 +339,12 @@ def test_search_readmits_apparatus_with_attribution(tmp_path: Path):
             block_type="note",
         ),
         chunk("cast1", "Cast: Socrates, Glaucon, Polemarchus, Thrasymachus.", block_type="cast"),
+        chunk(
+            "note2",
+            "Rearranged lines: numbered here as in the Greek, not as in the print edition.",
+            block_type="note",
+        )
+        | {"note_author": "Perseus"},
     ]
     jsonl = tmp_path / "c.jsonl"
     jsonl.write_text("\n".join(json.dumps(r) for r in rows))
@@ -316,6 +361,11 @@ def test_search_readmits_apparatus_with_attribution(tmp_path: Path):
     # never to Plato.
     loc = retrieve.format_locator(by_id["note1"].meta)
     assert "editorial note" in loc and "Shorey" in loc and "Plato," not in loc
+    # A note that names its own author is credited to them, from the ingest
+    # file through to the citation (#1077).
+    hits = retrieve.search(conn, "rearranged lines numbered", top_k=5, lang="eng", corpus="plato")
+    loc = retrieve.format_locator({h.chunk_id: h for h in hits}["note2"].meta)
+    assert loc.endswith("editorial note (Perseus)")
     # Body text remains attributed to the author.
     body = retrieve.search(conn, "just city just soul harmony", top_k=5, lang="eng", corpus="plato")
     body_hit = {h.chunk_id: h for h in body}["body1"]

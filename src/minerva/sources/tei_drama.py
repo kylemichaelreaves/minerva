@@ -46,6 +46,11 @@ Footnotes (``<note>``) follow their scene as ``block_type="note"`` chunks,
 each cited by the line it comments on (``"strophe 115"``). Notes before the
 first scene are cited as ``"opening"``: Euripides's cast lists
 (``block_type="cast"``), one plot summary and one editor's remark (#1075).
+A note marked ``resp="perseus"`` names Perseus in ``note_author``; without it,
+the credit goes to the edition's translator (#1077).
+
+Where the source gives a misprint and its correction, only the correction is
+printed (#1079).
 
 Hard-coded author/corpus/lang as parameters
 -------------------------------------------
@@ -83,6 +88,29 @@ _SP_TAG = "{http://www.tei-c.org/ns/1.0}sp"
 _DIV_TAG = "{http://www.tei-c.org/ns/1.0}div"
 _NOTE_TAG = "{http://www.tei-c.org/ns/1.0}note"
 _NOT_SPOKEN = frozenset({_SPEAKER_TAG, _STAGE_TAG, _NOTE_TAG})
+_SIC_TAG = "{http://www.tei-c.org/ns/1.0}sic"
+_PAIR_TAGS = ("{http://www.tei-c.org/ns/1.0}choice", "{http://www.tei-c.org/ns/1.0}corr")
+
+
+def _drop_misprints(root: ET.Element) -> None:
+    """Remove each ``<sic>`` whose correction stands beside it (#1079).
+
+    Nine pairs are in a ``<choice>`` and two in a ``<corr>`` that holds both.
+    A ``<sic>`` anywhere else is a reading the editor doubts and does not mend,
+    so it is all there is and stays."""
+
+    for tag in _PAIR_TAGS:
+        for pair in root.iter(tag):
+            children = list(pair)
+            if all(child.tag == _SIC_TAG for child in children):
+                continue
+            for child in children:
+                if child.tag == _SIC_TAG:
+                    # Emptied, not removed: removing it would take the words
+                    # after it as well.
+                    tail = child.tail
+                    child.clear()
+                    child.tail = tail
 
 
 def _text_of(elem: ET.Element) -> str:
@@ -183,8 +211,18 @@ def _note_text(note: ET.Element) -> str:
     return "" if unicodedata.normalize("NFC", own) in _CAST_HEADINGS else own
 
 
-def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tuple[str | None, str]]:
-    """``(line number, text)`` for each footnote in ``group``.
+def _note_author(note: ET.Element) -> str | None:
+    """``Perseus`` for a note by its editors, else ``None``.
+
+    The other values name the edition's own translator, or nobody."""
+
+    return "Perseus" if note.get("resp") == "perseus" else None
+
+
+def _notes_of(
+    group: list[ET.Element], lines: list[ET.Element]
+) -> Iterator[tuple[str | None, str, str | None]]:
+    """``(line number, text, author)`` for each footnote in ``group``.
 
     The number is that of the ``<l>`` the note sits in, or ``None`` for a note
     between lines."""
@@ -194,7 +232,7 @@ def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tupl
         for note in seg.iter(_NOTE_TAG):
             text = _note_text(note)
             if text:
-                yield line_of.get(note), text
+                yield line_of.get(note), text, _note_author(note)
 
 
 def _first_speaker(elem: ET.Element) -> str | None:
@@ -298,6 +336,7 @@ def parse_file(
 
     tree = _parse_xml(path)
     root = tree.getroot()
+    _drop_misprints(root)
     edition = root.find("tei:text/tei:body/tei:div", _NS)
     if edition is None:
         print(
@@ -359,13 +398,19 @@ def _group_chunks(
     # Every Euripides file has a hidden, empty line 0 before its first scene.
     opening = not text and _line_range(lines)[0] == "0"
     # The translator's or editor's words, not the playwright's (#1072).
-    for line, note in _notes_of(group, lines):
+    for line, note, note_author in _notes_of(group, lines):
         if opening:
             where, block_type = _OPENING, _opening_type(note)
         else:
             where = _format_section(subtype, line, line) if line else section
             block_type = "note"
-        yield chunk(section=where, speaker=None, text=note, block_type=block_type)
+        yield chunk(
+            section=where,
+            speaker=None,
+            text=note,
+            block_type=block_type,
+            note_author=note_author,
+        )
 
 
 def _drama_chunk(
@@ -382,6 +427,7 @@ def _drama_chunk(
     edition_year: str | None,
     citation_system: str | None,
     block_type: str | None = None,
+    note_author: str | None = None,
 ) -> Chunk:
     """Build one drama Chunk. Extracted so the split path and the
     single-leaf path cannot drift in what they put in the id."""
@@ -413,6 +459,7 @@ def _drama_chunk(
         edition_year=edition_year,
         citation_system=citation_system,
         block_type=block_type,
+        note_author=note_author,
     )
 
 
