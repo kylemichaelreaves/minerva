@@ -212,10 +212,7 @@ def fetch_1844_manuscripts(*, dest_root: Path) -> Path:
             print(f"    WARNING: 0 paragraphs from {sub_path}; skipping")
             continue
         print(f"    {len(body)} paragraphs")
-        out.append("")
-        out.append(heading)
-        out.append("")
-        out.extend(body)
+        out.extend(("", heading, "", *body))
         time.sleep(1.0)
     rendered = "\n\n".join(out).strip() + "\n"
     dest_dir = dest_root / "marx" / "raw_deu"

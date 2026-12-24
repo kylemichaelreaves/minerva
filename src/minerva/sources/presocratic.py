@@ -73,11 +73,11 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
 
-from minerva.authors.presocratic_works import _PHASE_1, find_by_chapter_heading
+from minerva.authors.presocratic_works import find_by_chapter_heading
 from minerva.tei import Chunk, _make_chunk_id, _norm_text
 from minerva.textnorm import compose_capital_breathings
 
@@ -1015,8 +1015,6 @@ def _to_dk(dk_chapter: int, buf: dict[FragKey, list[str]], lang: str) -> dict[Fr
 
 def parse_file(
     path: Path,
-    *,
-    philosophers: Sequence[tuple[int, int, str, str]] = _PHASE_1,
 ) -> Iterator[Chunk]:
     """Yield Chunks for every B-fragment of every Phase-1 philosopher
     in the OCR'd source. Two chunks per fragment: one ``grc``, one
@@ -1161,7 +1159,8 @@ class _Parser:
         # uppercase token that happens to follow `N. ` — e.g. a
         # quoted SEXT abbreviation in an A-fragment that we want to
         # ignore in pre_b mode).
-        chap_int, name = payload  # type: ignore[misc]
+        assert isinstance(payload, tuple)
+        chap_int, name = payload
         entry = find_by_chapter_heading(chap_int, name)
         # A philosopher we don't ingest (`47. AROHELAOS.`, OCR and all)
         # still ends the chapter before him (#736). The mode must be

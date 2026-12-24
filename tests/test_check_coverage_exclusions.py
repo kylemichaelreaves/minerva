@@ -43,7 +43,7 @@ def test_the_repos_own_files_agree():
     """Regression guard on the real files, not fixtures — this is the
     thing #345 asks for."""
 
-    assert cce.main([]) == 0
+    assert cce.main() == 0
 
 
 def test_matching_lists_pass(tmp_path: Path):
@@ -86,7 +86,7 @@ def test_main_exits_nonzero_on_mismatch(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setattr(cce, "_PYPROJECT", pyproject)
     monkeypatch.setattr(cce, "_SONAR_PROPERTIES", sonar)
 
-    rc = cce.main([])
+    rc = cce.main()
 
     assert rc == 1
     err = capsys.readouterr().err
@@ -99,4 +99,4 @@ def test_main_exits_zero_when_both_empty(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(cce, "_PYPROJECT", pyproject)
     monkeypatch.setattr(cce, "_SONAR_PROPERTIES", sonar)
 
-    assert cce.main([]) == 0
+    assert cce.main() == 0

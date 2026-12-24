@@ -452,7 +452,8 @@ def _section_payload(citation_system: str, section: str) -> dict[str, Any] | Non
         # the exact key it had before #543. Numeric pieces are padded so
         # ¶1.10 sorts after ¶1.2 rather than before it, and pieces sort
         # ahead of notes because digits precede letters.
-        suffix = f".{int(piece):03d}" if piece.isdigit() else (f".{piece}" if piece else "")
+        padded = f"{int(piece):03d}" if piece.isdigit() else piece
+        suffix = f".{padded}" if padded else ""
         return {
             "payload": payload,
             "sort_key": f"v0:paragraph:{prefix}::{paragraph:05d}{suffix}",

@@ -164,10 +164,7 @@ def _render_work(spec: dict) -> str:
             continue
         # Blank line, heading, blank line, body — the splitter
         # expects the heading on its own line bracketed by whitespace.
-        out.append("")
-        out.append(heading)
-        out.append("")
-        out.extend(body)
+        out.extend(("", heading, "", *body))
         time.sleep(1.0)  # Polite to fr.wikisource.org
     return "\n\n".join(out).strip() + "\n"
 

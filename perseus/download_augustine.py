@@ -507,10 +507,7 @@ def _render(chunks: list[tuple[str, str]]) -> str:
 
     pieces: list[str] = []
     for marker, body in chunks:
-        pieces.append(marker)
-        pieces.append("")
-        pieces.append(body)
-        pieces.append("")
+        pieces.extend((marker, "", body, ""))
     return "\n".join(pieces).strip() + "\n"
 
 

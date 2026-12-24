@@ -166,7 +166,10 @@ def cmd_index(args: argparse.Namespace) -> int:
         # Three shapes that differ by an order of magnitude (#658): a full
         # rebuild, a corpus-scoped rebuild, and an insert into the existing
         # DB with neither flag.
-        mode = "reset" if args.reset else "incremental" if incremental else "append"
+        if args.reset:
+            mode = "reset"
+        else:
+            mode = "incremental" if incremental else "append"
         record_timing(args.db, "index", overall.elapsed, mode=mode)
         return 0
 

@@ -138,13 +138,14 @@ def _emit_html(sections: list[tuple[str, list[tuple[int, str]]]]) -> str:
     each note becomes one ``<p>`` with the number and content.
     """
 
-    parts: list[str] = [
+    head = (
         '<!doctype html>\n<html lang="en"><head>'
         '<meta charset="utf-8">'
         "<title>Elements of the Philosophy of Right "
         "— Editor's Notes</title>"
         "</head><body>\n"
-    ]
+    )
+    parts: list[str] = [head]
     # Headings must match the chapter-splitter's first regex branch
     # — ``(CHAPTER|PART|BOOK|SECTION|LECTURE)\s+[IVXLC0-9]+...`` —
     # so each notes section becomes its own chunk with

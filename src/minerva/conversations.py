@@ -165,7 +165,7 @@ def append_message(
         raise ValueError(f"invalid role: {role!r}")
     ts = time.time() if now is None else now
     citations_json = json.dumps(citations, ensure_ascii=False) if citations else None
-    abstained_int = None if abstained is None else (1 if abstained else 0)
+    abstained_int = None if abstained is None else int(bool(abstained))
     cur = conn.execute(
         "INSERT INTO messages"
         "(conversation_id, role, content, created_at, dominant, abstained, citations_json) "

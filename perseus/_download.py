@@ -420,11 +420,12 @@ class ParagraphExtractor(HTMLParser):
         for name, value in attrs:
             if value is None:
                 continue
-            tokens = (
-                self._skip_class_tokens
-                if name == "class"
-                else (self._skip_id_tokens if name == "id" else None)
-            )
+            if name == "class":
+                tokens = self._skip_class_tokens
+            elif name == "id":
+                tokens = self._skip_id_tokens
+            else:
+                continue
             if tokens is not None and any(tok in tokens for tok in value.split()):
                 return True
         return False
@@ -525,9 +526,7 @@ def render_chunks(chunks: list[tuple[str, str]]) -> str:
 
     pieces: list[str] = []
     for marker, body in chunks:
-        pieces.append(marker)
-        pieces.append("")
-        pieces.append(body)
+        pieces.extend((marker, "", body))
     return "\n".join(pieces).strip() + "\n"
 
 

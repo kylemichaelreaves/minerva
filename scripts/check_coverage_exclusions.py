@@ -63,7 +63,7 @@ def sonar_coverage_exclusions(path: Path | None = None) -> set[str]:
     return set()
 
 
-def main(argv: list[str] | None = None) -> int:
+def main() -> int:
     omit = pyproject_omit()
     sonar = {e for e in sonar_coverage_exclusions() if e.startswith(_SRC_PREFIX)}
 

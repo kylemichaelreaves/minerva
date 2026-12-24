@@ -132,7 +132,7 @@ def _urlopen_with_retry(
                 continue
             detail = _redact(exc.read().decode("utf-8", errors="replace"), api_key)
             raise LLMError(f"{provider} HTTP {exc.code}: {detail}") from exc
-        except (ConnectionResetError, ConnectionError, TimeoutError) as exc:
+        except (ConnectionError, TimeoutError) as exc:
             if fatal_errors and isinstance(exc, fatal_errors):
                 raise LLMError(
                     f"{provider} connection error{fatal_hint}: {exc}"
@@ -153,7 +153,7 @@ def _urlopen_with_retry(
                 ) from exc
             transient = isinstance(
                 reason,
-                (ConnectionResetError, ConnectionError, socket.timeout, TimeoutError),
+                (ConnectionError, socket.timeout, TimeoutError),
             )
             if transient and attempt + 1 < _MAX_RETRY_ATTEMPTS:
                 last_exc = exc
@@ -350,7 +350,7 @@ class OpenAIBackend(LLMBackend):
                     text = _openai_delta_text(json.loads(data_line))
                     if text:
                         yield text
-            except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
+            except (ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 # A failure mid-iteration (dropped connection, truncated
                 # frame) must surface as LLMError, not a raw exception that
                 # the handler reports as a generic "server error" (issue #59).
@@ -572,7 +572,7 @@ class AnthropicBackend(LLMBackend):
                     text = _anthropic_event_text(json.loads(data_line))
                     if text:
                         yield text
-            except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
+            except (ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 # Mid-stream failure → LLMError, not a raw exception the
                 # handler would mislabel as a generic "server error" (#59).
                 raise LLMError(f"Anthropic stream interrupted: {exc}") from exc
@@ -668,7 +668,7 @@ class OllamaBackend(LLMBackend):
                     if chunk.get("done"):
                         _check_ollama_done(chunk)
                         break
-            except (ConnectionResetError, ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
+            except (ConnectionError, TimeoutError, json.JSONDecodeError) as exc:
                 # Mid-stream failure → LLMError, not a raw exception (#59).
                 raise LLMError(f"Ollama stream interrupted: {exc}") from exc
             finally:

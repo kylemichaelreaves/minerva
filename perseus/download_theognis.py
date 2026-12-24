@@ -92,7 +92,7 @@ def _fetch_wikisource_wikitext(*, retries: int = 6) -> str:
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
                 body = resp.read().decode("utf-8", errors="replace")
-        except (urllib.error.HTTPError, urllib.error.URLError) as exc:
+        except urllib.error.URLError as exc:
             if attempt + 1 >= retries:
                 raise
             wait = min(60.0, 5.0 * (2**attempt))
@@ -144,7 +144,7 @@ def _extract_greek_wikisource(wikitext: str) -> str:
     text = _LINE_MARKER_RE.sub(lambda m: f"[{m.group(1)}]", text)
     text = _BR_RE.sub("\n", text)
     text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r" \n", "\n", text)
+    text = text.replace(" \n", "\n")
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text.strip() + "\n"
 

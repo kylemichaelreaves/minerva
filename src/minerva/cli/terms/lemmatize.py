@@ -306,7 +306,7 @@ def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
             f"lemmatize: done · {chunks_done} chunks "
             f"({chunks_productive} productive) · {tokens_total} tokens"
         )
-        _record_pipeline_stats(args, stats)
+        _record_pipeline_stats(stats)
 
         _rebuild_aggregate(args, conn)
         return 0
@@ -450,7 +450,7 @@ def _rebuild_aggregate(args: argparse.Namespace, conn: sqlite3.Connection) -> No
     )
 
 
-def _record_pipeline_stats(args, stats) -> None:
+def _record_pipeline_stats(stats) -> None:
     """Persist the run's distributions, and never fail the run over it.
 
     Same posture as `Recorder`: losing a measurement is strictly better than
@@ -520,7 +520,7 @@ class _NoOpProgress:
         del refresh
 
     def close(self) -> None:
-        pass
+        """Nothing to release: progress is plain printed lines, not a bar."""
 
 
 def _flush(

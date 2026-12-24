@@ -103,8 +103,8 @@ def build_kwic(text: str, start: int, end: int, radius: int) -> dict[str, str]:
         return {"kwic_left": "", "kwic_match": text, "kwic_right": ""}
 
     lo, hi, left, match, right = _window_bounds(text, start, end, radius)
-    left_sep = "" if left and left[-1] in ATTACHED_LEAD else " " if left else ""
-    right_sep = "" if right and right[0] in ATTACHED_TRAIL else " " if right else ""
+    left_sep = " " if left and left[-1] not in ATTACHED_LEAD else ""
+    right_sep = " " if right and right[0] not in ATTACHED_TRAIL else ""
     leading_ellipsis = "… " if lo > 0 else ""
     trailing_ellipsis = " …" if hi < len(text) else ""
     return {

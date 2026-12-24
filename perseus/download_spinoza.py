@@ -222,7 +222,6 @@ def _extract_ethica_pars(html: bytes, pars_n: int) -> list[tuple[str, str]]:
         # In a Prop or Appendix — append all prose to current chunk.
         if state in ("P", "App"):
             current_body.append(p)
-            continue
 
         # OUT of any tracked state — drop (front-matter / nav / page
         # numbers / editorial apparatus).

@@ -328,14 +328,13 @@ def work_range(conn: sqlite3.Connection, work_id: str, query: dict[str, str]) ->
 
     if around:
         focus_row = conn.execute(
-            "SELECT work_id, lang, ord, edition_id, translation_id "
+            "SELECT work_id, ord, edition_id, translation_id "
             "FROM chunks_full WHERE chunk_id=?",
             (around,),
         ).fetchone()
         if focus_row is None:
             raise NotFoundError("unknown chunk_id")
         resolved_work_id = focus_row["work_id"]
-        lang = focus_row["lang"]
         edition_id, translation_id = focus_row["edition_id"], focus_row["translation_id"]
         pos = conn.execute(
             "SELECT COUNT(*) FROM chunks_full "

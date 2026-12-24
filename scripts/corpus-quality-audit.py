@@ -338,7 +338,6 @@ def audit(
     conn: sqlite3.Connection,
     *,
     sample_size: int = 5,
-    min_total: int = 1,
 ) -> dict[str, dict]:
     """Return ``{author: {signal: (count, [(chunk_id, snippet), ...])}}``.
 
@@ -457,13 +456,18 @@ def render_chunk_count_section(
         out.append("All corpora with manifest `expected_chunks` are within range.\n")
         return "\n".join(out)
 
-    out.append(
+    summary = (
         f"**{len(bad)}** corpus/corpora outside manifest "
         "`expected_chunks` bounds (would also fail "
         "`check_author_ingest --all --db`).\n\n"
     )
-    out.append("| Corpus | Count | Min | Max | Status |")
-    out.append("|---|---:|---:|---:|---|")
+    out.extend(
+        (
+            summary,
+            "| Corpus | Count | Min | Max | Status |",
+            "|---|---:|---:|---:|---|",
+        )
+    )
     for corpus_id, count, lo, hi, status in bad:
         out.append(f"| {corpus_id} | {count:,} | {lo:,} | {hi:,} | {status} |")
     out.append("")
@@ -511,9 +515,7 @@ def render_report(
             n = sigs.get(s, (0, []))[0]
             cells.append(_fmt(n))
         out.append("| " + " | ".join(cells) + " |")
-    out.append("")
-
-    out.append("## Triage\n")
+    out.extend(("", "## Triage\n"))
     out.append(
         "Some signals fire on legitimate content — `long_s_misread` "
         "over-fires on English texts (real words like *affirmation*, "

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import ClassVar
 
 from ._base import BaseScriptureCiteRule
 
@@ -252,9 +253,9 @@ class ScriptureCiteRuleEn(BaseScriptureCiteRule):
     target_author: str = "King James Bible"
     langs: tuple[str, ...] = ("eng",)
 
-    lexicon = _LEXICON_EN
-    cite_re = _CITE_RE_EN
-    ambiguous_bare = _AMBIGUOUS_BARE_EN
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_EN
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_EN
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE_EN
 
 
 # Roman-numeral-chapter cites — "Gen. xiii. 5." (Locke), "Matth. xviii.
@@ -291,6 +292,6 @@ class ScriptureCiteRuleEnRoman(BaseScriptureCiteRule):
     target_author: str = "King James Bible"
     langs: tuple[str, ...] = ("eng",)
 
-    lexicon = _LEXICON_EN
-    cite_re = _CITE_RE_EN_ROMAN
-    ambiguous_bare = _AMBIGUOUS_BARE_EN
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_EN
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_EN_ROMAN
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE_EN

@@ -119,7 +119,7 @@ def open_sqlite(
     *,
     foreign_keys: bool = True,
     check_same_thread: bool = True,
-    post_open: object | None = None,
+    post_open: Callable[[sqlite3.Connection], object] | None = None,
 ) -> sqlite3.Connection:
     """Open a SQLite file, apply ``schema``, optionally run ``post_open``.
 

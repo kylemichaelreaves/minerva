@@ -186,13 +186,11 @@ def main(db_path: Path) -> int:
         n_pairs = len(rows)
         n_inserted = 0
         n_skipped = 0
-        n_self = 0
 
         for t_chunk, t_work, t_section, s_chunk, s_work, s_section in rows:
             if t_chunk == s_chunk:
                 # Same-chunk-self-pair shouldn't happen (different
                 # authors), but guard anyway.
-                n_self += 1
                 continue
             if (t_chunk, s_chunk) in existing:
                 n_skipped += 1
