@@ -9,8 +9,13 @@ Always snapshot before any operation that mutates `data/index.sqlite` or
 that you cannot trivially undo:
 
 ```sh
-scripts/snapshot-db.sh pre-<short-reason>
+direnv exec . scripts/snapshot-db.sh pre-<short-reason> && <the operation>
 ```
+
+Keep the `&&`. The script exits 0 only once the snapshot is in S3 (#1080), so a
+failure means the operation must not run. `direnv exec .` supplies the bucket
+and the encryption key; without them it stops before copying anything. A run
+takes about 4 minutes.
 
 Writes `data/snapshots/<timestamp>-<reason>/` with copies of `index.sqlite`,
 the satellite databases, and `chunks.jsonl` (when present). Required before:
@@ -28,76 +33,75 @@ it, still wins, and the snapshot does not follow those.
 The auto-snapshot inside `cmd_index` is a fallback; the manual snapshot
 from pre-flight is the primary recovery point.
 
-Rotation keeps the 5 most recent (`MINERVA_SNAPSHOT_KEEP`) and `rm -rf`s the
-rest — ~8.8 GB each, irreversibly. It names every directory it removes, with
-its reason tag, before removing it; read that output.
+### Local copies
 
-**Protect a snapshot you have written down somewhere.** A baseline cited in an
-issue, a PR, or a plan is exactly the kind that a later unrelated run will
-evict, because rotation sorts on timestamp and knows nothing about value:
+One snapshot stays on this machine (`MINERVA_SNAPSHOT_KEEP`, default 1), for a
+quick rollback or a before/after comparison. An older one is deleted only when
+its complete copy is in S3; any other is kept and named in the output, with the
+command that pushes it.
+
+Several sessions share `data/snapshots/`, so another session's run can delete
+the copy you are comparing against. To hold one:
 
 ```sh
 touch data/snapshots/20260911T201736Z-before-0035/KEEP
 ```
 
-A protected snapshot is never pruned and does not count against the keep
-budget, so protecting one does not silently shorten how far back the rest of
-the history reaches. It is also the one way this directory grows without
-bound — deliberately, since you named it.
+A held snapshot is never pruned and does not count against the keep budget.
+Each is ~11 GB, so remove the file when you are done.
 
-To see what rotation would do without writing anything:
+To see what a run would do, with nothing written and no AWS calls:
 
 ```sh
 MINERVA_SNAPSHOT_DRY_RUN=1 scripts/snapshot-db.sh check
 ```
 
+To work offline, `MINERVA_SNAPSHOT_LOCAL_ONLY=1` takes the snapshot without
+pushing it, and deletes nothing.
+
 ### Off-site copies
 
-With `MINERVA_SNAPSHOT_REMOTE` set in `.envrc` (see `.envrc.example`), rotation
-pushes each snapshot to S3 **before** pruning it: zstd-compressed (~3.7 GB for
-the ~11 GB index), with checksums, via `scripts/snapshot-offsite.sh`. If the
-push fails, the snapshot is kept locally, named in the output, and rotation
-moves on. The bucket (`minerva-snapshots-756678551734`, in
-kylereaves.infrastructure) keeps copies for three years. The upload user
-cannot delete anything. Design and measurements:
-[snapshot-offsite-backup-plan.md](snapshot-offsite-backup-plan.md).
+Every snapshot goes to S3 as part of being taken: zstd-compressed (~3.4 GB for
+the ~11 GB index), `age`-encrypted, with checksums, via
+`scripts/snapshot-offsite.sh`. The bucket is
+`minerva-snapshots-756678551734`, managed in kylereaves.infrastructure. The
+upload user cannot delete anything. Design:
+[2026-12-23-snapshot-push-first-design.md](superpowers/specs/2026-12-23-snapshot-push-first-design.md).
+Measurements: [snapshot-offsite-backup-plan.md](snapshot-offsite-backup-plan.md).
 
 ```sh
-scripts/snapshot-offsite.sh data/snapshots/<name>   # push one now (e.g. a KEEP baseline)
-scripts/snapshot-restore.sh --list                  # what is off-site
-scripts/snapshot-restore.sh <name>                  # → data/snapshots/<name>/, verified
+direnv exec . scripts/snapshot-offsite.sh data/snapshots/<name>  # retry a push
+direnv exec . scripts/snapshot-restore.sh --list                 # what is off-site
+direnv exec . scripts/snapshot-restore.sh <name>                 # → data/snapshots/<name>/, verified
 ```
 
 A restore takes ~3 min (download, decompress, checksums), plus ~2.5 min for the
 default `PRAGMA quick_check`. It never writes `data/index.sqlite`. To promote
-the restored copy, stop the server and copy it over by hand.
+the restored copy, stop the server and copy it over by hand. First `touch` a
+`KEEP` file in it: the snapshot you take before promoting it would otherwise
+prune it.
 
-**Encryption (#964).** With `MINERVA_SNAPSHOT_AGE_RECIPIENT` set, every file is
-`age`-encrypted after compression, so the provider cannot read
-`conversations.sqlite`. The private key is in the operator's password manager,
-never in the repo or `.envrc`. Restore asks for it before downloading and
-checks it against the copy's recipient:
+**Encryption (#964).** The provider cannot read `conversations.sqlite`: every
+file is encrypted to `MINERVA_SNAPSHOT_AGE_RECIPIENT`, which `snapshot-db.sh`
+requires, and so does a push by hand. The private key is in the operator's password manager, never in the
+repo or `.envrc`. Restore asks for it before downloading and checks it against
+the copy's recipient:
 
 ```sh
-op read 'op://<vault>/<item>/<field>' | scripts/snapshot-restore.sh <name>
-op document get <title> | scripts/snapshot-restore.sh <name>   # key stored as a document
-scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
+op read 'op://<vault>/<item>/<field>' | direnv exec . scripts/snapshot-restore.sh <name>
+op document get <title> | direnv exec . scripts/snapshot-restore.sh <name>   # key stored as a document
+direnv exec . scripts/snapshot-restore.sh <name>        # or paste it at the hidden prompt
 ```
 
-Lose the private key and every encrypted copy is unreadable. Copies pushed
-before encryption was turned on stay plaintext until they expire.
+Lose the private key and every encrypted copy is unreadable.
 
-**Staleness (#966).** Each real `snapshot-db.sh` run ends by checking when the
-newest complete copy was uploaded, and warns past `MINERVA_SNAPSHOT_STALE_DAYS`
-(default 90). Uploads only happen when rotation prunes, so after a quiet
-spell the fix is to push the snapshot just taken. The command is in the
-warning. A listing failure (expired key, network) warns too. Neither stops the
-snapshot.
-
-**Switched off by accident (#969).** Once that check has found a complete copy,
-`data/snapshots/.offsite-remote` records the remote's name. If
-`MINERVA_SNAPSHOT_REMOTE` later goes missing, every run warns until you restore
-it. Delete the file to stop off-site copies on purpose.
+**Cost.** S3 is meant to keep every snapshot, so the bill only grows: about 1.4
+cents a month for each one. Every run prints the total, and warns past
+`MINERVA_SNAPSHOT_COST_WARN` (default $5 a month, about 370 snapshots). To bring
+the cost down, add an `expiration` to the bucket's lifecycle rule in
+kylereaves.infrastructure. Glacier Instant Retrieval bills each object for at
+least 90 days, so an age limit under 90 days saves nothing extra. An age limit
+also empties the bucket if no snapshot is taken for that long.
 
 ## never-cp-a-sqlite-database
 

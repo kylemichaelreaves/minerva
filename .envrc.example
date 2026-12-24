@@ -34,9 +34,10 @@ if command -v gh >/dev/null 2>&1; then
   fi
 fi
 
-# Off-site DB snapshots (optional). With these set, scripts/snapshot-db.sh
-# pushes each snapshot to S3 before rotation prunes it, and
-# scripts/snapshot-restore.sh can bring one back. The profile is the
+# Off-site DB snapshots. scripts/snapshot-db.sh pushes each snapshot to S3 as it
+# takes it, and refuses to run without the remote and the age recipient below
+# (or MINERVA_SNAPSHOT_LOCAL_ONLY=1, to work offline).
+# scripts/snapshot-restore.sh brings one back. The profile is the
 # minerva-snapshot-backup IAM user's key in ~/.aws/credentials. Never a root or
 # work profile. See docs/MEMORY.md#snapshot-before-destructive-ops.
 # export MINERVA_SNAPSHOT_REMOTE=s3://minerva-snapshots-756678551734/snapshots
@@ -46,5 +47,5 @@ fi
 # run `age-keygen` (prints a new keypair, writes nothing), save its whole
 # output in the password manager, and paste the `# public key:` value here.
 # export MINERVA_SNAPSHOT_AGE_RECIPIENT=age1...
-# Warn when the newest off-site copy is older than this many days (#966).
-# export MINERVA_SNAPSHOT_STALE_DAYS=90
+# Warn when the copies in S3 cost more than this many dollars a month (#1080).
+# export MINERVA_SNAPSHOT_COST_WARN=5

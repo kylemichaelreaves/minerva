@@ -230,6 +230,8 @@ Corrections don't add to the backlog. They keep it honest.
 
 ## Destructive operations
 
-`scripts/snapshot-db.sh <reason>` before anything that mutates the DB.
+`direnv exec . scripts/snapshot-db.sh <reason> && <command>` for anything that
+mutates the DB. It pushes the snapshot to S3 before it returns, so a non-zero
+exit means there is no safe copy and the command must not run (#1080).
 See [docs/MEMORY.md](docs/MEMORY.md) for the operator rules — re-ingest
 wipes derived tables unless the documented preservation paths are used.

@@ -1,5 +1,5 @@
 """Off-site snapshot copies: `scripts/snapshot-offsite.sh`, `scripts/snapshot-restore.sh`
-and the push-before-prune hook in `scripts/snapshot-db.sh` (#962).
+and the push in `scripts/snapshot-db.sh` (#962, #1080).
 
 The `aws` CLI is replaced by `tests/fixtures/fake_aws.py`, which stores
 "S3" objects under a temp directory. What these tests cover is the scripts'
@@ -15,20 +15,15 @@ import os
 import shutil
 import sqlite3
 import subprocess
-import sys
-import time
 from pathlib import Path
 
 import pytest
+from snapshot_env import FAKE_PUBLIC, REMOTE, make_env, mark_uploaded, remote_dir
 
 REPO = Path(__file__).resolve().parents[1]
 OFFSITE = REPO / "scripts" / "snapshot-offsite.sh"
 RESTORE = REPO / "scripts" / "snapshot-restore.sh"
 SNAPSHOT_DB = REPO / "scripts" / "snapshot-db.sh"
-FAKE_AWS = REPO / "tests" / "fixtures" / "fake_aws.py"
-FAKE_AGE = REPO / "tests" / "fixtures" / "fake_age.py"
-
-REMOTE = "s3://bucket/snapshots"
 NAME = "20260101T000000Z-pre-alpha"
 
 pytestmark = pytest.mark.skipif(
@@ -39,25 +34,20 @@ pytestmark = pytest.mark.skipif(
 
 @pytest.fixture
 def env(tmp_path: Path) -> dict[str, str]:
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    aws = bin_dir / "aws"
-    aws.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AWS}" "$@"\n')
-    aws.chmod(0o755)
-    for tool in ("age", "age-keygen"):
-        w = bin_dir / tool
-        w.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_AGE}" {tool} "$@"\n')
-        w.chmod(0o755)
-    data = tmp_path / "data"
-    data.mkdir()
+    """For the upload and restore scripts, whose tests mostly read the payload,
+    so they opt in to an unencrypted push."""
+
+    return {**make_env(tmp_path), "MINERVA_SNAPSHOT_PLAINTEXT": "1"}
+
+
+@pytest.fixture
+def db_env(env) -> dict[str, str]:
+    """For `snapshot-db.sh`, which refuses to push unencrypted."""
+
     return {
-        "PATH": f"{bin_dir}:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin",
-        "HOME": str(tmp_path),
-        "TMPDIR": str(tmp_path),
-        "FAKE_S3_ROOT": str(tmp_path / "s3"),
-        "MINERVA_DATA_DIR": str(data),
-        "MINERVA_SNAPSHOT_REMOTE": REMOTE,
-        "MINERVA_SNAPSHOT_AWS_PROFILE": "minerva-backup",
+        **env,
+        "MINERVA_SNAPSHOT_AGE_RECIPIENT": FAKE_PUBLIC,
+        "MINERVA_SNAPSHOT_PLAINTEXT": "",
     }
 
 
@@ -87,7 +77,7 @@ def _run(script: Path, *args: str, env: dict[str, str], ok: bool = True, **extra
 
 
 def _remote(env: dict[str, str], name: str = NAME) -> Path:
-    return Path(env["FAKE_S3_ROOT"]) / "bucket" / "snapshots" / name
+    return remote_dir(env, name)
 
 
 def _calls(env: dict[str, str]) -> list[str]:
@@ -127,6 +117,17 @@ def test_upload_writes_the_completion_marker_last(env) -> None:
     cps = [c for c in _calls(env) if " s3 cp " in f" {c} "]
     assert cps[-1].split()[-1].endswith("/OFFSITE.txt")
     assert all("OFFSITE.txt" not in c.split()[-1] for c in cps[:-1])
+
+
+def test_snapshot_files_go_to_glacier_ir_and_the_marker_does_not(env) -> None:
+    """Straight to the cheap class, not via 30 days at the Standard rate. The
+    marker is read on every restore, so it stays in Standard (#1080)."""
+
+    _run(OFFSITE, str(_snapshot(env)), env=env)
+    (upload,) = _recursive_cps(env)
+    assert "--storage-class GLACIER_IR" in upload
+    marker = [c for c in _calls(env) if c.endswith("/OFFSITE.txt") and " cp " in c]
+    assert marker and all("--storage-class" not in c for c in marker)
 
 
 def test_upload_uses_the_configured_profile(env) -> None:
@@ -231,47 +232,153 @@ def _live_db(env: dict[str, str]) -> None:
     conn.close()
 
 
-def test_rotation_pushes_a_snapshot_off_site_before_pruning_it(env) -> None:
-    _live_db(env)
-    _snapshot(env)
-    _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1")
-
-    assert (_remote(env) / "OFFSITE.txt").is_file()
-    assert not (Path(env["MINERVA_DATA_DIR"]) / "snapshots" / NAME).exists()
+def _names(env: dict[str, str]) -> set[str]:
+    return {p.name for p in (Path(env["MINERVA_DATA_DIR"]) / "snapshots").iterdir()}
 
 
-def test_rotation_keeps_the_local_copy_when_the_push_fails(env) -> None:
-    """The point of the hook: a failed upload must not cost the only copy."""
-
-    _live_db(env)
-    _snapshot(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1", FAKE_AWS_FAIL_ON=NAME)
-
-    assert (Path(env["MINERVA_DATA_DIR"]) / "snapshots" / NAME / "index.sqlite").is_file()
-    assert "kept" in res.stderr and NAME in res.stderr
+# --- snapshot-db.sh pushes first (#1080) -------------------------------------
 
 
-def test_rotation_without_a_remote_prunes_as_before(env) -> None:
-    _live_db(env)
-    _snapshot(env)
-    _run(
-        SNAPSHOT_DB,
-        "pre-beta",
-        env={**env, "MINERVA_SNAPSHOT_REMOTE": ""},
-        MINERVA_SNAPSHOT_KEEP="1",
-    )
-    assert not (Path(env["MINERVA_DATA_DIR"]) / "snapshots" / NAME).exists()
-    assert _calls(env) == []
+def test_a_snapshot_is_in_s3_when_the_script_succeeds(db_env) -> None:
+    _live_db(db_env)
+    snap = Path(_run(SNAPSHOT_DB, "pre-beta", env=db_env).stdout.strip())
+    assert (snap / "index.sqlite").is_file()
+    assert (_remote(db_env, snap.name) / "OFFSITE.txt").is_file()
+    assert (_remote(db_env, snap.name) / "index.sqlite.zst.age").is_file()
 
 
-def test_dry_run_says_it_would_push_first(env) -> None:
-    _live_db(env)
-    _snapshot(env)
-    res = _run(
-        SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1", MINERVA_SNAPSHOT_DRY_RUN="1"
-    )
-    assert "off-site" in res.stderr
-    assert _calls(env) == []
+def test_a_failed_push_fails_the_run_and_deletes_nothing(db_env) -> None:
+    """The caller must not go on to change the database, and nothing on stdout
+    may look like a finished snapshot."""
+
+    _live_db(db_env)
+    _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False, FAKE_AWS_FAIL_ON="pre-beta")
+    assert res.returncode != 0
+    assert res.stdout == ""
+    assert "scripts/snapshot-offsite.sh" in res.stderr
+    assert NAME in _names(db_env) and len(_names(db_env)) == 2
+
+
+@pytest.mark.parametrize(
+    ("var", "value"),
+    [
+        ("MINERVA_SNAPSHOT_REMOTE", ""),
+        ("MINERVA_SNAPSHOT_REMOTE", "bucket/snapshots"),
+        ("MINERVA_SNAPSHOT_AGE_RECIPIENT", ""),
+        ("MINERVA_SNAPSHOT_AGE_RECIPIENT", "ssh-ed25519 AAAA"),
+    ],
+)
+def test_bad_settings_fail_before_anything_is_written(db_env, var, value) -> None:
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env={**db_env, var: value}, ok=False)
+    assert res.returncode != 0
+    assert var in res.stderr and "direnv exec ." in res.stderr
+    assert not (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots").exists()
+
+
+def test_a_missing_tool_fails_before_anything_is_written(db_env, tmp_path: Path) -> None:
+    """Copying the database takes a minute. Find out about `aws` before that."""
+
+    _live_db(db_env)
+    few = tmp_path / "few"
+    few.mkdir()
+    tools = "bash dirname tr sed ls sort head date mkdir cp cat hostname sqlite3"
+    for tool in tools.split():
+        found = shutil.which(tool, path="/usr/bin:/bin")
+        assert found, tool
+        (few / tool).symlink_to(found)
+    res = _run(SNAPSHOT_DB, "pre-beta", env={**db_env, "PATH": str(few)}, ok=False)
+    assert res.returncode != 0
+    assert "aws not found on PATH" in res.stderr
+    assert not (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots").exists()
+
+
+def test_only_snapshots_with_a_marker_are_deleted(db_env) -> None:
+    _live_db(db_env)
+    for name in (NAME, "20260102T000000Z-pre-unpushed"):
+        _snapshot(db_env, name)
+    mark_uploaded(db_env, NAME)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert NAME not in _names(db_env)
+    assert "20260102T000000Z-pre-unpushed" in _names(db_env)
+    assert "snapshot-offsite.sh" in res.stderr and "pre-unpushed" in res.stderr
+
+
+def test_a_marker_lookalike_does_not_allow_deletion(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    _remote(db_env).mkdir(parents=True)
+    (_remote(db_env) / "OFFSITE.txt.bak").write_text("stale")
+    _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert NAME in _names(db_env)
+
+
+def test_an_interrupted_snapshot_is_called_incomplete(db_env) -> None:
+    """`manifest.txt` is written last, so a directory without one is half a
+    copy. Suggesting a push would put a truncated database in S3 for good."""
+
+    _live_db(db_env)
+    (_snapshot(db_env) / "manifest.txt").unlink()
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert NAME in _names(db_env)
+    line = next(x for x in res.stderr.splitlines() if NAME in x)
+    assert "incomplete" in line and "snapshot-offsite.sh" not in line
+
+
+def test_a_failed_listing_after_the_push_deletes_nothing(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, FAKE_AWS_LS_RECURSIVE_FAIL="1")
+    assert "could not list" in res.stderr
+    assert NAME in _names(db_env)
+
+
+def test_a_trailing_slash_on_the_remote_still_matches(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    _run(SNAPSHOT_DB, "pre-beta", env={**db_env, "MINERVA_SNAPSHOT_REMOTE": REMOTE + "/"})
+    assert NAME not in _names(db_env)
+
+
+def test_a_newer_snapshot_from_another_session_is_left_alone(db_env) -> None:
+    """Sessions share the directory. One that finishes its push late must not
+    delete a snapshot taken after its own."""
+
+    _live_db(db_env)
+    later = "29990101T000000Z-pre-other-session"
+    _snapshot(db_env, later)
+    mark_uploaded(db_env, later)
+    mine = Path(_run(SNAPSHOT_DB, "pre-beta", env=db_env).stdout.strip())
+    assert _names(db_env) == {later, mine.name}
+
+
+def test_local_only_neither_pushes_nor_deletes(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_LOCAL_ONLY="1")
+    assert len(_names(db_env)) == 2
+    assert _calls(db_env) == []
+
+
+def test_dry_run_says_what_it_would_push(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_DRY_RUN="1")
+    assert f"would push the new snapshot to {REMOTE}" in res.stderr
+    assert NAME in res.stderr
+    assert _calls(db_env) == []
+
+
+def test_dry_run_names_a_setting_that_would_stop_a_real_run(db_env) -> None:
+    _live_db(db_env)
+    env = {**db_env, "MINERVA_SNAPSHOT_REMOTE": ""}
+    res = _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_DRY_RUN="1")
+    assert "would fail" in res.stderr and "MINERVA_SNAPSHOT_REMOTE" in res.stderr
 
 
 # --- review findings on PR #965 -------------------------------------------
@@ -306,11 +413,12 @@ def test_a_listing_error_is_not_read_as_not_uploaded(env) -> None:
     assert not any(" s3 cp " in f" {c} " for c in _calls(env))
 
 
-def test_rotation_keeps_the_local_copy_when_the_remote_cannot_be_listed(env) -> None:
-    _live_db(env)
-    _snapshot(env)
-    _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1", FAKE_AWS_LS_FAIL="1")
-    assert (Path(env["MINERVA_DATA_DIR"]) / "snapshots" / NAME / "index.sqlite").is_file()
+def test_a_remote_that_cannot_be_listed_fails_the_run_and_deletes_nothing(db_env) -> None:
+    _live_db(db_env)
+    _snapshot(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False, FAKE_AWS_LS_FAIL="1")
+    assert res.returncode != 0
+    assert (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots" / NAME / "index.sqlite").is_file()
 
 
 def test_restore_rejects_a_file_not_in_the_checksums(env, tmp_path: Path) -> None:
@@ -345,7 +453,6 @@ def test_restore_refuses_a_destination_filled_during_the_download(env, tmp_path:
 # --- client-side encryption (#964) ------------------------------------------
 
 FAKE_SECRET = "AGE-SECRET-KEY-1TESTKEY"
-FAKE_PUBLIC = "age1testkey"
 
 
 def _encrypted_push(env: dict[str, str]) -> Path:
@@ -482,113 +589,115 @@ def test_real_age_round_trip(env, tmp_path: Path) -> None:
         assert (dest / f).read_bytes() == (snap / f).read_bytes(), f
 
 
-# --- off-site staleness warning (#966) ---------------------------------------
-
-DAY = 86400
+# --- review findings on #1080 ------------------------------------------------
 
 
-def _age_upload(env: dict[str, str], days: int) -> None:
-    then = time.time() - days * DAY
-    for p in _remote(env).iterdir():
-        os.utime(p, (then, then))
+def test_an_upload_without_a_recipient_is_refused(env) -> None:
+    """This script is the documented retry. An unencrypted push here would be
+    marked complete, and nothing on this machine can delete it."""
+
+    res = _run(OFFSITE, str(_snapshot(env)), env=env, ok=False, MINERVA_SNAPSHOT_PLAINTEXT="")
+    assert res.returncode != 0
+    assert "MINERVA_SNAPSHOT_AGE_RECIPIENT" in res.stderr
+    assert not _remote(env).exists()
 
 
-def test_no_warning_when_the_newest_copy_is_recent(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
-    assert "warning" not in res.stderr
+def test_an_incomplete_snapshot_is_not_uploaded(env) -> None:
+    """Uploaded, it would get a completion marker, and the next run would trust
+    that marker over the local copy."""
+
+    snap = _snapshot(env)
+    (snap / "manifest.txt").unlink()
+    res = _run(OFFSITE, str(snap), env=env, ok=False)
+    assert res.returncode != 0
+    assert "incomplete" in res.stderr
+    assert not _remote(env).exists()
 
 
-def test_warns_when_the_newest_copy_is_older_than_the_threshold(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    _age_upload(env, 100)
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
-    assert "over 90 days ago" in res.stderr
-    assert "scripts/snapshot-offsite.sh" in res.stderr and "pre-beta" in res.stderr
+def test_local_only_zero_means_off(db_env) -> None:
+    _live_db(db_env)
+    snap = Path(
+        _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_LOCAL_ONLY="0").stdout.strip()
+    )
+    assert (_remote(db_env, snap.name) / "OFFSITE.txt").is_file()
 
 
-def test_the_age_is_the_upload_time_not_the_snapshot_name(env) -> None:
-    """The first real copy was named 2026-10-08 and uploaded 71 days later.
-    Reading the name would warn while uploads are working."""
-
-    _run(OFFSITE, str(_snapshot(env, "20200101T000000Z-ancient")), env=env)
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
-    assert "warning" not in res.stderr
-
-
-def test_the_threshold_is_configurable(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    _age_upload(env, 100)
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_STALE_DAYS="200")
-    assert "warning" not in res.stderr
-
-
-def test_an_incomplete_copy_does_not_count(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    (_remote(env) / "OFFSITE.txt").unlink()
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env)
-    assert "no complete off-site copy" in res.stderr
-
-
-def test_a_listing_failure_warns_and_keeps_the_snapshot(env) -> None:
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env=env, FAKE_AWS_LS_FAIL="1")
-    assert "could not list" in res.stderr
+def test_dry_run_zero_means_off(db_env) -> None:
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_DRY_RUN="0")
     assert Path(res.stdout.strip(), "index.sqlite").is_file()
 
 
-# --- the remote variable goes missing (#969) ---------------------------------
+@pytest.mark.parametrize("var", ["MINERVA_SNAPSHOT_LOCAL_ONLY", "MINERVA_SNAPSHOT_DRY_RUN"])
+def test_an_unclear_switch_is_refused(db_env, var: str) -> None:
+    """Both switches make the script exit 0 without a copy in S3, so a guess
+    at what `false` means would be the wrong place to be lenient."""
+
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False, **{var: "false"})
+    assert res.returncode != 0
+    assert var in res.stderr
+    assert not (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots").exists()
 
 
-def _marker(env: dict[str, str]) -> Path:
-    return Path(env["MINERVA_DATA_DIR"]) / "snapshots" / ".offsite-remote"
+def test_two_runs_never_share_a_directory(db_env, tmp_path: Path) -> None:
+    """Same reason, same second. The second would find the first's marker,
+    skip its own upload and exit 0."""
+
+    _live_db(db_env)
+    clock = tmp_path / "bin" / "date"
+    clock.write_text("#!/bin/sh\necho 20260101T000000Z\n")
+    clock.chmod(0o755)
+    _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False)
+    assert res.returncode != 0
+    assert "already exists" in res.stderr
 
 
-def test_a_confirmed_copy_records_that_off_site_is_on(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    _live_db(env)
-    _run(SNAPSHOT_DB, "pre-beta", env=env)
-    assert _marker(env).read_text().strip() == REMOTE
+# --- the cost line (#1080) ---------------------------------------------------
 
 
-def test_warns_when_the_remote_variable_is_dropped_after_a_copy(env) -> None:
-    _run(OFFSITE, str(_snapshot(env)), env=env)
-    _live_db(env)
-    _run(SNAPSHOT_DB, "pre-beta", env=env)
-    before = len(_calls(env))
-    res = _run(SNAPSHOT_DB, "pre-gamma", env={**env, "MINERVA_SNAPSHOT_REMOTE": ""})
-    assert "MINERVA_SNAPSHOT_REMOTE is not set" in res.stderr
-    assert REMOTE in res.stderr, "names the value to put back"
-    assert str(_marker(env)) in res.stderr, "names the file that turns it off"
-    assert Path(res.stdout.strip(), "index.sqlite").is_file()
-    assert len(_calls(env)) == before, "no AWS calls without a remote"
+def _big_remote_file(env: dict[str, str], name: str, gib: int) -> None:
+    """Sparse, so it costs no disk. The fake reports st_size."""
+
+    d = _remote(env, name)
+    d.mkdir(parents=True, exist_ok=True)
+    with (d / "index.sqlite.zst.age").open("wb") as f:
+        f.truncate(gib * 2**30)
 
 
-def test_no_warning_where_off_site_was_never_on(env) -> None:
-    _live_db(env)
-    res = _run(SNAPSHOT_DB, "pre-beta", env={**env, "MINERVA_SNAPSHOT_REMOTE": ""})
+def test_a_run_reports_count_size_and_cost(db_env) -> None:
+    """A half-uploaded copy is billed but cannot be restored, so it counts
+    toward the size and not the number of snapshots."""
+
+    _live_db(db_env)
+    _big_remote_file(db_env, NAME, 100)
+    mark_uploaded(db_env, NAME)
+    _big_remote_file(db_env, "20260102T000000Z-pre-partial", 100)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert "off-site: 2 snapshots, 200 GB, about $0.80/month" in res.stderr
     assert "warning" not in res.stderr
-    assert not _marker(env).exists()
 
 
-@pytest.mark.parametrize("extra", [{}, {"FAKE_AWS_LS_FAIL": "1"}])
-def test_an_unconfirmed_remote_is_not_recorded(env, extra: dict[str, str]) -> None:
-    """An empty bucket or a failed listing proves nothing was ever copied."""
+def test_a_cost_past_the_threshold_warns(db_env) -> None:
+    _live_db(db_env)
+    _big_remote_file(db_env, NAME, 100)
+    mark_uploaded(db_env, NAME)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_COST_WARN="0.25")
+    assert "warning: off-site: 2 snapshots" in res.stderr
+    assert "MINERVA_SNAPSHOT_COST_WARN" in res.stderr
 
-    _live_db(env)
-    _run(SNAPSHOT_DB, "pre-beta", env=env, **extra)
-    assert not _marker(env).exists()
+
+def test_a_bad_cost_threshold_falls_back_to_five(db_env) -> None:
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_COST_WARN="lots")
+    assert "MINERVA_SNAPSHOT_COST_WARN='lots'" in res.stderr and "using 5" in res.stderr
 
 
 # --- transfer progress for manual runs ---------------------------------------
 #
 # aws's progress bar shows only when stdout is a terminal and the caller is not
-# snapshot-db.sh's rotation. The fake logs every argv, so the tests read the
+# snapshot-db.sh. The fake logs every argv, so the tests read the
 # flag off the recursive `cp` instead of parsing a progress bar.
 
 
@@ -651,12 +760,11 @@ def test_quiet_overrides_a_terminal(env) -> None:
     assert "--only-show-errors" in upload
 
 
-def test_rotation_pushes_quietly_even_on_a_terminal(env) -> None:
-    _live_db(env)
-    _snapshot(env)
-    _run_on_a_tty(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_KEEP="1")
+def test_snapshot_db_pushes_quietly_even_on_a_terminal(db_env) -> None:
+    _live_db(db_env)
+    _run_on_a_tty(SNAPSHOT_DB, "pre-beta", env=db_env)
 
-    (upload,) = _recursive_cps(env)
+    (upload,) = _recursive_cps(db_env)
     assert "--only-show-errors" in upload
 
 
