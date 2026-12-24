@@ -113,7 +113,8 @@ fi
 describe_snapshot() {
     local name="$1" reason=""
     if [[ -f "$snapshot_root/$name/manifest.txt" ]]; then
-        reason=$(sed -n 's/^reason: //p' "$snapshot_root/$name/manifest.txt" | head -1)
+        # Another run may prune the directory between the check and the read.
+        reason=$(sed -n 's/^reason: //p' "$snapshot_root/$name/manifest.txt" 2>/dev/null | head -1) || true
     fi
     if [[ -n "$reason" ]]; then
         printf '%s  (reason: %s)' "$name" "$reason"
@@ -150,10 +151,11 @@ fi
 # On only for `1`; empty and `0` are off. Both switches make the script exit 0
 # without a copy in S3, so anything else is refused rather than guessed at.
 check_switch() {
-    case "${2:-}" in
+    local name="$1" value="${2:-}"
+    case "$value" in
         "" | 0 | 1) ;;
         *)
-            echo "error: $1='$2' is not 0 or 1. No snapshot was taken." >&2
+            echo "error: $name='$value' is not 0 or 1. No snapshot was taken." >&2
             exit 1
             ;;
     esac
@@ -242,6 +244,14 @@ if ! mkdir "$snapshot_dir" 2>/dev/null; then
     exit 1
 fi
 
+# A copy that stops partway, on a full disk say, can leave 11 GB behind.
+report_incomplete_copy() {
+    echo "error: the copy did not finish. No snapshot was taken." >&2
+    echo "  $snapshot_dir is incomplete ($(du -sh "$snapshot_dir" 2>/dev/null | cut -f1))." >&2
+    echo "  Delete it with: rm -rf \"$snapshot_dir\"" >&2
+}
+trap report_incomplete_copy EXIT
+
 # WAL-safe copy via the backup API (see header). Fallback for hosts
 # without the sqlite3 CLI: copy main + -wal + -shm together — only
 # consistent if nothing is writing, hence the loud warning.
@@ -300,6 +310,7 @@ fi
         echo "chunks_count: ${chunks:-unknown}"
     fi
 } > "$snapshot_dir/manifest.txt"
+trap - EXIT
 
 if [[ "$local_only" == 1 ]]; then
     echo "local only: $snapshot_name was NOT pushed off-site, and nothing was pruned." >&2
@@ -330,7 +341,8 @@ remote_path="${remote#s3://}"
 remote_prefix="${remote_path#*/}"
 # Exact key: a lookalike such as OFFSITE.txt.bak must not pass for the marker.
 is_offsite() {
-    awk -v key="$remote_prefix/$1/OFFSITE.txt" \
+    local name="$1"
+    awk -v key="$remote_prefix/$name/OFFSITE.txt" \
         '$4 == key { found = 1 } END { exit !found }' <<<"$offsite_listing"
 }
 

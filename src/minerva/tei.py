@@ -97,6 +97,10 @@ class Chunk:
     # .title_local by the store; NOT part of the chunk_id hash (display
     # metadata only). See authors/plato_titles.py.
     title_local: str | None = None
+    # Who wrote this apparatus chunk, when the source says it was not the
+    # edition's translator or editor (#1077). `attribute_chunk` prefers it.
+    # NOT part of the chunk_id hash.
+    note_author: str | None = None
 
     def __post_init__(self) -> None:
         # Runs on `dataclasses.replace` too, so the typing post-passes are

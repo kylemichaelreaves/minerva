@@ -127,7 +127,8 @@ def test_snapshot_files_go_to_glacier_ir_and_the_marker_does_not(env) -> None:
     (upload,) = _recursive_cps(env)
     assert "--storage-class GLACIER_IR" in upload
     marker = [c for c in _calls(env) if c.endswith("/OFFSITE.txt") and " cp " in c]
-    assert marker and all("--storage-class" not in c for c in marker)
+    assert marker
+    assert all("--storage-class" not in c for c in marker)
 
 
 def test_upload_uses_the_configured_profile(env) -> None:
@@ -258,7 +259,8 @@ def test_a_failed_push_fails_the_run_and_deletes_nothing(db_env) -> None:
     assert res.returncode != 0
     assert res.stdout == ""
     assert "scripts/snapshot-offsite.sh" in res.stderr
-    assert NAME in _names(db_env) and len(_names(db_env)) == 2
+    assert NAME in _names(db_env)
+    assert len(_names(db_env)) == 2
 
 
 @pytest.mark.parametrize(
@@ -274,7 +276,8 @@ def test_bad_settings_fail_before_anything_is_written(db_env, var, value) -> Non
     _live_db(db_env)
     res = _run(SNAPSHOT_DB, "pre-beta", env={**db_env, var: value}, ok=False)
     assert res.returncode != 0
-    assert var in res.stderr and "direnv exec ." in res.stderr
+    assert var in res.stderr
+    assert "direnv exec ." in res.stderr
     assert not (Path(db_env["MINERVA_DATA_DIR"]) / "snapshots").exists()
 
 
@@ -303,7 +306,8 @@ def test_only_snapshots_with_a_marker_are_deleted(db_env) -> None:
     res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
     assert NAME not in _names(db_env)
     assert "20260102T000000Z-pre-unpushed" in _names(db_env)
-    assert "snapshot-offsite.sh" in res.stderr and "pre-unpushed" in res.stderr
+    assert "snapshot-offsite.sh" in res.stderr
+    assert "pre-unpushed" in res.stderr
 
 
 def test_a_marker_lookalike_does_not_allow_deletion(db_env) -> None:
@@ -324,7 +328,56 @@ def test_an_interrupted_snapshot_is_called_incomplete(db_env) -> None:
     res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
     assert NAME in _names(db_env)
     line = next(x for x in res.stderr.splitlines() if NAME in x)
-    assert "incomplete" in line and "snapshot-offsite.sh" not in line
+    assert "incomplete" in line
+    assert "snapshot-offsite.sh" not in line
+
+
+def test_a_failed_copy_names_the_directory_it_leaves(db_env) -> None:
+    """It can hold up to 11 GB, and only a later run would have named it."""
+
+    (Path(db_env["MINERVA_DATA_DIR"]) / "index.sqlite").write_bytes(b"not a database" * 999)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False)
+    assert res.returncode != 0
+    assert res.stdout == ""
+    (left,) = _names(db_env)
+    line = next(x for x in res.stderr.splitlines() if left in x)
+    assert "incomplete" in line
+    assert "rm -rf" in res.stderr
+
+
+def test_a_finished_copy_is_not_called_incomplete(db_env) -> None:
+    """The push fails after the copy is whole, which has its own message."""
+
+    _live_db(db_env)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, ok=False, FAKE_AWS_FAIL_ON="pre-beta")
+    assert "push FAILED" in res.stderr
+    assert "incomplete" not in res.stderr
+
+
+def test_a_keep_file_added_during_the_push_counts(db_env) -> None:
+    """The push takes minutes, so the scan for KEEP comes after it."""
+
+    _live_db(db_env)
+    old = _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    _run(SNAPSHOT_DB, "pre-beta", env=db_env, FAKE_AWS_TOUCH=str(old / "KEEP"))
+    assert NAME in _names(db_env)
+
+
+def test_a_snapshot_another_run_just_pruned_prints_no_error(db_env, tmp_path: Path) -> None:
+    """The other run deletes it between the check for its manifest and the read."""
+
+    _live_db(db_env)
+    old = _snapshot(db_env)
+    mark_uploaded(db_env, NAME)
+    sed = tmp_path / "bin" / "sed"
+    sed.write_text(
+        f'#!/bin/sh\ncase "$*" in *manifest.txt*) rm -rf "{old}" ;; esac\nexec /usr/bin/sed "$@"\n'
+    )
+    sed.chmod(0o755)
+    res = _run(SNAPSHOT_DB, "pre-beta", env=db_env)
+    assert f"pruning {NAME}; S3 has it" in res.stderr
+    assert "No such file" not in res.stderr
 
 
 def test_a_failed_listing_after_the_push_deletes_nothing(db_env) -> None:
@@ -378,7 +431,8 @@ def test_dry_run_names_a_setting_that_would_stop_a_real_run(db_env) -> None:
     _live_db(db_env)
     env = {**db_env, "MINERVA_SNAPSHOT_REMOTE": ""}
     res = _run(SNAPSHOT_DB, "pre-beta", env=env, MINERVA_SNAPSHOT_DRY_RUN="1")
-    assert "would fail" in res.stderr and "MINERVA_SNAPSHOT_REMOTE" in res.stderr
+    assert "would fail" in res.stderr
+    assert "MINERVA_SNAPSHOT_REMOTE" in res.stderr
 
 
 # --- review findings on PR #965 -------------------------------------------
@@ -689,9 +743,14 @@ def test_a_cost_past_the_threshold_warns(db_env) -> None:
 
 
 def test_a_bad_cost_threshold_falls_back_to_five(db_env) -> None:
+    """1,400 GB cost $5.60, so a fallback of six would stay silent."""
+
     _live_db(db_env)
+    _big_remote_file(db_env, NAME, 1400)
     res = _run(SNAPSHOT_DB, "pre-beta", env=db_env, MINERVA_SNAPSHOT_COST_WARN="lots")
-    assert "MINERVA_SNAPSHOT_COST_WARN='lots'" in res.stderr and "using 5" in res.stderr
+    assert "MINERVA_SNAPSHOT_COST_WARN='lots'" in res.stderr
+    assert "using 5" in res.stderr
+    assert "over MINERVA_SNAPSHOT_COST_WARN ($5)" in res.stderr
 
 
 # --- transfer progress for manual runs ---------------------------------------
@@ -702,17 +761,22 @@ def test_a_bad_cost_threshold_falls_back_to_five(db_env) -> None:
 
 
 def _run_on_a_tty(script: Path, *args: str, env: dict[str, str], **extra: str) -> None:
+    """Both streams, as in a real terminal: snapshot-db.sh sends the push's
+    stdout to its own stderr, so a pipe there hid the terminal from it."""
+
     import pty
     import threading
 
     leader, follower = pty.openpty()
 
+    seen: list[bytes] = []
+
     def drain() -> None:
         # Read the terminal side so a chatty script never blocks on a full
         # pty buffer. EOF arrives as OSError on macOS once the follower closes.
         try:
-            while os.read(leader, 4096):
-                pass
+            while data := os.read(leader, 4096):
+                seen.append(data)
         except OSError:
             pass
 
@@ -724,15 +788,14 @@ def _run_on_a_tty(script: Path, *args: str, env: dict[str, str], **extra: str) -
             env={**env, **extra},
             stdin=subprocess.DEVNULL,
             stdout=follower,
-            stderr=subprocess.PIPE,
-            text=True,
+            stderr=follower,
             timeout=120,
         )
     finally:
         os.close(follower)
         reader.join(timeout=5)
         os.close(leader)
-    assert res.returncode == 0, res.stderr
+    assert res.returncode == 0, b"".join(seen).decode(errors="replace")
 
 
 def _recursive_cps(env: dict[str, str]) -> list[str]:

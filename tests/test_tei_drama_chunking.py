@@ -25,6 +25,7 @@ This is the parser's first chunking test; it had none.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from pathlib import Path
 
@@ -411,3 +412,88 @@ def test_identical_footnotes_on_one_line_get_their_own_ids(tmp_path: Path) -> No
     chunks = list(source.iter_chunks(tmp_path))
     assert [c.text for c in chunks] == ["a line of verse", "Ibid.", "Ibid."]
     assert len({c.chunk_id for c in chunks}) == 3
+
+
+# ── A misprint and its correction (#1079) ───────────────────────────
+@pytest.mark.parametrize(
+    ("line", "text"),
+    [
+        # Alcestis 605, Heracles 360 and Iphigenia in Aulis 265.
+        (
+            "will be <choice><sic>blesed</sic><corr>blessed</corr></choice> indeed",
+            "will be blessed indeed",
+        ),
+        (
+            "his <choice><corr>yellow</corr> <sic>auburn</sic></choice> hair",
+            "his yellow hair",
+        ),
+        (
+            "and <choice><corr>Adrastos</corr><sic>his brother</sic></choice> was with him",
+            "and Adrastos was with him",
+        ),
+        # Oedipus at Colonus 801 and a note on Libation Bearers 695: no <choice>.
+        (
+            "μᾶλλον, <corr><add>ἐν</add><sic>ἐς</sic></corr> τῷ νῦν λόγῳ",
+            "μᾶλλον, ἐν τῷ νῦν λόγῳ",
+        ),
+        ("their <corr><sic>fair</sic><reg>fine</reg></corr> revelry", "their fine revelry"),
+        # Words after the misprint are the line's own.
+        ("<corr><sic>a</sic>kept <reg>b</reg></corr>", "kept b"),
+        ("<corr><reg>b</reg> one <sic>a</sic> two</corr>", "b one two"),
+    ],
+)
+def test_only_the_correction_is_printed(tmp_path: Path, line: str, text: str) -> None:
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        f'<sp><l n="1">{line}<note>So {line}</note></l></sp></div>'
+    )
+    assert [c.text for c in _parse(_write(tmp_path, inner))] == [text, f"So {text}"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        # 223 of these in the plays: words the editor doubts and does not mend.
+        "ὦ <sic>δύσθεον</sic> μῖσος",
+        # The English Ion marks four corrections without the words they replace.
+        "<corr>Up mounts</corr> the smoke of myrrh",
+        "the <choice><sic>only</sic></choice> reading",
+    ],
+)
+def test_a_misprint_or_correction_alone_is_kept(tmp_path: Path, line: str) -> None:
+    inner = f'<div type="textpart" subtype="episode" n="1"><sp><l n="1">{line}</l></sp></div>'
+    words = unicodedata.normalize("NFC", re.sub(r"<[^>]+>", "", line))
+    assert _parse(_write(tmp_path, inner))[0].text == words
+
+
+# ── Notes by Perseus's own editors (#1077) ──────────────────────────
+def test_a_note_by_perseus_names_perseus(tmp_path: Path) -> None:
+    """Medea 945 and 1005 have one of each. Only Perseus is named: the
+    other values are the edition's own translator, "editor" or "unknown"."""
+
+    inner = (
+        '<div type="textpart" subtype="episode" n="1"><sp><l n="1">a line'
+        '<note resp="perseus">Attributed to Medea in the Greek.</note>'
+        '<note resp="Coleridge">To a shrine.</note>'
+        '<note resp="editor">Hermann reads otherwise.</note>'
+        "<note>Unsigned.</note></l></sp></div>"
+    )
+    chunks = _parse(_write(tmp_path, inner))
+    assert [c.note_author for c in chunks] == [None, "Perseus", None, None, None]
+    assert {c.translator for c in chunks} == {"E. Ditor"}
+
+
+def test_an_opening_note_by_perseus_names_perseus(tmp_path: Path) -> None:
+    """The English Iphigenia in Tauris."""
+
+    inner = _opening('<note resp="perseus">Adapted from the Coleridge translation.</note>')
+    first = _parse(_write(tmp_path, inner))[0]
+    assert (first.section, first.block_type, first.note_author) == ("opening", "note", "Perseus")
+
+
+def test_who_wrote_a_note_does_not_change_its_id(tmp_path: Path) -> None:
+    def ids(resp: str) -> list[str]:
+        inner = _opening(f"<note{resp}>Adapted.</note>")
+        return [c.chunk_id for c in _parse(_write(tmp_path, inner))]
+
+    assert ids(' resp="perseus"') == ids("")

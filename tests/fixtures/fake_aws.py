@@ -24,7 +24,8 @@ let a push succeed and then lose the bucket listing that follows it.
 
 `FAKE_AWS_POPULATE=<dir>` writes `<dir>/intruder` during a recursive
 download, standing in for something else filling the restore destination
-while the download runs.
+while the download runs. `FAKE_AWS_TOUCH=<file>` creates that file during a
+recursive upload, standing in for a user who acts while one runs.
 """
 
 from __future__ import annotations
@@ -66,6 +67,9 @@ def _cp(args: list[str]) -> int:
     if dst.startswith("s3://"):
         target = _local(dst)
         if recursive:
+            touch = os.environ.get("FAKE_AWS_TOUCH")
+            if touch:
+                Path(touch).touch()
             for f in sorted(Path(src).iterdir()):
                 if any(fnmatch.fnmatch(f.name, p) for p in excludes):
                     continue

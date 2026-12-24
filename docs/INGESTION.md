@@ -684,7 +684,9 @@ the author's: Shorey's footnote citing Aristotle is Shorey's citation.
 `chunks.attributed_to` (migration 0041) names that person — derived from
 the edition's translator/editor, or from
 `apparatus_attribution.ATTRIBUTION_OVERRIDES` where the bibliography names
-no one or the wrong one — and every view that credits a source author
+no one or the wrong one, or from the note itself where the source says who
+wrote it (`Chunk.note_author`: Perseus's own notes on the tragedies, #1077)
+— and every view that credits a source author
 reads `COALESCE(c.attributed_to, works.author)`: the Network page, the
 `/api/references` list and its source picker, the review queue,
 `refs list`/`refs review`, and the llm-verify judge's `source_author`

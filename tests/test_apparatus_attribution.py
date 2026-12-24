@@ -94,6 +94,31 @@ class TestAttributeChunk:
             == "Thomas Wentworth Higginson"
         )
 
+    def test_a_note_that_names_its_author_beats_the_edition(self) -> None:
+        for source_file in ("eng.xml", "discourses_en.xml"):
+            assert (
+                attribute_chunk(
+                    block_type="note",
+                    author="Euripides",
+                    source_file=source_file,
+                    responsible="Edward P. Coleridge",
+                    note_author="Perseus",
+                )
+                == "Perseus"
+            )
+
+    def test_a_named_author_does_not_make_body_text_apparatus(self) -> None:
+        assert (
+            attribute_chunk(
+                block_type=None,
+                author="Euripides",
+                source_file="eng.xml",
+                responsible="Edward P. Coleridge",
+                note_author="Perseus",
+            )
+            is None
+        )
+
     def test_the_host_author_is_never_the_answer(self) -> None:
         # Leviathan's transcriber's notes carry translator "Thomas Hobbes";
         # crediting them to Hobbes is the misattribution being removed.
