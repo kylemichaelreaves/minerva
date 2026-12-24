@@ -18,13 +18,15 @@ EpiDoc. The body structure differs from prose treatises (which
 
 Chunking
 --------
-One chunk per **leaf** ``<div type="textpart">``. Inner divs (e.g.
-``<textpart subtype="lyric">`` inside ``<textpart subtype="episode">``)
-are walked recursively; only the innermost ones emit chunks. The aim is
+One chunk per **run**: the children of a ``<div type="textpart">`` up to
+the next textpart nested in it. A textpart with none inside is one run; an
+episode that holds an ode gives the speeches before it, the ode, and the
+speeches after it. The nested textparts used to be the only thing emitted,
+which lost every speech beside an ode, 14% of the lines (#1073). The aim is
 scene-or-ode granularity — a whole choral ode is one unit of meaning, a
 single line is not.
 
-**A leaf over ``MAX_CHUNK_CHARS`` is split** at ``<sp>`` speech
+**A run over ``MAX_CHUNK_CHARS`` is split** at ``<sp>`` speech
 boundaries, or at line boundaries for choral odes that have no ``<sp>``
 (#176). This paragraph used to claim the leaf unit gives "typically
 10–80 lines"; it does not, because the source's textpart nesting is
@@ -40,6 +42,9 @@ The chunk's ``section`` is ``"{subtype} {first}-{last}"`` (e.g.
 we fall back to just the line range. The dominant speaker (first
 attested in the chunk) is captured in ``speaker``.
 
+Footnotes (``<note>``) follow their scene as ``block_type="note"`` chunks,
+each cited by the line it comments on (``"strophe 115"``).
+
 Hard-coded author/corpus/lang as parameters
 -------------------------------------------
 Unlike ``tei_p5.py`` (which hard-codes Aristotle), this parser takes
@@ -52,6 +57,7 @@ from __future__ import annotations
 import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 
 from minerva.sources.tragedians import find_play
@@ -71,18 +77,24 @@ _NS = {"tei": "http://www.tei-c.org/ns/1.0"}
 _SPEAKER_TAG = "{http://www.tei-c.org/ns/1.0}speaker"
 _STAGE_TAG = "{http://www.tei-c.org/ns/1.0}stage"
 _SP_TAG = "{http://www.tei-c.org/ns/1.0}sp"
+_DIV_TAG = "{http://www.tei-c.org/ns/1.0}div"
+_NOTE_TAG = "{http://www.tei-c.org/ns/1.0}note"
+_NOT_SPOKEN = frozenset({_SPEAKER_TAG, _STAGE_TAG, _NOTE_TAG})
 
 
 def _text_of(elem: ET.Element) -> str:
     """All text content beneath ``elem``, whitespace-normalised.
 
     Excludes ``<speaker>`` (the character name belongs in the chunk's
-    ``speaker`` column, not its body) and ``<stage>`` (editorial stage
-    directions aren't part of the line-numbered text). Uses the shared
+    ``speaker`` column, not its body), ``<stage>`` (editorial stage
+    directions aren't part of the line-numbered text) and ``<note>`` (a
+    footnote, emitted as its own chunk: see ``_notes_of``). Uses the shared
     child-walk extractor so inline stage directions don't drop the prose
     that follows them."""
 
-    return _norm_text(text_excluding(elem, frozenset({_SPEAKER_TAG, _STAGE_TAG})))
+    if elem.tag in _NOT_SPOKEN:
+        return ""
+    return _norm_text(text_excluding(elem, _NOT_SPOKEN))
 
 
 #: Size above which a leaf textpart is split into several chunks (#176).
@@ -101,20 +113,10 @@ def _text_of(elem: ET.Element) -> str:
 MAX_CHUNK_CHARS = 8000
 
 
-def _segments(leaf: ET.Element) -> list[ET.Element]:
-    """The units an oversized leaf may be split between.
+def _joined_length(segments: list[ET.Element]) -> int:
+    """Characters these take up in a chunk, with the space after each one."""
 
-    ``<sp>`` speech turns when the leaf has them — the natural dramatic
-    boundary, and the one the parser already reads ``speaker`` from. Choral
-    odes are bare ``<l>`` runs with no ``<sp>`` wrapper (the ``choral 205-496``
-    case), so those fall back to individual lines. Both are document-order and
-    exhaustive over the leaf's lines, which is what keeps the split lossless.
-    """
-
-    speeches = leaf.findall("tei:sp", _NS)
-    if speeches:
-        return speeches
-    return list(leaf.findall("tei:l", _NS)) or [leaf]
+    return sum(len(t) + 1 for t in map(_text_of, segments) if t)
 
 
 def _packed(segments: list[ET.Element]) -> list[list[ET.Element]]:
@@ -132,7 +134,7 @@ def _packed(segments: list[ET.Element]) -> list[list[ET.Element]]:
     current: list[ET.Element] = []
     size = 0
     for seg in segments:
-        seg_len = len(_text_of(seg))
+        seg_len = _joined_length([seg])
         if current and size + seg_len > MAX_CHUNK_CHARS:
             groups.append(current)
             current, size = [], 0
@@ -143,13 +145,6 @@ def _packed(segments: list[ET.Element]) -> list[list[ET.Element]]:
     return groups
 
 
-def _has_inner_textpart(elem: ET.Element) -> bool:
-    """True when at least one direct ``<div type="textpart">`` child
-    exists. Used by the walker to decide whether to recurse or emit."""
-
-    return any(child.get("type") == "textpart" for child in elem.findall("tei:div", _NS))
-
-
 def _gather_lines(elem: ET.Element) -> list[ET.Element]:
     """All ``<l>`` elements at any depth below ``elem``, in document
     order. We don't need to preserve the ``<sp>`` / ``<lg>`` wrappers
@@ -157,6 +152,20 @@ def _gather_lines(elem: ET.Element) -> list[ET.Element]:
     citation, and the speaker is derived separately."""
 
     return list(elem.iter("{http://www.tei-c.org/ns/1.0}l"))
+
+
+def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tuple[str | None, str]]:
+    """``(line number, text)`` for each footnote in ``group``.
+
+    The number is that of the ``<l>`` the note sits in, or ``None`` for a note
+    between lines."""
+
+    line_of = {note: ln.get("n") for ln in lines for note in ln.iter(_NOTE_TAG)}
+    for seg in group:
+        for note in seg.iter(_NOTE_TAG):
+            text = _norm_text(" ".join(note.itertext()))
+            if text:
+                yield line_of.get(note), text
 
 
 def _first_speaker(elem: ET.Element) -> str | None:
@@ -202,26 +211,27 @@ def _line_range(lines: list[ET.Element]) -> tuple[str | None, str | None]:
     return numbered[0], numbered[-1]
 
 
-def _walk_textparts(
-    elem: ET.Element,
-    breadcrumb: list[tuple[str | None, str | None]],
-) -> Iterator[tuple[list[tuple[str | None, str | None]], ET.Element]]:
-    """Yield ``(breadcrumb, leaf_element)`` for every leaf textpart.
+def _is_textpart(elem: ET.Element) -> bool:
+    return elem.tag == _DIV_TAG and elem.get("type") == "textpart"
 
-    Leaf = a textpart with no inner textparts. ``breadcrumb`` is the
-    outer-to-inner subtype trail (kept for richer locator strings in
-    the future, though we currently only consume the leaf's own
-    subtype + line range)."""
 
-    if not _has_inner_textpart(elem):
-        yield breadcrumb, elem
-        return
-    for child in elem.findall("tei:div", _NS):
-        if child.get("type") != "textpart":
-            continue
-        sub = child.get("subtype")
-        n = child.get("n")
-        yield from _walk_textparts(child, [*breadcrumb, (sub, n)])
+def _runs(elem: ET.Element) -> Iterator[tuple[str | None, list[ET.Element]]]:
+    """``(subtype, children)`` for each run of ``elem``'s own children between
+    the textparts nested in it, and for theirs, in document order.
+
+    Every child lands in exactly one run, so no line can be skipped."""
+
+    run: list[ET.Element] = []
+    for child in elem:
+        if _is_textpart(child):
+            if run:
+                yield elem.get("subtype"), run
+            run = []
+            yield from _runs(child)
+        else:
+            run.append(child)
+    if run:
+        yield elem.get("subtype"), run
 
 
 def _format_section(
@@ -282,49 +292,41 @@ def parse_file(
     )
     year = date_el.text.strip() if date_el is not None and date_el.text else None
 
-    for _breadcrumb, leaf in _walk_textparts(edition, []):
-        lines = _gather_lines(leaf)
-        if not lines:
-            continue
-        subtype = leaf.get("subtype")
-
-        # One chunk per leaf while the leaf is within budget — the original
-        # behaviour, and the path every well-sized textpart still takes, so
-        # their `chunk_id`s do not move. An oversized leaf is split at speech
-        # boundaries instead (#176); see `MAX_CHUNK_CHARS`.
-        if len(_text_of(leaf)) <= MAX_CHUNK_CHARS:
-            groups: list[list[ET.Element]] = [[leaf]]
-        else:
-            groups = _packed(_segments(leaf))
-
-        for group in groups:
+    for subtype, run in _runs(edition):
+        # One chunk per run while it is within budget; an oversized one is
+        # split at speech boundaries (#176); see `MAX_CHUNK_CHARS`.
+        within = _joined_length(run) <= MAX_CHUNK_CHARS
+        for group in [run] if within else _packed(run):
             group_lines = [ln for seg in group for ln in _gather_lines(seg)]
-            if not group_lines:
+            text = _norm_text(" ".join(t for t in (_text_of(seg) for seg in group) if t))
+            if not group_lines or not text:
                 continue
             first_line, last_line = _line_range(group_lines)
             section = _format_section(subtype, first_line, last_line)
-            # Per group, not per leaf: every piece but the first would
-            # otherwise inherit the leaf's opening speaker and be attributed
+            # Per group, not per run: every piece but the first would
+            # otherwise inherit the run's opening speaker and be attributed
             # to a character who does not speak in it.
-            speaker = next(
-                (s for s in (_segment_speaker(seg) for seg in group) if s), None
-            )
-            text = _norm_text(" ".join(t for t in (_text_of(seg) for seg in group) if t))
-            if not text:
-                continue
-            yield _drama_chunk(
+            speaker = next((s for s in (_segment_speaker(seg) for seg in group) if s), None)
+            chunk = partial(
+                _drama_chunk,
                 path=path,
                 corpus=corpus,
                 author=author,
                 work=work,
                 lang=lang,
-                section=section,
-                speaker=speaker,
-                text=text,
                 translator=editor_name,
                 edition_year=year,
                 citation_system=citation_system,
             )
+            yield chunk(section=section, speaker=speaker, text=text)
+            # The translator's or editor's words, not the playwright's (#1072).
+            for line, note in _notes_of(group, group_lines):
+                yield chunk(
+                    section=_format_section(subtype, line, line) if line else section,
+                    speaker=None,
+                    text=note,
+                    block_type="note",
+                )
 
 
 def _drama_chunk(
@@ -340,6 +342,7 @@ def _drama_chunk(
     translator: str | None,
     edition_year: str | None,
     citation_system: str | None,
+    block_type: str | None = None,
 ) -> Chunk:
     """Build one drama Chunk. Extracted so the split path and the
     single-leaf path cannot drift in what they put in the id."""
@@ -351,6 +354,8 @@ def _drama_chunk(
         "",
         section or "",
         speaker or "",
+        # Only for a note, so the ids of the speeches do not move.
+        *([block_type] if block_type else []),
         text[:120],
     )
     return Chunk(
@@ -368,6 +373,7 @@ def _drama_chunk(
         translator=translator,
         edition_year=edition_year,
         citation_system=citation_system,
+        block_type=block_type,
     )
 
 

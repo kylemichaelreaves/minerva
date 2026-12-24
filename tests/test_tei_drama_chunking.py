@@ -172,3 +172,133 @@ def test_a_speechless_sp_does_not_invent_a_speaker(tmp_path: Path) -> None:
     assert len(chunks) > 1
     assert chunks[0].speaker is None
     assert "ΧΟΡΟΣ" in [c.speaker for c in chunks]
+
+
+# ── Footnotes (#1072) ───────────────────────────────────────────────
+# Shape and wording from the English Alcestis, 112-120.
+_ODE = (
+    '<div type="textpart" subtype="strophe" n="1">'
+    '<l n="112">one might steer a course, either to Lycia'
+    '<note resp="Coleridge">To a shrine of Apollo.</note></l>'
+    '<l n="115">or to the parched abodes<note resp="Coleridge">The temple of Zeus '
+    "Ammon in the deserts of Libya.</note> of Ammon</l>"
+    '<l n="120">to release the hapless lady’s soul<note/></l>'
+    "</div>"
+)
+
+
+def test_a_footnote_is_not_part_of_the_speech(tmp_path: Path) -> None:
+    body = [c for c in _parse(_write(tmp_path, _ODE)) if c.block_type is None]
+
+    assert [c.text for c in body] == [
+        "one might steer a course, either to Lycia or to the parched abodes of Ammon "
+        "to release the hapless lady’s soul"
+    ]
+    assert body[0].section == "strophe 112-120"
+
+
+def test_a_footnote_is_kept_as_a_note_on_its_line(tmp_path: Path) -> None:
+    """Kept rather than dropped, as `tei.py` does, and cited by the line it
+    comments on: a scene runs to 100 lines, so its range would not say which."""
+
+    chunks = _parse(_write(tmp_path, _ODE))
+
+    assert [(c.block_type, c.section, c.text) for c in chunks[1:]] == [
+        ("note", "strophe 112", "To a shrine of Apollo."),
+        ("note", "strophe 115", "The temple of Zeus Ammon in the deserts of Libya."),
+    ]
+    assert all(c.speaker is None for c in chunks[1:])
+    assert len({c.chunk_id for c in chunks}) == 3
+
+
+def test_a_footnote_outside_a_line_takes_the_scenes_range(tmp_path: Path) -> None:
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        + _speech("A", 1, 2, "x")
+        + "<note>An original stage direction.</note></div>"
+    )
+    note = _parse(_write(tmp_path, inner))[1]
+    assert (note.block_type, note.section) == ("note", "episode 1-2")
+
+
+def test_notes_follow_their_own_piece_of_a_split_scene(tmp_path: Path) -> None:
+    long = "λόγος " * 30
+    speeches = "".join(
+        _speech("A", i * 40 + 1, 40, long).replace("</l>", f"<note>n{i}</note></l>", 1)
+        for i in range(3)
+    )
+    inner = f'<div type="textpart" subtype="episode" n="1">{speeches}</div>'
+    kinds = [c.block_type or "body" for c in _parse(_write(tmp_path, inner))]
+    assert kinds == ["body", "note"] * 3
+
+
+# ── Speeches beside a nested ode (#1073) ────────────────────────────
+def _episode_with_ode() -> str:
+    return (
+        '<div type="textpart" subtype="episode" n="1">'
+        "<stage>Enter Apollo</stage>"
+        + _speech("APOLLO", 1, 3, "halls")
+        + _speech("DEATH", 4, 2, "ah")
+        + '<div type="textpart" subtype="strophe" n="1"><l n="6">ode 6</l></div>'
+        + _speech("MAID", 7, 2, "alas")
+        + "</div>"
+    )
+
+
+def test_speeches_around_a_nested_ode_are_emitted_in_order(tmp_path: Path) -> None:
+    chunks = _parse(_write(tmp_path, _episode_with_ode()))
+
+    assert [(c.section, c.speaker, c.text) for c in chunks] == [
+        ("episode 1-5", "APOLLO", "halls 1 halls 2 halls 3 ah 4 ah 5"),
+        ("strophe 6", None, "ode 6"),
+        ("episode 7-8", "MAID", "alas 7 alas 8"),
+    ]
+
+
+def test_a_long_run_beside_an_ode_splits_like_any_scene(tmp_path: Path) -> None:
+    long = "λόγος " * 30
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        + "".join(_speech(s, i * 40 + 1, 40, long) for i, s in enumerate("ABC"))
+        + '<div type="textpart" subtype="ode" n="1"><l n="121">x</l></div></div>'
+    )
+    chunks = _parse(_write(tmp_path, inner))
+    assert [(c.section, c.speaker) for c in chunks] == [
+        ("episode 1-40", "A"),
+        ("episode 41-80", "B"),
+        ("episode 81-120", "C"),
+        ("ode 121", None),
+    ]
+
+
+def test_a_bare_line_between_speeches_survives_a_split(tmp_path: Path) -> None:
+    """The English Agamemnon has one oversized scene of this shape."""
+
+    long = "λόγος " * 30
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        + _speech("A", 1, 40, long)
+        + '<l n="41">bare line</l>'
+        + "<stage>Exit A</stage>"
+        + _speech("B", 42, 40, long)
+        + "</div>"
+    )
+    text = " ".join(c.text for c in _parse(_write(tmp_path, inner)))
+    assert "bare line" in text
+    assert "Exit A" not in text
+
+
+def test_an_empty_line_before_the_first_scene_makes_no_chunk(tmp_path: Path) -> None:
+    """Every Euripides file opens with ``<l n="0"/>`` outside any scene."""
+
+    inner = '<l n="0"/>' + _episode_with_ode()
+    assert _parse(_write(tmp_path, inner))[0].section == "episode 1-5"
+
+
+def test_the_spaces_between_speeches_count_toward_the_budget(tmp_path: Path) -> None:
+    """Pieces came out at 8,009 and 8,014 characters."""
+
+    speech = "".join(f'<sp><l n="{i}">{"x" * 49}</l></sp>' for i in range(1, 331))
+    inner = f'<div type="textpart" subtype="episode" n="1">{speech}</div>'
+    chunks = _parse(_write(tmp_path, inner))
+    assert max(len(c.text) for c in chunks) <= tei_drama.MAX_CHUNK_CHARS

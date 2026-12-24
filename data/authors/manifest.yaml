@@ -905,14 +905,14 @@ expected_chunks:
     min: 1321
     max: 2026
   aeschylus:
-    min: 600
-    max: 919
+    min: 886
+    max: 1146
   sophocles:
-    min: 397
-    max: 609
+    min: 496
+    max: 641
   euripides:
-    min: 1026
-    max: 1573
+    min: 1688
+    max: 2185
   descartes:
     min: 2815
     max: 3643
@@ -1044,8 +1044,7 @@ expected_chunks:
 # them apart and a human must:
 #
 #   * Parser failures — the parser found no structural divisions and emitted
-#     the whole document. Aeschylus's Agamemnon (eng) as a single 82,256-char
-#     chunk, Hobbes's De Cive and Leviathan (lat). These are bugs;
+#     the whole document. Hobbes's De Cive and Leviathan (lat). These are bugs;
 #     #176 part 2 re-chunks them and their entries then come OUT of this list.
 #   * Real structural levels that are simply coarse — the Aquinas
 #     commentaries, whose articulus-level divisions are genuine. Changing
@@ -1073,7 +1072,6 @@ granularity:
   # and the gate's stale-entry check forced their removal here.
   known_fine: {}
   known_coarse:
-    "Aeschylus|Agamemnon|eng": {max: 8015, mean: 6891}  # 12 chunks
     "Hegel|Encyclopaedia of the Philosophical Sciences, Part III: The Philosophy of Mind|eng": {max: 66265, mean: 4248}  # 201 chunks
     "Augustine|De civitate Dei|lat": {max: 53414, mean: 3086}  # 600 chunks
     "Aquinas|In libros Physicorum|lat": {max: 34120, mean: 10861}  # 121 chunks
@@ -1089,21 +1087,10 @@ granularity:
     "Aristotle|Generation of Animals|grc": {max: 17051, mean: 4885}  # 60 chunks
     "Aquinas|Sententia libri Ethicorum|lat": {max: 16412, mean: 8996}  # 156 chunks
     "Aristotle|History of Animals|grc": {max: 16074, mean: 1711}  # 324 chunks
-    "Sophocles|Oedipus at Colonus|eng": {max: 8020, mean: 1894}  # 42 chunks
-    "Sophocles|Electra|eng": {max: 8017, mean: 1881}  # 35 chunks
-    "Sophocles|Trachiniae|eng": {max: 8003, mean: 1638}  # 35 chunks
     "Spinoza|Ethica|lat": {max: 13879, mean: 474}  # 925 chunks
-    "Euripides|Bacchae|eng": {max: 8061, mean: 1897}  # 33 chunks
     "Aristotle|Meteorology|grc": {max: 12703, mean: 4365}  # 45 chunks
-    "Sophocles|Oedipus Tyrannus|eng": {max: 8044, mean: 1802}  # 39 chunks
-    "Sophocles|Oedipus at Colonus|grc": {max: 8064, mean: 1498}  # 41 chunks
     "Aristotle|On the Heavens|grc": {max: 12054, mean: 4054}  # 42 chunks
-    "Euripides|Ion|eng": {max: 8069, mean: 1997}  # 35 chunks
-    "Euripides|Hecuba|eng": {max: 8015, mean: 1765}  # 30 chunks
-    "Sophocles|Trachiniae|grc": {max: 8025, mean: 1193}  # 37 chunks
-    "Euripides|Phoenician Women|grc": {max: 8029, mean: 1755}  # 32 chunks
     "Origen|Contra Celsum|eng": {max: 10536, mean: 2138}  # 619 chunks
-    "Euripides|Iphigenia in Aulis|eng": {max: 8025, mean: 2212}  # 37 chunks
     "Kant|Metaphysische Anfangsgründe der Naturwissenschaft|deu": {max: 10335, mean: 846}  # 291 chunks
     "Augustine|De Trinitate|lat": {max: 10321, mean: 2093}  # 353 chunks
     "Aristotle|Problems|grc": {max: 10269, mean: 486}  # 889 chunks
@@ -1111,19 +1098,10 @@ granularity:
     "Descartes|Objections et Réponses|fra": {max: 9980, mean: 1071}  # 537 chunks
     "Aristotle|Physics|grc": {max: 9934, mean: 3174}  # 97 chunks
     "Nietzsche|Zur Genealogie der Moral|deu": {max: 9869, mean: 2724}  # 114 chunks
-    "Euripides|Bacchae|grc": {max: 8041, mean: 873}  # 47 chunks
     "Aquinas|Summa Theologiae|lat": {max: 9380, mean: 467}  # 23325 chunks
     "Kant|Kritik der reinen Vernunft|deu": {max: 9168, mean: 852}  # 1489 chunks
-    "Euripides|Iphigenia in Tauris|eng": {max: 8072, mean: 2221}  # 24 chunks
-    "Euripides|Hecuba|grc": {max: 8014, mean: 1462}  # 28 chunks
     "Locke|An Essay Concerning Human Understanding|eng": {max: 8643, mean: 616}  # 2475 chunks
-    "Euripides|Hippolytus|grc": {max: 8007, mean: 1090}  # 43 chunks
-    "Sophocles|Philoctetes|grc": {max: 8016, mean: 1356}  # 33 chunks
-    "Euripides|Electra|grc": {max: 8029, mean: 1070}  # 37 chunks
-    "Sophocles|Ajax|eng": {max: 8019, mean: 744}  # 44 chunks
     "Aristotle|Parts of Animals|grc": {max: 8474, mean: 436}  # 466 chunks
-    "Sophocles|Antigone|eng": {max: 8016, mean: 846}  # 56 chunks
-    "Euripides|Heracles|grc": {max: 8050, mean: 548}  # 87 chunks
     "Hegel|Enzyklopädie der philosophischen Wissenschaften im Grundrisse|deu": {max: 8316, mean: 734}  # 1383 chunks
     "Nietzsche|Jenseits von Gut und Böse|deu": {max: 8149, mean: 880}  # 441 chunks
     "Aristotle|On Memory and Reminiscence|grc": {max: 8037, mean: 4827}  # 3 chunks
