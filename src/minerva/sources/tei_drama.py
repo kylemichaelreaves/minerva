@@ -43,7 +43,9 @@ we fall back to just the line range. The dominant speaker (first
 attested in the chunk) is captured in ``speaker``.
 
 Footnotes (``<note>``) follow their scene as ``block_type="note"`` chunks,
-each cited by the line it comments on (``"strophe 115"``).
+each cited by the line it comments on (``"strophe 115"``). Notes before the
+first scene are cited as ``"opening"``: Euripides's cast lists
+(``block_type="cast"``), one plot summary and one editor's remark (#1075).
 
 Hard-coded author/corpus/lang as parameters
 -------------------------------------------
@@ -55,6 +57,7 @@ serves all three tragedians + their English translations.
 from __future__ import annotations
 
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from collections.abc import Callable, Iterator
 from functools import partial
@@ -154,6 +157,35 @@ def _gather_lines(elem: ET.Element) -> list[ET.Element]:
     return list(elem.iter("{http://www.tei-c.org/ns/1.0}l"))
 
 
+#: ``section`` of what stands before the first scene.
+_OPENING = "opening"
+
+#: How the editions head a cast list. Euripides's are plain ``<note>``
+#: elements, so the heading is all that tells one from an editor's remark.
+_CAST_HEADINGS = ("Dramatis Personae", "Persons Represented", "τὰ τοῦ δράματος πρόσωπα")
+
+
+def _opening_type(text: str) -> str:
+    """``cast`` for a cast list, ``note`` for anything else before the play."""
+
+    return "cast" if unicodedata.normalize("NFC", text).startswith(_CAST_HEADINGS) else "note"
+
+
+def _note_text(note: ET.Element) -> str:
+    """The words of ``note``, less those of a note nested in it.
+
+    The nested one is emitted by itself. The Greek *Hecuba* wraps its cast list
+    in a second note that only repeats the heading; that one has no text."""
+
+    whole = _norm_text(" ".join(note.itertext()))
+    nested = [n for n in note.iter(_NOTE_TAG) if n is not note]
+    if not nested:
+        return whole
+    own = _norm_text(text_excluding(note, frozenset({_NOTE_TAG})))
+    repeated = any(own in _norm_text(" ".join(n.itertext())) for n in nested)
+    return "" if repeated else own
+
+
 def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tuple[str | None, str]]:
     """``(line number, text)`` for each footnote in ``group``.
 
@@ -163,7 +195,7 @@ def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tupl
     line_of = {note: ln.get("n") for ln in lines for note in ln.iter(_NOTE_TAG)}
     for seg in group:
         for note in seg.iter(_NOTE_TAG):
-            text = _norm_text(" ".join(note.itertext()))
+            text = _note_text(note)
             if text:
                 yield line_of.get(note), text
 
@@ -327,17 +359,16 @@ def _group_chunks(
         # who does not speak in it.
         speaker = next((s for s in map(_segment_speaker, group) if s), None)
         yield chunk(section=section, speaker=speaker, text=text)
+    # Every Euripides file has a hidden, empty line 0 before its first scene.
+    opening = not text and _line_range(lines)[0] == "0"
     # The translator's or editor's words, not the playwright's (#1072).
     for line, note in _notes_of(group, lines):
-        # Where nothing is spoken, a note between lines has no scene to belong
-        # to: those are Euripides's cast lists (#1075).
-        if text or line:
-            yield chunk(
-                section=_format_section(subtype, line, line) if line else section,
-                speaker=None,
-                text=note,
-                block_type="note",
-            )
+        if opening:
+            where, block_type = _OPENING, _opening_type(note)
+        else:
+            where = _format_section(subtype, line, line) if line else section
+            block_type = "note"
+        yield chunk(section=where, speaker=None, text=note, block_type=block_type)
 
 
 def _drama_chunk(
