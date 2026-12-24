@@ -25,7 +25,10 @@ This is the parser's first chunking test; it had none.
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
+
+import pytest
 
 from minerva.ingest import registry
 from minerva.sources import tei_drama
@@ -317,11 +320,82 @@ def test_a_line_holding_only_a_footnote_keeps_the_footnote(tmp_path: Path) -> No
     ]
 
 
-def test_a_cast_list_is_not_a_footnote_to_line_zero(tmp_path: Path) -> None:
-    """Every Euripides file opens this way; indexing the lists is #1075."""
+# ── What stands before the first scene (#1075) ──────────────────────
+# Every Euripides file opens with a hidden, empty line 0 and then its cast list.
+def _opening(notes: str) -> str:
+    return '<milestone unit="card" n="1"/><l n="0"/>' + notes + _episode_with_ode()
 
-    inner = '<note>Dramatis Personae Apollo Death</note><l n="0"/>' + _episode_with_ode()
-    assert [c for c in _parse(_write(tmp_path, inner)) if c.block_type == "note"] == []
+
+def test_a_cast_list_is_not_a_footnote_to_line_zero(tmp_path: Path) -> None:
+    inner = _opening("<note><p>Dramatis Personae</p><p>Apollo</p><p>Death</p></note>")
+    first, *play = _parse(_write(tmp_path, inner))
+
+    assert (first.block_type, first.section, first.speaker, first.text) == (
+        "cast",
+        "opening",
+        None,
+        "Dramatis Personae Apollo Death",
+    )
+    assert play == _parse(_write(tmp_path, _episode_with_ode()))
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Dramatis Personae",
+        "Persons Represented",
+        "τὰ τοῦ δράματος πρόσωπα",
+        # The same words with the accents typed as separate characters.
+        unicodedata.normalize("NFD", "τὰ τοῦ δράματος πρόσωπα"),
+    ],
+)
+def test_each_heading_the_editions_use_marks_a_cast_list(tmp_path: Path, heading: str) -> None:
+    inner = _opening(f"<note><p>{heading}</p><p>Agave</p></note>")
+    assert _parse(_write(tmp_path, inner))[0].block_type == "cast"
+
+
+def test_other_opening_matter_is_an_editors_note(tmp_path: Path) -> None:
+    """The English Bacchae has both, in this order."""
+
+    inner = _opening(
+        "<note><p>Persons Represented</p><p>Agave</p></note>"
+        "<note><p>The Argument.</p><p>Dionysus had made Thebes his abode.</p></note>"
+    )
+    assert [(c.block_type, c.section, c.text) for c in _parse(_write(tmp_path, inner))[:2]] == [
+        ("cast", "opening", "Persons Represented Agave"),
+        ("note", "opening", "The Argument. Dionysus had made Thebes his abode."),
+    ]
+
+
+def test_a_cast_list_wrapped_in_a_second_note_is_kept_once(tmp_path: Path) -> None:
+    """The Greek Hecuba, whose outer note holds only the heading again."""
+
+    heading = "<p>τὰ τοῦ δράματος πρόσωπα</p>"
+    inner = _opening(f"<note>{heading}<note>{heading}<p>Ἑκάβη</p></note></note>")
+    chunks = _parse(_write(tmp_path, inner))
+    assert [c.text for c in chunks if c.block_type] == ["τὰ τοῦ δράματος πρόσωπα Ἑκάβη"]
+
+
+@pytest.mark.parametrize(
+    ("outer", "nested"),
+    [("Coleridge writes:", "Sic."), ("Cf.", "Cf. Hecuba 12")],
+)
+def test_a_note_around_another_keeps_its_own_words(tmp_path: Path, outer: str, nested: str) -> None:
+    inner = _opening(f"<note>{outer} <note>{nested}</note></note>")
+    chunks = _parse(_write(tmp_path, inner))
+    assert [c.text for c in chunks if c.block_type] == [outer, nested]
+
+
+def test_a_note_in_a_scene_of_lost_lines_keeps_the_scenes_range(tmp_path: Path) -> None:
+    """Only line 0 marks the opening; a silent scene later on does not."""
+
+    inner = (
+        _episode_with_ode()
+        + '<div type="textpart" subtype="episode" n="2">'
+        + '<l n="9"/><l n="10"/><note>Two lines are lost.</note></div>'
+    )
+    last = _parse(_write(tmp_path, inner))[-1]
+    assert (last.block_type, last.section) == ("note", "episode 9-10")
 
 
 def test_identical_footnotes_on_one_line_get_their_own_ids(tmp_path: Path) -> None:

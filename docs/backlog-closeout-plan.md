@@ -6043,3 +6043,33 @@ llm-verify was needed. `audit_invariants.py` counts one more Greek word with a
 Latin letter typed in it, an existing class.
 
 **Filed:** #1075, Euripides's cast lists, which sit outside every scene.
+
+### 15h Euripides's cast lists (2026-12-23)
+
+#1075 closes.
+
+**#1075, CONFIRMED.** 40 notes stand before the first scene in 38 files, all
+Euripides. `tei_drama.py` now emits them: 38 cast lists as `block_type="cast"`
+and 2 others as `block_type="note"`, the English *Bacchae*'s plot summary and a
+remark on *Iphigenia in Tauris*. Retrieval, the lemmatizer and the reader
+already treat both types as not the author's words.
+
+- **Told apart by heading.** The files mark every one as a plain `<note>`, so
+  the three headings the editions use decide. Anything else is a `note`.
+- **Cited as `opening`.** The files put a hidden, empty line 0 before the first
+  scene, which would have made each list a footnote to line 0. With no section
+  at all, the reader prints the chunk's position, a `1` above the play's line 1.
+- **40, not 41.** Removing the old filter gave 41 chunks. The Greek *Hecuba*
+  wraps its list in a second note that only repeats the heading, so the list
+  came out twice. It is now kept once.
+
+Over all 66 play files, the 3,611 chunks from before keep their id, text and
+order.
+
+**Live window, rehearsed on a clone and then run 2026-12-23.** Snapshot
+`20261224T021238Z-pre-15h-cast-lists`. 413,605 → 413,645 chunks, all 40 new ones
+Euripides's and embedded. The 66,646 citations and every lemma row are unchanged,
+and `audit_invariants.py` reports nothing new.
+
+**Filed:** #1077, Perseus's own notes are credited to the translator. #1079, a
+misprint and its correction are both printed, in 9 places.
