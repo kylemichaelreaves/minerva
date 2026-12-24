@@ -56,7 +56,7 @@ from __future__ import annotations
 
 import sys
 import xml.etree.ElementTree as ET
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from functools import partial
 from pathlib import Path
 
@@ -292,41 +292,52 @@ def parse_file(
     )
     year = date_el.text.strip() if date_el is not None and date_el.text else None
 
+    chunk = partial(
+        _drama_chunk,
+        path=path,
+        corpus=corpus,
+        author=author,
+        work=work,
+        lang=lang,
+        translator=editor_name,
+        edition_year=year,
+        citation_system=citation_system,
+    )
     for subtype, run in _runs(edition):
         # One chunk per run while it is within budget; an oversized one is
         # split at speech boundaries (#176); see `MAX_CHUNK_CHARS`.
         within = _joined_length(run) <= MAX_CHUNK_CHARS
         for group in [run] if within else _packed(run):
-            group_lines = [ln for seg in group for ln in _gather_lines(seg)]
-            text = _norm_text(" ".join(t for t in (_text_of(seg) for seg in group) if t))
-            if not group_lines or not text:
-                continue
-            first_line, last_line = _line_range(group_lines)
-            section = _format_section(subtype, first_line, last_line)
-            # Per group, not per run: every piece but the first would
-            # otherwise inherit the run's opening speaker and be attributed
-            # to a character who does not speak in it.
-            speaker = next((s for s in (_segment_speaker(seg) for seg in group) if s), None)
-            chunk = partial(
-                _drama_chunk,
-                path=path,
-                corpus=corpus,
-                author=author,
-                work=work,
-                lang=lang,
-                translator=editor_name,
-                edition_year=year,
-                citation_system=citation_system,
+            yield from _group_chunks(group, subtype, chunk)
+
+
+def _group_chunks(
+    group: list[ET.Element], subtype: str | None, chunk: Callable[..., Chunk]
+) -> Iterator[Chunk]:
+    """The speech in ``group`` as one chunk, then one per footnote in it."""
+
+    lines = [ln for seg in group for ln in _gather_lines(seg)]
+    if not lines:
+        return
+    section = _format_section(subtype, *_line_range(lines))
+    text = _norm_text(" ".join(t for t in map(_text_of, group) if t))
+    if text:
+        # Per group, not per run: every piece but the first would otherwise
+        # inherit the run's opening speaker and be attributed to a character
+        # who does not speak in it.
+        speaker = next((s for s in map(_segment_speaker, group) if s), None)
+        yield chunk(section=section, speaker=speaker, text=text)
+    # The translator's or editor's words, not the playwright's (#1072).
+    for line, note in _notes_of(group, lines):
+        # Where nothing is spoken, a note between lines has no scene to belong
+        # to: those are Euripides's cast lists (#1075).
+        if text or line:
+            yield chunk(
+                section=_format_section(subtype, line, line) if line else section,
+                speaker=None,
+                text=note,
+                block_type="note",
             )
-            yield chunk(section=section, speaker=speaker, text=text)
-            # The translator's or editor's words, not the playwright's (#1072).
-            for line, note in _notes_of(group, group_lines):
-                yield chunk(
-                    section=_format_section(subtype, line, line) if line else section,
-                    speaker=None,
-                    text=note,
-                    block_type="note",
-                )
 
 
 def _drama_chunk(
