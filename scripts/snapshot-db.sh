@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Snapshot the corpus DB + ingest JSONL before any destructive operation.
+# Snapshot the corpus DB + ingest JSONL before any destructive operation, and
+# push the snapshot to S3.
 #
 # Usage:
-#   scripts/snapshot-db.sh <short-reason>
+#   direnv exec . scripts/snapshot-db.sh <short-reason> && <the operation>
+#
+# The `&&` matters: a non-zero exit means the snapshot is not safely in S3, so
+# the operation must not run.
 #
 # Writes to data/snapshots/<timestamp>-<reason>/ a copy of
 # data/index.sqlite, the satellite databases, and (if present)
@@ -32,57 +36,43 @@
 # rule would have to be re-checked every time one of them changes mode,
 # which is the mistake this is fixing.
 #
-# Rotation policy: keeps the most recent $MINERVA_SNAPSHOT_KEEP
-# snapshots (default 5). Older ones are pruned automatically so the
-# snapshot directory doesn't grow without bound — at ~8.8G per snapshot
-# of the current DB, 5 is ~44G; the old default of 20 quietly grew to
-# 128G.
+# Order of work (#1080):
+#   1. Check the settings and tools, before the copy, which takes a minute.
+#   2. Take the snapshot. manifest.txt is written last, so a directory without
+#      one is an interrupted copy.
+#   3. Push it with scripts/snapshot-offsite.sh (~3 min for the ~11 GB index).
+#      If that fails, keep the local copy, say how to retry, and exit 1.
+#   4. Delete older local snapshots, but only those whose completion marker
+#      (OFFSITE.txt) is in S3. Any other one is kept and named.
+# S3 keeps every snapshot; nothing there expires. Restore one with
+# scripts/snapshot-restore.sh. Design:
+# docs/superpowers/specs/2026-12-23-snapshot-push-first-design.md.
+#
+# Settings (in .envrc; see .envrc.example):
+#   MINERVA_SNAPSHOT_REMOTE         s3://<bucket>/snapshots  (required)
+#   MINERVA_SNAPSHOT_AGE_RECIPIENT  age public key           (required: a
+#                                   snapshot holds chat history, and this
+#                                   machine cannot delete from the bucket)
+#   MINERVA_SNAPSHOT_AWS_PROFILE    AWS CLI profile          (optional)
+#   MINERVA_SNAPSHOT_KEEP           local snapshots to keep  (default 1)
+#   MINERVA_SNAPSHOT_LOCAL_ONLY=1   work offline: no push, and no deletion
+#                                   either, so it can never remove a copy that
+#                                   exists nowhere else
+#   MINERVA_SNAPSHOT_DRY_RUN=1      report what a run would push and prune;
+#                                   writes nothing and makes no AWS calls
 #
 # Rotation names every directory it removes, with its reason tag, BEFORE
-# removing it. It used to print `(pruned 3 older snapshots)` afterwards,
-# which is true and tells you nothing about which three — that is what it
-# said while destroying three ~8.8G rollback points, one of them the
-# baseline an issue comment cited (#653).
+# removing it. It once printed only `(pruned 3 older snapshots)` while
+# destroying three rollback points, one of them a baseline an issue comment
+# cited (#653).
 #
-# To keep one permanently, `touch` a KEEP file inside it:
+# To hold one on this machine, `touch` a KEEP file inside it:
 #
 #     touch data/snapshots/20260911T201736Z-before-0035/KEEP
 #
-# A protected snapshot is never pruned AND does not count against
-# $MINERVA_SNAPSHOT_KEEP — otherwise protecting one would silently
-# shorten how far back the unprotected history reaches, which is a second
-# surprise deletion caused by preventing the first. The corollary is that
-# protection is the one way this directory can grow without bound, which
-# is the point: you asked for it by name.
-#
-# MINERVA_SNAPSHOT_DRY_RUN=1 reports what rotation would prune and writes
-# nothing at all — no snapshot, no deletions.
-#
-# Off-site: with MINERVA_SNAPSHOT_REMOTE set (s3://<bucket>/snapshots), each
-# snapshot is pushed off-site by scripts/snapshot-offsite.sh BEFORE rotation
-# removes it. If the push fails, the local snapshot is kept and named, and
-# rotation goes on with the rest. A failed upload must never cost the only
-# copy. A snapshot already off-site is skipped quickly. Each push takes ~3 min
-# for the ~11 GB index (compress + upload), so a run that prunes waits for it.
-# Unset, rotation behaves exactly as before. Restore with
-# scripts/snapshot-restore.sh. See docs/snapshot-offsite-backup-plan.md (#962).
-#
-# Off-site staleness (#966): with MINERVA_SNAPSHOT_REMOTE set, every real run
-# ends by listing the remote once and warning when the newest COMPLETE copy
-# (its OFFSITE.txt) was uploaded more than MINERVA_SNAPSHOT_STALE_DAYS ago
-# (default 90). Uploads happen only when rotation prunes, and the bucket
-# expires objects by age alone (1095 days after upload), so a long quiet spell,
-# a revoked key or a failing push would otherwise let the last remote copy
-# lapse with no signal. The age is the upload time, not the timestamp in the
-# snapshot's name: the first copy was taken 2026-10-08 and uploaded 71 days
-# later. A listing that fails is reported too. Both are warnings only; the
-# snapshot this run took is never at stake. The dry run makes no AWS calls.
-#
-# Off-site switched off by accident (#969): when that listing finds a complete
-# copy, the remote's name is recorded in data/snapshots/.offsite-remote. A later
-# run with MINERVA_SNAPSHOT_REMOTE unset would otherwise look exactly like a
-# checkout that never had off-site copies; with the record there, it warns.
-# Delete the file to stop off-site copies on purpose.
+# It is then never pruned and does not count against $MINERVA_SNAPSHOT_KEEP.
+# Several sessions share this directory, so this is also how to stop another
+# session's run from pruning the copy you are comparing against.
 #
 # Role: workflow
 
@@ -129,46 +119,86 @@ describe_snapshot() {
     fi
 }
 
-# Split existing snapshots into protected (KEEP marker) and prunable,
-# oldest first. Lexical order is chronological — the names are ISO 8601
-# in UTC.
-protected_snapshots=()
-prunable_snapshots=()
-if [[ -d "$snapshot_root" ]]; then
+# Split the snapshots older than $1 (a directory name) into protected (KEEP
+# marker) and prunable, oldest first. Lexical order is chronological: the names
+# are ISO 8601 in UTC. A snapshot newer than $1 is another session's and is not
+# ours to judge.
+scan_older_snapshots() {
+    local than="$1" snap_name
+    protected_snapshots=()
+    prunable_snapshots=()
+    [[ -d "$snapshot_root" ]] || return 0
     while IFS= read -r snap_name; do
-        [[ -n "$snap_name" ]] || continue
+        [[ -n "$snap_name" && "$snap_name" < "$than" ]] || continue
         if [[ -e "$snapshot_root/$snap_name/KEEP" ]]; then
             protected_snapshots+=("$snap_name")
         else
             prunable_snapshots+=("$snap_name")
         fi
     done < <(cd "$snapshot_root" 2>/dev/null && ls -1d -- *-* 2>/dev/null | sort)
+}
+
+keep="${MINERVA_SNAPSHOT_KEEP:-1}"
+if ! [[ "$keep" =~ ^[0-9]+$ ]] || (( keep < 1 )); then
+    echo "warning: MINERVA_SNAPSHOT_KEEP='$keep' is not a positive integer; using 1" >&2
+    keep=1
 fi
 
-keep="${MINERVA_SNAPSHOT_KEEP:-5}"
-if ! [[ "$keep" =~ ^[0-9]+$ ]] || (( keep < 1 )); then
-    echo "warning: MINERVA_SNAPSHOT_KEEP='$keep' is not a positive integer; using 5" >&2
-    keep=5
+remote="${MINERVA_SNAPSHOT_REMOTE:-}"
+remote="${remote%/}"
+local_only="${MINERVA_SNAPSHOT_LOCAL_ONLY:-}"
+
+# Print what would stop the push, or nothing.
+offsite_settings_problem() {
+    if [[ "$remote" != s3://?*/?* ]]; then
+        echo "MINERVA_SNAPSHOT_REMOTE is not set to s3://<bucket>/<prefix>"
+        return
+    fi
+    if [[ "${MINERVA_SNAPSHOT_AGE_RECIPIENT:-}" != age1* ]]; then
+        echo "MINERVA_SNAPSHOT_AGE_RECIPIENT is not set to an age public key (age1…)"
+        return
+    fi
+    local tool
+    for tool in aws zstd age; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "$tool not found on PATH"
+            return
+        fi
+    done
+}
+
+timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+snapshot_name="${timestamp}-${reason_slug}"
+snapshot_dir="$snapshot_root/$snapshot_name"
+
+problem=""
+if [[ -z "$local_only" ]]; then
+    problem=$(offsite_settings_problem)
 fi
 
 if [[ -n "${MINERVA_SNAPSHOT_DRY_RUN:-}" ]]; then
+    scan_older_snapshots "$snapshot_name"
     # Counts the snapshot this run WOULD have taken, since that is the one
     # whose arrival does the evicting.
-    would_have=$(( ${#prunable_snapshots[@]} + 1 ))
+    overflow_count=$(( ${#prunable_snapshots[@]} + 1 - keep ))
     echo "dry run: nothing written." >&2
     echo "  ${#prunable_snapshots[@]} prunable + ${#protected_snapshots[@]} protected snapshot(s); keep=$keep" >&2
-    if (( would_have > keep )); then
-        overflow_count=$(( would_have - keep ))
-        if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
-            echo "  would push each off-site to $MINERVA_SNAPSHOT_REMOTE first, then prune $overflow_count:" >&2
-        else
-            echo "  would prune $overflow_count:" >&2
-        fi
-        for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
-            echo "    $(describe_snapshot "$old")" >&2
-        done
+    if [[ -n "$local_only" ]]; then
+        echo "  local only: would push nothing and would prune 0" >&2
+    elif [[ -n "$problem" ]]; then
+        echo "  a real run would fail: $problem" >&2
     else
-        echo "  would prune 0" >&2
+        echo "  would push the new snapshot to $remote" >&2
+    fi
+    if [[ -z "$local_only" ]]; then
+        if (( overflow_count > 0 )); then
+            echo "  would prune $overflow_count, each only if S3 has a complete copy:" >&2
+            for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
+                echo "    $(describe_snapshot "$old")" >&2
+            done
+        else
+            echo "  would prune 0" >&2
+        fi
     fi
     if (( ${#protected_snapshots[@]} > 0 )); then
         echo "  protected, never pruned:" >&2
@@ -179,8 +209,13 @@ if [[ -n "${MINERVA_SNAPSHOT_DRY_RUN:-}" ]]; then
     exit 0
 fi
 
-timestamp=$(date -u +%Y%m%dT%H%M%SZ)
-snapshot_dir="$snapshot_root/${timestamp}-${reason_slug}"
+if [[ -n "$problem" ]]; then
+    echo "error: $problem. No snapshot was taken." >&2
+    echo "  Run it as:    direnv exec . scripts/snapshot-db.sh $reason_slug" >&2
+    echo "  Offline only: MINERVA_SNAPSHOT_LOCAL_ONLY=1 keeps the copy on this machine." >&2
+    exit 1
+fi
+
 mkdir -p "$snapshot_dir"
 
 # WAL-safe copy via the backup API (see header). Fallback for hosts
@@ -242,82 +277,63 @@ fi
     fi
 } > "$snapshot_dir/manifest.txt"
 
-# Rotation: keep the N most-recent PRUNABLE snapshots, drop the rest.
-# The partition, the keep count and the ordering were all established
-# above (the dry-run path needs them before anything is written).
-# while-read (not mapfile) so the script also runs under macOS's
-# /bin/bash 3.2 if the env-resolved bash is ever the system one.
-#
-# The snapshot just taken is itself prunable and is not in the array —
-# it is counted here, because its arrival is what does the evicting.
-prunable_total=$(( ${#prunable_snapshots[@]} + 1 ))
-if (( prunable_total > keep )); then
-    overflow_count=$(( prunable_total - keep ))
-    # Name them BEFORE deleting: this output is the only record that a
-    # ~8.8G rollback point existed.
-    echo "pruning $overflow_count older snapshot$( (( overflow_count == 1 )) || echo s ):" >&2
-    for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
-        echo "  $(describe_snapshot "$old")" >&2
-        if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
-            # QUIET: no transfer bar inside rotation (see snapshot-offsite.sh).
-            if ! MINERVA_SNAPSHOT_QUIET=1 "$repo_root/scripts/snapshot-offsite.sh" "$snapshot_root/$old"; then
-                echo "  off-site push FAILED for $old; kept locally, not pruned." >&2
-                echo "  Retry with: scripts/snapshot-offsite.sh $snapshot_root/$old" >&2
-                continue
-            fi
-        fi
-        rm -rf -- "$snapshot_root/$old"
-    done
+if [[ -n "$local_only" ]]; then
+    echo "local only: $snapshot_name was NOT pushed off-site, and nothing was pruned." >&2
+    echo "$snapshot_dir"
+    exit 0
 fi
 
-# Off-site staleness and the dropped variable: see the header (#966, #969).
-offsite_record="$snapshot_root/.offsite-remote"
-warn_if_offsite_stale() {
-    local remote="${MINERVA_SNAPSHOT_REMOTE%/}" stale_days="${MINERVA_SNAPSHOT_STALE_DAYS:-90}"
-    if ! [[ "$stale_days" =~ ^[0-9]+$ ]] || (( stale_days < 1 )); then
-        echo "warning: MINERVA_SNAPSHOT_STALE_DAYS='$stale_days' is not a positive integer; using 90" >&2
-        stale_days=90
-    fi
-    local aws_cmd=(aws)
-    if [[ -n "${MINERVA_SNAPSHOT_AWS_PROFILE:-}" ]]; then
-        aws_cmd+=(--profile "$MINERVA_SNAPSHOT_AWS_PROFILE")
-    fi
-    # `s3 ls` exits 1 when nothing matches (an empty remote), and other
-    # non-zero codes on real errors; see snapshot-offsite.sh.
-    local listing rc=0
-    listing=$("${aws_cmd[@]}" s3 ls --recursive "$remote/" 2>/dev/null) || rc=$?
-    if (( rc != 0 && rc != 1 )); then
-        echo "warning: could not list $remote/ (aws exit $rc). If this persists, off-site" >&2
-        echo "         pushes are failing too, and the remote copies are ageing out." >&2
-        return 0
-    fi
-    # Lines are `<date> <time> <size> <key>`; dates sort as text.
-    local newest
-    newest=$(awk '$4 ~ /\/OFFSITE\.txt$/ { print $1 }' <<<"$listing" | sort | tail -n 1)
-    local cutoff
-    if [[ -n "$newest" ]]; then
-        printf '%s\n' "$remote" > "$offsite_record"
-    fi
-    cutoff=$(date -v-"${stale_days}"d +%F 2>/dev/null || date -d "$stale_days days ago" +%F)
-    if [[ -n "$newest" && ! "$newest" < "$cutoff" ]]; then
-        return 0
-    fi
-    if [[ -z "$newest" ]]; then
-        echo "warning: no complete off-site copy under $remote/." >&2
-    else
-        echo "warning: the newest off-site copy was uploaded $newest, over $stale_days days ago." >&2
-        echo "         Remote copies expire 1095 days after upload, and uploads only" >&2
-        echo "         happen when rotation prunes." >&2
-    fi
-    echo "         Push the snapshot just taken: scripts/snapshot-offsite.sh $snapshot_dir" >&2
+# The push. Its failure is this script's failure: the caller must not go on to
+# change the database with the only copy on this disk. QUIET: no transfer bar
+# (see snapshot-offsite.sh). stdout is kept for the snapshot path.
+if ! MINERVA_SNAPSHOT_QUIET=1 "$repo_root/scripts/snapshot-offsite.sh" "$snapshot_dir" >&2; then
+    echo "error: the off-site push FAILED. Do not go on with the operation." >&2
+    echo "  The snapshot is kept locally, and nothing was pruned: $snapshot_dir" >&2
+    echo "  Retry with: direnv exec . scripts/snapshot-offsite.sh $snapshot_dir" >&2
+    exit 1
+fi
+
+# One listing of the bucket decides what may be deleted. Lines are
+# `<date> <time> <size> <key>`. Ours was just pushed, so an empty listing
+# (exit 1) is a failure too.
+aws_cmd=(aws)
+if [[ -n "${MINERVA_SNAPSHOT_AWS_PROFILE:-}" ]]; then
+    aws_cmd+=(--profile "$MINERVA_SNAPSHOT_AWS_PROFILE")
+fi
+offsite_listing=$("${aws_cmd[@]}" s3 ls --recursive "$remote/") || offsite_listing=""
+
+remote_path="${remote#s3://}"
+remote_prefix="${remote_path#*/}"
+# Exact key: a lookalike such as OFFSITE.txt.bak must not pass for the marker.
+is_offsite() {
+    awk -v key="$remote_prefix/$1/OFFSITE.txt" \
+        '$4 == key { found = 1 } END { exit !found }' <<<"$offsite_listing"
 }
-if [[ -n "${MINERVA_SNAPSHOT_REMOTE:-}" ]]; then
-    warn_if_offsite_stale
-elif [[ -f "$offsite_record" ]]; then
-    echo "warning: MINERVA_SNAPSHOT_REMOTE is not set, but this checkout has off-site" >&2
-    echo "         copies under $(<"$offsite_record")/. Snapshots are no longer" >&2
-    echo "         pushed before rotation deletes them. Restore the variable in .envrc," >&2
-    echo "         or delete $offsite_record to turn this off." >&2
+
+# Rotation: keep the N most recent PRUNABLE snapshots, this run's included.
+# Scanned after the push, which takes minutes, so a KEEP file added meanwhile
+# counts. No mapfile: this also runs under macOS's /bin/bash 3.2.
+prune_older_snapshots() {
+    scan_older_snapshots "$snapshot_name"
+    local overflow_count=$(( ${#prunable_snapshots[@]} + 1 - keep )) old
+    (( overflow_count > 0 )) || return 0
+    for old in "${prunable_snapshots[@]:0:$overflow_count}"; do
+        if is_offsite "$old"; then
+            echo "pruning $(describe_snapshot "$old"); S3 has it" >&2
+            rm -rf -- "${snapshot_root:?}/$old"
+        elif [[ ! -f "$snapshot_root/$old/manifest.txt" ]]; then
+            echo "kept $old: incomplete, either interrupted or still being taken" >&2
+        else
+            echo "kept $(describe_snapshot "$old"): not in S3 yet. If no other session is" >&2
+            echo "  pushing it: direnv exec . scripts/snapshot-offsite.sh $snapshot_root/$old" >&2
+        fi
+    done
+}
+
+if [[ -n "$offsite_listing" ]]; then
+    prune_older_snapshots
+else
+    echo "warning: pushed, but could not list $remote/, so nothing was pruned." >&2
 fi
 
 echo "$snapshot_dir"
