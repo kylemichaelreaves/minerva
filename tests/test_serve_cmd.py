@@ -67,6 +67,25 @@ def test_refuses_when_another_server_holds_the_lock(args, monkeypatch, capsys):
     assert "pid 4242" in err
 
 
+def test_a_server_that_starts_during_the_check_is_refused_too(args, monkeypatch, capsys):
+    """Two starts at once: both pass the first check, and one gets the lock."""
+
+    answers = iter([None, "pid 4242 on 127.0.0.1:8000"])
+    monkeypatch.setattr(serve_cmd.serve_lock, "find_running_server", lambda _db: next(answers))
+
+    def taken(*_a, **_k):
+        raise BlockingIOError
+
+    def fail(*_a, **_k):
+        raise AssertionError("no database may be opened without the lock")
+
+    monkeypatch.setattr(serve_cmd.serve_lock, "write_serve_lock", taken)
+    monkeypatch.setattr(serve_cmd.store, "open_db", fail)
+
+    assert serve_cmd.cmd_serve(args) == 2
+    assert "already running (pid 4242" in capsys.readouterr().err
+
+
 def test_a_backend_that_cannot_be_built_exits_2_without_taking_the_lock(args, monkeypatch, capsys):
     monkeypatch.setattr(serve_cmd.serve_lock, "find_running_server", lambda _db: None)
     monkeypatch.setattr(
@@ -181,8 +200,8 @@ sys.exit(serve_cmd.cmd_serve(build_parser().parse_args(sys.argv[1:])))
 def test_sigterm_clears_the_serve_lock(args, tmp_path):
     """#722: SIGTERM's default action ends the process without unwinding, so
     the `finally` that clears the lock never ran and the lock outlived the
-    server. Harmless until the pid is reused — then `index` and `serve` refuse
-    to run against a server that does not exist.
+    server. The system releases the lock itself now (#1086), so this checks the
+    exit is still clean and the file no longer names a server that is gone.
 
     A subprocess, because the signal has to land on a real process: sending it
     to the pytest worker would, on the failing side, kill the run."""
@@ -213,7 +232,7 @@ def test_sigterm_clears_the_serve_lock(args, tmp_path):
         timeout=60,
     )
 
-    assert not serve_lock.serve_lock_path(args.db).exists(), (
+    assert serve_lock.serve_lock_path(args.db).read_text(encoding="utf-8") == "", (
         f"lock left behind; exit={proc.returncode} stderr={proc.stderr[-500:]}"
     )
     assert proc.returncode == 0

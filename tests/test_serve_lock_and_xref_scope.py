@@ -36,10 +36,10 @@ def test_index_reset_refused_while_server_running(tmp_path: Path):
     jsonl = tmp_path / "chunks.jsonl"
     jsonl.write_text(json.dumps(make_chunk(chunk_id="p1", corpus="plato")) + "\n")
 
-    serve_lock.serve_lock_path(db).write_text("1\n127.0.0.1\n8000\n", encoding="utf-8")
+    lock = serve_lock.write_serve_lock(db, host="127.0.0.1", port=8000)
     try:
         rc = _run_index(db, jsonl, reset=True)
     finally:
-        serve_lock.clear_serve_lock(db)
+        serve_lock.clear_serve_lock(lock)
 
     assert rc == 2

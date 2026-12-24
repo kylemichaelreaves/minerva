@@ -34,7 +34,7 @@ def _open_metrics_db(path: Path) -> sqlite3.Connection | None:
 
     Unguarded, a truncated or non-SQLite `data/metrics.sqlite` raises
     `sqlite3.DatabaseError: file is not a database` here and the server
-    dies before `write_serve_lock` — the operator loses a working reader
+    dies before it serves anything — the operator loses a working reader
     because a metrics file went bad. Same principle as the Recorder
     dropping a sample it cannot write: the handlers already render empty
     payloads for a `None` connection.
@@ -55,12 +55,19 @@ def _exit_on_sigterm(_signum: int, _frame: object) -> None:
     """Turn SIGTERM into `SystemExit` so the stack unwinds (#722).
 
     The default action ends the process on the spot, so the `finally` that
-    clears the serve lock never ran and the lock outlived the server. That
-    self-heals while the pid stays dead, and breaks `index` and `serve` once
-    the pid is reused. Ctrl-C was never affected: SIGINT already raises.
+    closes the databases never ran. Ctrl-C was never affected: SIGINT already
+    raises.
     """
 
     sys.exit(0)
+
+
+def _refuse(running: str, db: Path) -> int:
+    print(
+        f"minerva serve refused: another server is already running ({running}) against {db}.",
+        file=sys.stderr,
+    )
+    return 2
 
 
 def cmd_serve(args: argparse.Namespace) -> int:
@@ -68,12 +75,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
     running = serve_lock.find_running_server(args.db)
     if running:
-        print(
-            f"minerva serve refused: another server is already running "
-            f"({running}) against {args.db}.",
-            file=sys.stderr,
-        )
-        return 2
+        return _refuse(running, args.db)
 
     # BEFORE any database is opened. `make_backend` needs nothing but `args`,
     # and building it first removes the window rather than managing it: this
@@ -86,6 +88,14 @@ def cmd_serve(args: argparse.Namespace) -> int:
     except llm.LLMError as exc:
         print(str(exc), file=sys.stderr)
         return 2
+
+    # Before the databases too: opening the index can run migrations, which two
+    # servers starting at once must not both do.
+    try:
+        lock = serve_lock.write_serve_lock(args.db, host=args.host, port=args.port)
+    except BlockingIOError:
+        running = serve_lock.find_running_server(args.db)
+        return _refuse(running or "it just stopped; try again", args.db)
 
     conn = store.open_db(args.db, check_same_thread=False)
     conversations_conn = conversations.open_db(args.conversations_db, check_same_thread=False)
@@ -105,7 +115,6 @@ def cmd_serve(args: argparse.Namespace) -> int:
     # `--no-metrics` keeps the in-memory recent-request ring (Recorder
     # still runs at each dispatch site) but skips durable persistence.
     metrics_conn = None if args.no_metrics else _open_metrics_db(args.metrics_db)
-    serve_lock.write_serve_lock(args.db, host=args.host, port=args.port)
     previous_sigterm = signal.signal(signal.SIGTERM, _exit_on_sigterm)
     try:
         http_serve.serve(
@@ -130,7 +139,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
         )
     finally:
         signal.signal(signal.SIGTERM, previous_sigterm)
-        serve_lock.clear_serve_lock(args.db)
+        serve_lock.clear_serve_lock(lock)
         # `serve` borrows these; nothing else closes them (#663).
         for c in (conn, conversations_conn, translations_conn, concept_cache_conn, metrics_conn):
             if c is not None:

@@ -2,7 +2,7 @@
 
 `metrics.open_db` was called unguarded, so a truncated or non-SQLite file
 raised `sqlite3.DatabaseError: file is not a database` and the server died
-before `write_serve_lock` — the operator losing a working reader because a
+before it served anything — the operator losing a working reader because a
 metrics file went bad. Same principle as the Recorder dropping a sample it
 cannot write: timing history is an accessory, not a precondition.
 """
