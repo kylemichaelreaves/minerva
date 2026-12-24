@@ -6064,8 +6064,12 @@ already treat both types as not the author's words.
   came out twice. It is now kept once.
 
 Over all 66 play files, the 3,611 chunks from before keep their id, text and
-order. Rehearsed on a clone: 413,605 → 413,645 chunks, 66,646 citations
-unchanged. The live re-ingest of Euripides is still owed.
+order.
+
+**Live window, rehearsed on a clone and then run 2026-12-23.** Snapshot
+`20261224T021238Z-pre-15h-cast-lists`. 413,605 → 413,645 chunks, all 40 new ones
+Euripides's and embedded. The 66,646 citations and every lemma row are unchanged,
+and `audit_invariants.py` reports nothing new.
 
 **Filed:** #1077, Perseus's own notes are credited to the translator. #1079, a
 misprint and its correction are both printed, in 9 places.
