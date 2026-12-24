@@ -6067,4 +6067,5 @@ Over all 66 play files, the 3,611 chunks from before keep their id, text and
 order. Rehearsed on a clone: 413,605 → 413,645 chunks, 66,646 citations
 unchanged. The live re-ingest of Euripides is still owed.
 
-**Filed:** #1077, Perseus's own notes are credited to the translator.
+**Filed:** #1077, Perseus's own notes are credited to the translator. #1079, a
+misprint and its correction are both printed, in 9 places.
