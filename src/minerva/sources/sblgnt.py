@@ -80,7 +80,6 @@ def parse_file(
     current_section: str | None = None
     current_book: str | None = None
     current_chunks: list[str] = []
-    ord_counter = 0
 
     def _flush() -> Chunk | None:
         nonlocal current_section, current_book, current_chunks
@@ -131,7 +130,6 @@ def parse_file(
             chunk = _flush()
             if chunk is not None:
                 yield chunk
-                ord_counter += 1
             parsed = _parse_verse_id(elem.get("id") or "")
             if parsed is None:
                 # Unknown id format — skip the milestone and let the

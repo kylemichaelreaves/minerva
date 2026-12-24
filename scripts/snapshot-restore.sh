@@ -120,13 +120,13 @@ fi
 # Any other failure stops the script, so an outage is never mistaken for an
 # empty bucket.
 marker_exists() {
-    local listing rc=0
-    listing=$("${aws_cmd[@]}" s3 ls "$1/") || rc=$?
+    local prefix="$1" listing rc=0
+    listing=$("${aws_cmd[@]}" s3 ls "$prefix/") || rc=$?
     case $rc in
         0) grep -qE '^[0-9-]+ [0-9:]+ +[0-9]+ OFFSITE\.txt$' <<<"$listing" ;;
         1) return 1 ;;
         *)
-            echo "error: could not list $1/ (aws exit $rc)" >&2
+            echo "error: could not list $prefix/ (aws exit $rc)" >&2
             exit 1
             ;;
     esac

@@ -6,6 +6,7 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import cache
+from typing import ClassVar
 
 from .. import Candidate, ChunkInfo
 from ._base import BaseScriptureCiteRule
@@ -34,13 +35,13 @@ class ScriptureCiteRule(BaseScriptureCiteRule):
     target_author: str = "Vulgate"
     langs: tuple[str, ...] = ("lat",)
 
-    lexicon = _LEXICON
-    cite_re = _CITE_RE
-    ambiguous_bare = _AMBIGUOUS_BARE
-    word_collision = _WORD_COLLISION
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE
+    word_collision: ClassVar[frozenset[str]] = _WORD_COLLISION
     # "ad Cor." / "ad Thess." / "ad Tim." mark an epistle but not the
     # number, so they stay ambiguous like the bare form (issue #52).
-    non_disambiguating_prefixes = frozenset({"ad"})
+    non_disambiguating_prefixes: ClassVar[frozenset[str]] = frozenset({"ad"})
 
     @classmethod
     def canonical_abbr(cls, abbr: str) -> str:
@@ -114,11 +115,11 @@ class ScriptureCiteRuleLatRoman(BaseScriptureCiteRule):
     target_author: str = "Vulgate"
     langs: tuple[str, ...] = ("lat",)
 
-    lexicon = _LEXICON
-    cite_re = _CITE_RE_LAT_ROMAN
-    ambiguous_bare = _AMBIGUOUS_BARE
-    word_collision = _WORD_COLLISION
-    non_disambiguating_prefixes = frozenset({"ad"})
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_LAT_ROMAN
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE
+    word_collision: ClassVar[frozenset[str]] = _WORD_COLLISION
+    non_disambiguating_prefixes: ClassVar[frozenset[str]] = frozenset({"ad"})
 
     @classmethod
     def canonical_abbr(cls, abbr: str) -> str:
@@ -227,10 +228,10 @@ class ScriptureCiteRuleSpinoza(BaseScriptureCiteRule):
     langs: tuple[str, ...] = ("lat",)
     hebrew_psalms: bool = True
 
-    lexicon = _LEXICON_SPINOZA
-    cite_re = _CITE_RE_SPINOZA
-    ambiguous_bare = _AMBIGUOUS_BARE_SPINOZA
-    word_collision = _WORD_COLLISION
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_SPINOZA
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_SPINOZA
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE_SPINOZA
+    word_collision: ClassVar[frozenset[str]] = _WORD_COLLISION
 
     def scan(self, chunk: ChunkInfo) -> Iterable[Candidate]:
         if self.langs and chunk.lang not in self.langs:

@@ -407,13 +407,11 @@ def _paragraphs(lines: list[_Line]) -> Iterator[str]:
         if ln.kind == "body":
             buf.append(str(ln.payload))
             continue
-        if ln.kind == "blank":
-            if buf and _SENTENCE_END_RE.search(buf[-1]):
-                yield _join_body(buf)
-                buf = []
-            continue
         # `drop` lines are holes in the page, never paragraph ends —
-        # falling through here is what lets a paragraph span one.
+        # ignoring them here is what lets a paragraph span one.
+        if ln.kind == "blank" and buf and _SENTENCE_END_RE.search(buf[-1]):
+            yield _join_body(buf)
+            buf = []
     if buf:
         yield _join_body(buf)
 

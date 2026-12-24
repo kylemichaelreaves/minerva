@@ -292,10 +292,14 @@ def generate_corpora_block(corpora: list[dict[str, Any]]) -> str:
         if c.get("comment"):
             for ln in str(c["comment"]).splitlines():
                 lines.append(f"    # {ln}")
-        lines.append("    CorpusEntry(")
-        lines.append(f"        {_py_str(c['id'])},")
-        lines.append(f"        {_py_str(c['original_lang'])},")
-        lines.append(f"        {_py_str(c['citation_system'])},")
+        lines.extend(
+            (
+                "    CorpusEntry(",
+                f"        {_py_str(c['id'])},",
+                f"        {_py_str(c['original_lang'])},",
+                f"        {_py_str(c['citation_system'])},",
+            )
+        )
         dom = c["dominant_code"]
         if "\n" in dom or "#" in dom:
             lines.append(f"        {_py_str(dom)},")
@@ -354,10 +358,7 @@ def generate_atlas_block(
             for ln in str(a["atlas_comment"]).splitlines():
                 lines.append(f"  // {ln}")
         work = a.get("work_hint", "").replace("\\", "\\\\").replace('"', '\\"')
-        if len(work) > 40 or "'" in work:
-            work_field = f'work: "{work}"'
-        else:
-            work_field = f'work: "{work}"'
+        work_field = f'work: "{work}"'
         if (
             a["row"] == 0
             and a["x_shift"] == 0
@@ -369,14 +370,18 @@ def generate_atlas_block(
                 f"row: 0, xShift: 0, {work_field} }},"
             )
         else:
-            lines.append("  {")
-            lines.append(f'    name: "{name}",')
-            lines.append(f"    year: {a['year']},")
-            lines.append(f'    tradition: "{a["tradition"]}",')
-            lines.append(f"    row: {a['row']},")
-            lines.append(f"    xShift: {a['x_shift']},")
-            lines.append(f"    {work_field},")
-            lines.append("  },")
+            lines.extend(
+                (
+                    "  {",
+                    f'    name: "{name}",',
+                    f"    year: {a['year']},",
+                    f'    tradition: "{a["tradition"]}",',
+                    f"    row: {a['row']},",
+                    f"    xShift: {a['x_shift']},",
+                    f"    {work_field},",
+                    "  },",
+                )
+            )
     lines.append("];")
     return "\n".join(lines)
 

@@ -110,10 +110,7 @@ def fetch_greek(*, out_dir: Path, delay: float = 1.5) -> Path:
             continue
         body = [p for p in _extract(raw) if len(p) >= 20]
         print(f"    book {book}: {len(body)} paragraphs")
-        out_paragraphs.append("")
-        out_paragraphs.append(f"ΒΙΒΛΙΟΝ {book}")
-        out_paragraphs.append("")
-        out_paragraphs.extend(body)
+        out_paragraphs.extend(("", f"ΒΙΒΛΙΟΝ {book}", "", *body))
         time.sleep(delay)
     rendered = "\n\n".join(out_paragraphs).strip() + "\n"
     dest = out_dir / "meditations_grc.txt"

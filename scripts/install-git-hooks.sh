@@ -17,7 +17,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 HOOKS_SRC="$REPO_ROOT/scripts/githooks"
 HOOKS_DST="$REPO_ROOT/.git/hooks"
 
-if [ ! -d "$HOOKS_SRC" ]; then
+if [[ ! -d "$HOOKS_SRC" ]]; then
   echo "✗ Source dir missing: $HOOKS_SRC"
   exit 1
 fi
@@ -25,7 +25,7 @@ fi
 for hook in "$HOOKS_SRC"/*; do
   name="$(basename "$hook")"
   target="$HOOKS_DST/$name"
-  if [ -e "$target" ] && [ ! -L "$target" ]; then
+  if [[ -e "$target" && ! -L "$target" ]]; then
     echo "⚠ $target exists and isn't a symlink — leaving alone."
     echo "  Move it aside and re-run if you want the project hook to win."
     continue

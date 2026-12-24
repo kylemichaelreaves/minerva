@@ -125,10 +125,7 @@ def fetch_pensees(*, dest_root: Path) -> Path:
         # SECTION header on its own line so the chapter splitter's
         # `^SECTION <numeral>` regex matches. Blank lines bracket
         # the header for clean chunk-boundary detection.
-        sections_out.append("")
-        sections_out.append(heading.upper())
-        sections_out.append("")
-        sections_out.extend(body)
+        sections_out.extend(("", heading.upper(), "", *body))
         time.sleep(1.0)  # Be polite to fr.wikisource.org
 
     rendered = "\n\n".join(sections_out).strip() + "\n"

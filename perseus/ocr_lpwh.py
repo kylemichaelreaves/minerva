@@ -134,8 +134,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ocr-lpwh: no such PDF: {pdf}", file=sys.stderr)
         return 1
     try:
+        # Probed here so the error is one message, not 575.
         import pymupdf
-        import Quartz  # noqa: F401  — probed here so the error is one message, not 575
+        import Quartz  # noqa: F401
         import Vision  # noqa: F401
         from Foundation import NSData  # noqa: F401
     except ImportError as exc:

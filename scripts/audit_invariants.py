@@ -358,10 +358,14 @@ INVARIANTS: tuple[Invariant, ...] = (
 def _format_text(results: list[tuple[Invariant, Result]]) -> str:
     out: list[str] = []
     for inv, res in results:
-        out.append(f"\n=== {inv.name}")
-        out.append(f"    {inv.statement}")
-        out.append("")
-        out.append(f"    {'group':8} {'rows':>12} {'violations':>12} {'holds':>9}")
+        out.extend(
+            (
+                f"\n=== {inv.name}",
+                f"    {inv.statement}",
+                "",
+                f"    {'group':8} {'rows':>12} {'violations':>12} {'holds':>9}",
+            )
+        )
         for group in sorted(res.per_group):
             checked, bad = res.per_group[group]
             pct = 100.0 * (checked - bad) / checked if checked else 100.0

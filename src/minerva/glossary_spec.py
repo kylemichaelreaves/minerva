@@ -586,7 +586,6 @@ def _validate_resolved(spec: GlossarySpec, conn: sqlite3.Connection) -> list[str
                     errors.append(
                         f"{term.lemma}: translation_id {tr.translation_id} does not exist"
                     )
-                    continue
                 # Existence-only — we deliberately do NOT require
                 # `translation.work_id == apply.work_id`. The corpus
                 # ingest predating this importer often creates a

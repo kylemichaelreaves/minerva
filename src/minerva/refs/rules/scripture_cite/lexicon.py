@@ -334,7 +334,7 @@ _ARABIC_FOR_ROMAN_ORDINAL = {"I": "1", "II": "2", "III": "3", "IV": "4"}
 _LEXICON.update(
     {
         (_ARABIC_FOR_ROMAN_ORDINAL[prefix], abbr): book
-        for (prefix, abbr), book in list(_LEXICON.items())
+        for (prefix, abbr), book in _LEXICON.items()
         if prefix in _ARABIC_FOR_ROMAN_ORDINAL
     }
 )

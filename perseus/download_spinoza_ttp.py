@@ -210,7 +210,7 @@ def split_paragraphs(text: str) -> list[str]:
     return out
 
 
-def _emit_chapter(c: int, page_name: str, paragraphs: list[str]) -> str:
+def _emit_chapter(c: int, paragraphs: list[str]) -> str:
     """Render one chapter as the marker stream split_spinoza consumes.
 
     Praefatio = caput 0. Other capita preserve their Roman ordinal."""
@@ -218,10 +218,7 @@ def _emit_chapter(c: int, page_name: str, paragraphs: list[str]) -> str:
     lines: list[str] = []
     for idx, para in enumerate(paragraphs, start=1):
         marker = f"[TTP.{c}.{idx:03d}]"
-        lines.append(marker)
-        lines.append("")
-        lines.append(para)
-        lines.append("")
+        lines.extend((marker, "", para, ""))
     return "\n".join(lines)
 
 
@@ -266,7 +263,7 @@ def main() -> None:
         paragraphs = split_paragraphs(cleaned)
         total_paragraphs += len(paragraphs)
         print(f"{len(paragraphs)} paragraphs")
-        pieces.append(_emit_chapter(c, page_name, paragraphs))
+        pieces.append(_emit_chapter(c, paragraphs))
         if args.delay > 0 and (c, page_name) != _PAGES[-1]:
             time.sleep(args.delay)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -271,7 +271,7 @@ _ROMAN_FOR_ARABIC = {v: k for k, v in _ARABIC_FOR_ROMAN.items()}
 _LEXICON_FR.update(
     {
         (twin, abbr): book
-        for (prefix, abbr), book in list(_LEXICON_FR.items())
+        for (prefix, abbr), book in _LEXICON_FR.items()
         if (twin := _ARABIC_FOR_ROMAN.get(prefix or "") or _ROMAN_FOR_ARABIC.get(prefix or ""))
         and (twin, abbr) not in _LEXICON_FR
     }
@@ -365,11 +365,11 @@ class ScriptureCiteRuleFr(BaseScriptureCiteRule):
     target_author: str = "Sacy"
     langs: tuple[str, ...] = ("fra",)
 
-    lexicon = _LEXICON_FR
-    misread_numerals = _MISREAD_NUMERALS_FR
-    broken_verse = _BROKEN_VERSE_FR
-    cite_re = _CITE_RE_FR
-    ambiguous_bare = _AMBIGUOUS_BARE_FR
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_FR
+    misread_numerals: ClassVar[Mapping[str, str]] = _MISREAD_NUMERALS_FR
+    broken_verse: ClassVar[re.Pattern[str] | None] = _BROKEN_VERSE_FR
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_FR
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE_FR
 
 
 # 19th-c French scholarly convention (Renan's citations): a comma
@@ -429,12 +429,12 @@ class ScriptureCiteRuleFrRoman(BaseScriptureCiteRule):
     target_author: str = "Sacy"
     langs: tuple[str, ...] = ("fra",)
 
-    lexicon = _LEXICON_FR
-    misread_numerals = _MISREAD_NUMERALS_FR
-    broken_verse = _BROKEN_VERSE_FR
-    cite_re = _CITE_RE_FR_ROMAN
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_FR
+    misread_numerals: ClassVar[Mapping[str, str]] = _MISREAD_NUMERALS_FR
+    broken_verse: ClassVar[re.Pattern[str] | None] = _BROKEN_VERSE_FR
+    cite_re: ClassVar[re.Pattern[str]] = _CITE_RE_FR_ROMAN
     chapter_word_re: ClassVar[re.Pattern[str]] = _CHAPTER_WORD_RE_FR
-    ambiguous_bare = _AMBIGUOUS_BARE_FR
+    ambiguous_bare: ClassVar[frozenset[str]] = _AMBIGUOUS_BARE_FR
 
     def scan(self, chunk: ChunkInfo) -> Iterable[Candidate]:
         yield from super().scan(chunk)
@@ -482,8 +482,8 @@ class ScriptureCiteRuleFrRomanVulgate(ScriptureCiteRuleFrRoman):
 
     name: str = "scripture_cite_sacy_fr_roman_vulgate"
 
-    lexicon = _LEXICON_FR_VULGATE
-    cite_re = _cite_re_fr_roman(min_abbr=1)
+    lexicon: ClassVar[dict[tuple[str | None, str], str]] = _LEXICON_FR_VULGATE
+    cite_re: ClassVar[re.Pattern[str]] = _cite_re_fr_roman(min_abbr=1)
 
 
 _VERNACULAR_RULES: dict[str, tuple[tuple[type[BaseScriptureCiteRule], str], ...]] = {
