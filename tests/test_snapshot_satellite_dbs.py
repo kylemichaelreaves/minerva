@@ -82,7 +82,11 @@ def _run(data_dir: Path, reason: str = "test") -> Path:
         )
     res = subprocess.run(
         [str(SCRIPT), reason],
-        env={"PATH": "/usr/bin:/bin:/usr/local/bin", "MINERVA_DATA_DIR": str(data_dir)},
+        env={
+            "PATH": "/usr/bin:/bin:/usr/local/bin",
+            "MINERVA_DATA_DIR": str(data_dir),
+            "MINERVA_SNAPSHOT_LOCAL_ONLY": "1",
+        },
         capture_output=True,
         text=True,
     )

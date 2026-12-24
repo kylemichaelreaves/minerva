@@ -69,7 +69,7 @@ Run by the Makefile, CI, a hook, another script, or a documented procedure.
 | [`repair_xref_emitted_keys.py`](../scripts/repair_xref_emitted_keys.py) | Record the emission of cross-references verified before migration 0042, then delete the duplicates #801 let a rescan add beside them. |
 | [`rule_fires.py`](../scripts/rule_fires.py) | Gate refs rules that never match anything (#1015). |
 | [`seed_terms.py`](../scripts/seed_terms.py) | Thin wrapper around `minerva terms import` for the original hand-curated Aristotle seed set. |
-| [`snapshot-db.sh`](../scripts/snapshot-db.sh) | Snapshot the corpus DB + ingest JSONL before any destructive operation. |
+| [`snapshot-db.sh`](../scripts/snapshot-db.sh) | Snapshot the corpus DB + ingest JSONL before any destructive operation, and push the snapshot to S3. |
 | [`snapshot-offsite.sh`](../scripts/snapshot-offsite.sh) | Push one snapshot directory off-site: zstd-compress each file and upload it to the S3 bucket named by $MINERVA_SNAPSHOT_REMOTE, with checksums (#962). |
 | [`snapshot-restore.sh`](../scripts/snapshot-restore.sh) | Bring one off-site snapshot back: download, decompress, verify checksums, and check the DB. Never touches data/index.sqlite (#962). |
 | [`staleness.py`](../scripts/staleness.py) | Shared marker-file comparison for the make-check-staleness gate (#322). |
