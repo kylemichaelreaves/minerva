@@ -145,10 +145,11 @@ In `environments/minerva-backups`, through that repo's PR and CI apply:
   already uploaded to Standard.
 - Keep versioning, the 90-day window on overwritten versions, and the cleanup
   of abandoned uploads.
-- Add an `aws_budgets_budget` for S3: $5 a month, notifying an SNS topic on
-  actual and forecast spend. The operator subscribes their address to the topic
-  by hand, once. (This first said a CI secret, but the address would then have
-  been stored in the saved plan artifacts and the state.)
+- The $5-a-month S3 budget that emails the operator is created by hand, with the
+  command in that repo's README, not in Terraform. In Terraform the address
+  would be stored in the saved plans and the state. An SNS topic would hide it,
+  but encrypting the topic needs a KMS key at about $1 a month. Created
+  2026-12-23.
 - Update the comments and the README, which call expiry the only deletion path.
 
 The two changes can land in either order. The first copy would not expire
