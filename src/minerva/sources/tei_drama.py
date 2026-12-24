@@ -175,15 +175,12 @@ def _note_text(note: ET.Element) -> str:
     """The words of ``note``, less those of a note nested in it.
 
     The nested one is emitted by itself. The Greek *Hecuba* wraps its cast list
-    in a second note that only repeats the heading; that one has no text."""
+    in a second note that holds only the heading; that one has no text."""
 
-    whole = _norm_text(" ".join(note.itertext()))
-    nested = [n for n in note.iter(_NOTE_TAG) if n is not note]
-    if not nested:
-        return whole
+    if note.find(".//tei:note", _NS) is None:
+        return _norm_text(" ".join(note.itertext()))
     own = _norm_text(text_excluding(note, frozenset({_NOTE_TAG})))
-    repeated = any(own in _norm_text(" ".join(n.itertext())) for n in nested)
-    return "" if repeated else own
+    return "" if unicodedata.normalize("NFC", own) in _CAST_HEADINGS else own
 
 
 def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tuple[str | None, str]]:

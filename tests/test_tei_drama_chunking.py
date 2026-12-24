@@ -376,10 +376,14 @@ def test_a_cast_list_wrapped_in_a_second_note_is_kept_once(tmp_path: Path) -> No
     assert [c.text for c in chunks if c.block_type] == ["τὰ τοῦ δράματος πρόσωπα Ἑκάβη"]
 
 
-def test_a_note_around_another_keeps_its_own_words(tmp_path: Path) -> None:
-    inner = _opening("<note>Coleridge writes: <note>Sic.</note></note>")
+@pytest.mark.parametrize(
+    ("outer", "nested"),
+    [("Coleridge writes:", "Sic."), ("Cf.", "Cf. Hecuba 12")],
+)
+def test_a_note_around_another_keeps_its_own_words(tmp_path: Path, outer: str, nested: str) -> None:
+    inner = _opening(f"<note>{outer} <note>{nested}</note></note>")
     chunks = _parse(_write(tmp_path, inner))
-    assert [c.text for c in chunks if c.block_type] == ["Coleridge writes:", "Sic."]
+    assert [c.text for c in chunks if c.block_type] == [outer, nested]
 
 
 def test_a_note_in_a_scene_of_lost_lines_keeps_the_scenes_range(tmp_path: Path) -> None:
