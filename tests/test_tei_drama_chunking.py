@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from minerva.ingest import registry
 from minerva.sources import tei_drama
 
 _TEI_NS = "http://www.tei-c.org/ns/1.0"
@@ -302,3 +303,37 @@ def test_the_spaces_between_speeches_count_toward_the_budget(tmp_path: Path) -> 
     inner = f'<div type="textpart" subtype="episode" n="1">{speech}</div>'
     chunks = _parse(_write(tmp_path, inner))
     assert max(len(c.text) for c in chunks) <= tei_drama.MAX_CHUNK_CHARS
+
+
+# ── Review comments on PR 1074 ──────────────────────────────────────
+def test_a_line_holding_only_a_footnote_keeps_the_footnote(tmp_path: Path) -> None:
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        '<sp><l n="12"><note>Line 12 is lost.</note></l></sp></div>'
+    )
+    chunks = _parse(_write(tmp_path, inner))
+    assert [(c.section, c.block_type, c.text) for c in chunks] == [
+        ("episode 12", "note", "Line 12 is lost.")
+    ]
+
+
+def test_a_cast_list_is_not_a_footnote_to_line_zero(tmp_path: Path) -> None:
+    """Every Euripides file opens this way; indexing the lists is #1075."""
+
+    inner = '<note>Dramatis Personae Apollo Death</note><l n="0"/>' + _episode_with_ode()
+    assert [c for c in _parse(_write(tmp_path, inner)) if c.block_type == "note"] == []
+
+
+def test_identical_footnotes_on_one_line_get_their_own_ids(tmp_path: Path) -> None:
+    """They hash alike in the parser; ingest is what tells them apart (#707)."""
+
+    play = tmp_path / "alcestis"
+    play.mkdir()
+    line = '<l n="1">a line<note>Ibid.</note> of verse<note>Ibid.</note></l>'
+    inner = f'<div type="textpart" subtype="episode" n="1"><sp>{line}</sp></div>'
+    (play / "eng.xml").write_text(_play(inner), encoding="utf-8")
+
+    source = next(s for s in registry.INGEST_SOURCES if s.id == "euripides")
+    chunks = list(source.iter_chunks(tmp_path))
+    assert [c.text for c in chunks] == ["a line of verse", "Ibid.", "Ibid."]
+    assert len({c.chunk_id for c in chunks}) == 3
