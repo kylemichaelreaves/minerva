@@ -40,6 +40,9 @@ The chunk's ``section`` is ``"{subtype} {first}-{last}"`` (e.g.
 we fall back to just the line range. The dominant speaker (first
 attested in the chunk) is captured in ``speaker``.
 
+Footnotes (``<note>``) follow their scene as ``block_type="note"`` chunks,
+each cited by the line it comments on (``"strophe 115"``).
+
 Hard-coded author/corpus/lang as parameters
 -------------------------------------------
 Unlike ``tei_p5.py`` (which hard-codes Aristotle), this parser takes
@@ -52,6 +55,7 @@ from __future__ import annotations
 import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 
 from minerva.sources.tragedians import find_play
@@ -71,18 +75,20 @@ _NS = {"tei": "http://www.tei-c.org/ns/1.0"}
 _SPEAKER_TAG = "{http://www.tei-c.org/ns/1.0}speaker"
 _STAGE_TAG = "{http://www.tei-c.org/ns/1.0}stage"
 _SP_TAG = "{http://www.tei-c.org/ns/1.0}sp"
+_NOTE_TAG = "{http://www.tei-c.org/ns/1.0}note"
 
 
 def _text_of(elem: ET.Element) -> str:
     """All text content beneath ``elem``, whitespace-normalised.
 
     Excludes ``<speaker>`` (the character name belongs in the chunk's
-    ``speaker`` column, not its body) and ``<stage>`` (editorial stage
-    directions aren't part of the line-numbered text). Uses the shared
+    ``speaker`` column, not its body), ``<stage>`` (editorial stage
+    directions aren't part of the line-numbered text) and ``<note>`` (a
+    footnote, emitted as its own chunk: see ``_notes_of``). Uses the shared
     child-walk extractor so inline stage directions don't drop the prose
     that follows them."""
 
-    return _norm_text(text_excluding(elem, frozenset({_SPEAKER_TAG, _STAGE_TAG})))
+    return _norm_text(text_excluding(elem, frozenset({_SPEAKER_TAG, _STAGE_TAG, _NOTE_TAG})))
 
 
 #: Size above which a leaf textpart is split into several chunks (#176).
@@ -157,6 +163,20 @@ def _gather_lines(elem: ET.Element) -> list[ET.Element]:
     citation, and the speaker is derived separately."""
 
     return list(elem.iter("{http://www.tei-c.org/ns/1.0}l"))
+
+
+def _notes_of(group: list[ET.Element], lines: list[ET.Element]) -> Iterator[tuple[str | None, str]]:
+    """``(line number, text)`` for each footnote in ``group``.
+
+    The number is that of the ``<l>`` the note sits in, or ``None`` for a note
+    between lines."""
+
+    line_of = {note: ln.get("n") for ln in lines for note in ln.iter(_NOTE_TAG)}
+    for seg in group:
+        for note in seg.iter(_NOTE_TAG):
+            text = _norm_text(" ".join(note.itertext()))
+            if text:
+                yield line_of.get(note), text
 
 
 def _first_speaker(elem: ET.Element) -> str | None:
@@ -310,21 +330,27 @@ def parse_file(
                 (s for s in (_segment_speaker(seg) for seg in group) if s), None
             )
             text = _norm_text(" ".join(t for t in (_text_of(seg) for seg in group) if t))
-            if not text:
-                continue
-            yield _drama_chunk(
+            chunk = partial(
+                _drama_chunk,
                 path=path,
                 corpus=corpus,
                 author=author,
                 work=work,
                 lang=lang,
-                section=section,
-                speaker=speaker,
-                text=text,
                 translator=editor_name,
                 edition_year=year,
                 citation_system=citation_system,
             )
+            if text:
+                yield chunk(section=section, speaker=speaker, text=text)
+            # The translator's or editor's words, not the playwright's (#1072).
+            for line, note in _notes_of(group, group_lines):
+                yield chunk(
+                    section=_format_section(subtype, line, line) if line else section,
+                    speaker=None,
+                    text=note,
+                    block_type="note",
+                )
 
 
 def _drama_chunk(
@@ -340,6 +366,7 @@ def _drama_chunk(
     translator: str | None,
     edition_year: str | None,
     citation_system: str | None,
+    block_type: str | None = None,
 ) -> Chunk:
     """Build one drama Chunk. Extracted so the split path and the
     single-leaf path cannot drift in what they put in the id."""
@@ -351,6 +378,8 @@ def _drama_chunk(
         "",
         section or "",
         speaker or "",
+        # Only for a note, so the ids of the speeches do not move.
+        *([block_type] if block_type else []),
         text[:120],
     )
     return Chunk(
@@ -368,6 +397,7 @@ def _drama_chunk(
         translator=translator,
         edition_year=edition_year,
         citation_system=citation_system,
+        block_type=block_type,
     )
 
 

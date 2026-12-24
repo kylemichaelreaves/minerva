@@ -172,3 +172,61 @@ def test_a_speechless_sp_does_not_invent_a_speaker(tmp_path: Path) -> None:
     assert len(chunks) > 1
     assert chunks[0].speaker is None
     assert "ΧΟΡΟΣ" in [c.speaker for c in chunks]
+
+
+# ── Footnotes (#1072) ───────────────────────────────────────────────
+# Shape and wording from the English Alcestis, 112-120.
+_ODE = (
+    '<div type="textpart" subtype="strophe" n="1">'
+    '<l n="112">one might steer a course, either to Lycia'
+    '<note resp="Coleridge">To a shrine of Apollo.</note></l>'
+    '<l n="115">or to the parched abodes<note resp="Coleridge">The temple of Zeus '
+    "Ammon in the deserts of Libya.</note> of Ammon</l>"
+    '<l n="120">to release the hapless lady’s soul<note/></l>'
+    "</div>"
+)
+
+
+def test_a_footnote_is_not_part_of_the_speech(tmp_path: Path) -> None:
+    body = [c for c in _parse(_write(tmp_path, _ODE)) if c.block_type is None]
+
+    assert [c.text for c in body] == [
+        "one might steer a course, either to Lycia or to the parched abodes of Ammon "
+        "to release the hapless lady’s soul"
+    ]
+    assert body[0].section == "strophe 112-120"
+
+
+def test_a_footnote_is_kept_as_a_note_on_its_line(tmp_path: Path) -> None:
+    """Kept rather than dropped, as `tei.py` does, and cited by the line it
+    comments on: a scene runs to 100 lines, so its range would not say which."""
+
+    chunks = _parse(_write(tmp_path, _ODE))
+
+    assert [(c.block_type, c.section, c.text) for c in chunks[1:]] == [
+        ("note", "strophe 112", "To a shrine of Apollo."),
+        ("note", "strophe 115", "The temple of Zeus Ammon in the deserts of Libya."),
+    ]
+    assert all(c.speaker is None for c in chunks[1:])
+    assert len({c.chunk_id for c in chunks}) == 3
+
+
+def test_a_footnote_outside_a_line_takes_the_scenes_range(tmp_path: Path) -> None:
+    inner = (
+        '<div type="textpart" subtype="episode" n="1">'
+        + _speech("A", 1, 2, "x")
+        + "<note>An original stage direction.</note></div>"
+    )
+    note = _parse(_write(tmp_path, inner))[1]
+    assert (note.block_type, note.section) == ("note", "episode 1-2")
+
+
+def test_notes_follow_their_own_piece_of_a_split_scene(tmp_path: Path) -> None:
+    long = "λόγος " * 30
+    speeches = "".join(
+        _speech("A", i * 40 + 1, 40, long).replace("</l>", f"<note>n{i}</note></l>", 1)
+        for i in range(3)
+    )
+    inner = f'<div type="textpart" subtype="episode" n="1">{speeches}</div>'
+    kinds = [c.block_type or "body" for c in _parse(_write(tmp_path, inner))]
+    assert kinds == ["body", "note"] * 3
