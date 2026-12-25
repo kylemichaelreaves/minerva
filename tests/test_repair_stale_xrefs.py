@@ -308,7 +308,8 @@ def test_414s_wide_snapshot_truncated_at_120_chars_is_not_stale(tmp_path: Path):
     )
     snapshot = ("psalmi: " + quote)[:120]
     assert len(snapshot) == 120
-    assert quote not in snapshot and snapshot not in quote
+    assert quote not in snapshot
+    assert snapshot not in quote
 
     text = "ut ait " + quote + " dicit enim"
     db = _seed(tmp_path, [make_chunk(chunk_id="c1", lang="lat", text=text)])

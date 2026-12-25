@@ -74,8 +74,9 @@ def test_each_fixture_is_the_tome_it_claims(n):
 def test_a_scan_of_another_tome_is_refused(scan, claimed):
     """The original defect: Tome IV filed as vol. 1 went through silently."""
 
+    mod, raw, tome = _mod(), _head(scan), _tome(claimed)
     with pytest.raises(RuntimeError, match="title page"):
-        _mod().clean_tome(_head(scan), _tome(claimed))
+        mod.clean_tome(raw, tome)
 
 
 # --- Where the body starts -------------------------------------------------------
@@ -103,14 +104,16 @@ def test_googles_usage_notice_is_cut(n):
 
 def test_a_notice_that_survives_the_cut_raises():
     raw = _head(2).replace("Les  Égyptiens", "Google  Book  Search  Les  Égyptiens")
+    mod, tome = _mod(), _tome(2)
     with pytest.raises(RuntimeError, match="usage notice"):
-        _mod().clean_tome(raw, _tome(2))
+        mod.clean_tome(raw, tome)
 
 
 def test_a_scan_with_no_half_title_raises():
     raw = _head(2).replace("ESSAI", "ESSAY")
+    mod, tome = _mod(), _tome(2)
     with pytest.raises(RuntimeError, match="half-title"):
-        _mod().clean_tome(raw, _tome(2))
+        mod.clean_tome(raw, tome)
 
 
 # --- Text normalisation ----------------------------------------------------------

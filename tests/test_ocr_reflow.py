@@ -87,7 +87,8 @@ class TestRealPageBreaks:
         assert len(paras) == 1
         assert "Si toutefois les n Seigneurs confulrans cette" in paras[0]
         # `Ci` is the signature and `58 Lettres sur les Anciens` the head.
-        assert " Ci " not in paras[0] and "Lettres sur les Anciens" not in paras[0]
+        assert " Ci " not in paras[0]
+        assert "Lettres sur les Anciens" not in paras[0]
 
     def test_a_star_before_a_quoted_line_is_not_a_note(self) -> None:
         """The *Lettres* OCR reads a quoted line's guillemets as `*`."""

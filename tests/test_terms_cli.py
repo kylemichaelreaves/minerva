@@ -358,7 +358,8 @@ def test_render_inserts_then_updates(fresh_db, capsys):
         ],
         capsys,
     )
-    assert rc == 0 and "created rendering" in out
+    assert rc == 0
+    assert "created rendering" in out
     rc, out, _ = _run(
         [
             "terms",
@@ -376,7 +377,8 @@ def test_render_inserts_then_updates(fresh_db, capsys):
         ],
         capsys,
     )
-    assert rc == 0 and "updated rendering" in out
+    assert rc == 0
+    assert "updated rendering" in out
     conn = sqlite3.connect(fresh_db)
     rows = conn.execute("SELECT default_rendering, translator_note FROM term_renderings").fetchall()
     assert len(rows) == 1
@@ -454,7 +456,8 @@ def test_canonical_swap_enforces_unique_per_pair(fresh_db, capsys):
         ["terms", "canonical", "--db", str(fresh_db), "--edition", "2"],
         capsys,
     )
-    assert rc == 0 and "canonical" in out
+    assert rc == 0
+    assert "canonical" in out
     conn = sqlite3.connect(fresh_db)
     flags = dict(
         conn.execute(

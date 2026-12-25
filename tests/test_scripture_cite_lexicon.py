@@ -60,7 +60,8 @@ def test_en_smoke_matt_5_48():
     assert m is not None
     rule = ScriptureCiteRuleEn()
     hits = list(rule.scan(_chunk("Matt 5:48", lang="eng")))
-    assert hits and hits[0].target_work == "Matthew"
+    assert hits
+    assert hits[0].target_work == "Matthew"
 
 
 def test_fr_smoke_rm_comma():
@@ -68,7 +69,8 @@ def test_fr_smoke_rm_comma():
     assert m is not None
     rule = ScriptureCiteRuleFr()
     hits = list(rule.scan(_chunk("Rm 1, 18", lang="fra")))
-    assert hits and hits[0].target_work == "Romans"
+    assert hits
+    assert hits[0].target_work == "Romans"
 
 
 def test_ambiguous_bare_cor_low_confidence_via_rule():

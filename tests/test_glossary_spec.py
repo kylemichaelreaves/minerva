@@ -144,7 +144,8 @@ def test_natural_keys_resolve_to_the_right_ids(catalog, tmp_path: Path):
     assert apply.translations[0].translation_id == expected_translation
     # The decoys did their job: neither id is 1, so a resolver that
     # simply returned the first row would not pass this.
-    assert expected_edition != 1 and expected_translation != 1
+    assert expected_edition != 1
+    assert expected_translation != 1
 
 
 def test_numeric_ids_still_accepted_as_an_override(catalog, tmp_path: Path):

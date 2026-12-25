@@ -481,7 +481,8 @@ class TestChunkGranularity:
 
         chunks = request.getfixturevalue(fixture_name)
         for c in chunks[:50]:
-            assert c.book is not None and c.book.startswith("Cap ")
+            assert c.book is not None
+            assert c.book.startswith("Cap ")
             assert c.section == f"{c.book}, ¶{c.section.split('¶')[1]}"
 
     @pytest.mark.parametrize("fixture_name", ["leviathan_chunks", "de_cive_chunks"])

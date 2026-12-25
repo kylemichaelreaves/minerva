@@ -335,7 +335,9 @@ def test_committed_snapshot_satisfies_the_committed_baseline():
     assert cg.validate_snapshot(cg.load_snapshot(), load_manifest()) == []
 
 
-def test_check_author_ingest_wires_in_the_granularity_gate(tmp_path: Path):
+def test_check_author_ingest_wires_in_the_granularity_gate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """The gate is worthless unless `main` calls it. Loaded the same way
     `test_check_author_ingest_imports_chunk_validation` does, then driven
     with no DB — the CI shape."""
@@ -344,7 +346,8 @@ def test_check_author_ingest_wires_in_the_granularity_gate(tmp_path: Path):
 
     path = SCRIPTS / "check_author_ingest.py"
     spec = importlib.util.spec_from_file_location("check_author_ingest_gran", path)
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
@@ -356,16 +359,13 @@ def test_check_author_ingest_wires_in_the_granularity_gate(tmp_path: Path):
     # must reach `main`'s exit status rather than only being printed.
     bad = tmp_path / "chunk_granularity.json"
     cg.write_snapshot({"Nobody|Nothing|eng": {"chunks": 1, "max": 99999, "mean": 99999}}, bad)
-    real = cg.SNAPSHOT_PATH
-    try:
-        cg.SNAPSHOT_PATH = bad
-        errs = mod._granularity_errors(None, load_manifest())
-    finally:
-        cg.SNAPSHOT_PATH = real
-    assert errs and "Nobody|Nothing|eng" in errs[0]
+    monkeypatch.setattr(cg, "SNAPSHOT_PATH", bad)
+    errs = mod._granularity_errors(None, load_manifest())
+    assert errs
+    assert "Nobody|Nothing|eng" in errs[0]
 
 
-def test_granularity_errors_demands_a_snapshot_rather_than_passing_silently():
+def test_granularity_errors_demands_a_snapshot_rather_than_passing_silently(monkeypatch):
     """The #157 failure mode: a missing file must be an error, never a
     silent skip that is indistinguishable from a passing check."""
 
@@ -373,16 +373,13 @@ def test_granularity_errors_demands_a_snapshot_rather_than_passing_silently():
 
     path = SCRIPTS / "check_author_ingest.py"
     spec = importlib.util.spec_from_file_location("check_author_ingest_missing", path)
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
-    real = cg.SNAPSHOT_PATH
-    try:
-        cg.SNAPSHOT_PATH = Path("/nonexistent/chunk_granularity.json")
-        errs = mod._granularity_errors(None, {})
-    finally:
-        cg.SNAPSHOT_PATH = real
+    monkeypatch.setattr(cg, "SNAPSHOT_PATH", Path("/nonexistent/chunk_granularity.json"))
+    errs = mod._granularity_errors(None, {})
     assert len(errs) == 1
     assert "no granularity snapshot" in errs[0]
 

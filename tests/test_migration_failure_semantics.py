@@ -147,9 +147,10 @@ def test_foreign_keys_disabled_rolls_back_and_restores_on_error():
     conn = _mem_conn()
     conn.execute("CREATE TABLE t (x)")
     conn.commit()
+    boom = ValueError("boom")
     with pytest.raises(ValueError, match="boom"), foreign_keys_disabled(conn):
         conn.execute("INSERT INTO t VALUES (1)")
-        raise ValueError("boom")
+        raise boom
     # Work rolled back, FK setting restored despite the exception.
     assert conn.execute("SELECT COUNT(*) FROM t").fetchone()[0] == 0
     assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1

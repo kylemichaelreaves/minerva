@@ -85,12 +85,12 @@ def _seed(tmp_path: Path, texts: dict[str, str]) -> Path:
 def _run(db: Path, **over) -> int:
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _CountingLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         return lemmatize_mod.cmd_terms_lemmatize(_args(db, **over))
 
 
-def test_zero_lemma_chunk_is_not_reprocessed_on_the_next_pass(tmp_path, capsys):
+def test_zero_lemma_chunk_is_not_reprocessed_on_the_next_pass(tmp_path, capsys, monkeypatch):
     db = _seed(
         tmp_path,
         {
@@ -99,13 +99,13 @@ def test_zero_lemma_chunk_is_not_reprocessed_on_the_next_pass(tmp_path, capsys):
         },
     )
 
-    _CountingLemmatizer.seen = []
+    monkeypatch.setattr(_CountingLemmatizer, "seen", [])
     assert _run(db) == 0
     assert sorted(_CountingLemmatizer.seen) == ["barren", "productive"]
 
     # Second pass: both chunks were attempted, so neither is a candidate
     # — including the one that produced no rows in chunk_lemmas.
-    _CountingLemmatizer.seen = []
+    monkeypatch.setattr(_CountingLemmatizer, "seen", [])
     assert _run(db) == 0
     assert _CountingLemmatizer.seen == []
     assert "0 chunks to process" in capsys.readouterr().out
@@ -155,14 +155,14 @@ def test_completion_line_separates_productive_from_attempted(tmp_path, capsys):
     assert "done · 3 chunks (1 productive)" in out
 
 
-def test_a_chunk_whose_text_changed_is_reprocessed(tmp_path):
+def test_a_chunk_whose_text_changed_is_reprocessed(tmp_path, monkeypatch):
     """``chunk_id`` hashes only ``text[:120]``, so a chunk edited past
     that point keeps its id and would inherit its stale attempt marker.
     ``text_hash`` is what closes that: it is compared against the
     chunk's current text, not its id."""
 
     db = _seed(tmp_path, {"drifter": "A" * 130 + " erste Fassung"})
-    _CountingLemmatizer.seen = []
+    monkeypatch.setattr(_CountingLemmatizer, "seen", [])
     assert _run(db) == 0
     assert _CountingLemmatizer.seen == ["drifter"]
 
@@ -176,16 +176,16 @@ def test_a_chunk_whose_text_changed_is_reprocessed(tmp_path):
     finally:
         conn.close()
 
-    _CountingLemmatizer.seen = []
+    monkeypatch.setattr(_CountingLemmatizer, "seen", [])
     assert _run(db) == 0
     assert _CountingLemmatizer.seen == ["drifter"]
 
 
-def test_all_flag_reprocesses_every_chunk_regardless_of_state(tmp_path):
+def test_all_flag_reprocesses_every_chunk_regardless_of_state(tmp_path, monkeypatch):
     db = _seed(tmp_path, {"a": "gutes Deutsch", "b": "EMPTY nothing here"})
     assert _run(db) == 0
 
-    _CountingLemmatizer.seen = []
+    monkeypatch.setattr(_CountingLemmatizer, "seen", [])
     assert _run(db, all=True) == 0
     assert sorted(_CountingLemmatizer.seen) == ["a", "b"]
 
@@ -265,7 +265,7 @@ def _run_variable(db: Path, *, tokens: int, **over) -> int:
     _VariableLemmatizer.tokens_per_chunk = tokens
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _VariableLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         return lemmatize_mod.cmd_terms_lemmatize(_args(db, **over))
 

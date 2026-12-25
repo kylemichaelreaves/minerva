@@ -50,7 +50,8 @@ def test_chunk_rows_batches_past_sqlite_variable_cap(big_work_db) -> None:
     assert len(out) == len(ids)
     # ord ordering must hold across batch boundaries.
     assert [r[0] for r in out] == ids
-    assert out[0][1] == "§0" and out[-1][1] == "§1049"
+    assert out[0][1] == "§0"
+    assert out[-1][1] == "§1049"
 
 
 def test_chunk_rows_empty_input(big_work_db) -> None:

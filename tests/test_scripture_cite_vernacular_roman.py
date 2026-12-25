@@ -181,7 +181,8 @@ class TestNoOverlapWithTheArabicRules:
             c.target_locator
             for c in ScriptureCiteRuleDe().scan(_chunk("Matth. V, 20", author="Kant", lang="deu"))
         ]
-        assert en == [] and de == []
+        assert en == []
+        assert de == []
 
 
 class TestWiring:

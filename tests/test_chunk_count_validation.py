@@ -146,7 +146,8 @@ def test_snapshot_drift_flags_a_stale_snapshot(conn: sqlite3.Connection, manifes
     errs = snapshot_drift(conn, manifest, {"theognis": 1500, "plato": 399})
     assert len(errs) == 1
     assert "plato" in errs[0]
-    assert "399" in errs[0] and "400" in errs[0]
+    assert "399" in errs[0]
+    assert "400" in errs[0]
 
 
 def test_snapshot_drift_silent_when_fresh(conn: sqlite3.Connection, manifest: dict) -> None:
@@ -167,7 +168,8 @@ def test_check_author_ingest_imports_chunk_validation() -> None:
 
     path = SCRIPTS / "check_author_ingest.py"
     spec = importlib.util.spec_from_file_location("check_author_ingest", path)
-    assert spec and spec.loader
+    assert spec
+    assert spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     assert hasattr(mod, "main")

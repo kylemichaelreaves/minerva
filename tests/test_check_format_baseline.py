@@ -219,7 +219,8 @@ def test_a_failing_ruff_gate_names_a_venv_that_drifted_from_the_lock(monkeypatch
     monkeypatch.setattr(mod, "locked_version", lambda _name, _lock=None: "0.17.7")
     assert mod.main(["ruff"]) == 1
     out = capsys.readouterr().out
-    assert "0.17.6" in out and "0.17.7" in out
+    assert "0.17.6" in out
+    assert "0.17.7" in out
     assert "uv sync --locked" in out
 
 

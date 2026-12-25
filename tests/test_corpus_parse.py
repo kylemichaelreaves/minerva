@@ -704,7 +704,8 @@ def test_emit_chunk_id_is_stable(tmp_path: Path):
     work = _make_work("section")
     a = corpus_parse._emit(work, tmp_path / "x.pdf", "§1", "same body text")
     b = corpus_parse._emit(work, tmp_path / "x.pdf", "§1", "same body text")
-    assert a is not None and b is not None
+    assert a is not None
+    assert b is not None
     assert a.chunk_id == b.chunk_id
 
 
@@ -750,7 +751,8 @@ def test_emit_chunk_id_changes_when_lang_changes(tmp_path: Path):
     )
     a = corpus_parse._emit(work_en, tmp_path / "x.pdf", "§1", "body")
     b = corpus_parse._emit(work_de, tmp_path / "x.pdf", "§1", "body")
-    assert a is not None and b is not None
+    assert a is not None
+    assert b is not None
     assert a.chunk_id != b.chunk_id
 
 
@@ -961,7 +963,8 @@ def test_kant_works_has_english_critique_entries():
         w = next(x for x in kant_works.WORKS if x.code == code)
         assert w.fmt == "pdf"
         assert w.filenames == (f"{code}.pdf",)
-        assert w.pages is not None and w.pages[1] >= w.pages[0]
+        assert w.pages is not None
+        assert w.pages[1] >= w.pages[0]
     # Gregor omnibus entries share one filename and each declares a
     # `pages` range.
     omnibus_codes = {
@@ -982,7 +985,8 @@ def test_kant_works_has_english_critique_entries():
     for code in omnibus_codes:
         w = next(x for x in kant_works.WORKS if x.code == code)
         assert w.filenames == ("practical_philosophy_gregor.pdf",)
-        assert w.pages is not None and w.pages[1] >= w.pages[0]
+        assert w.pages is not None
+        assert w.pages[1] >= w.pages[0]
 
 
 def test_kant_find_works_returns_all_matches_for_omnibus():
@@ -1040,8 +1044,10 @@ def test_phg_inwood_and_pinkard_are_distinct_works():
     pinkard = hegel_works.find_work(
         "g-w-f-hegel-the-phenomenology-of-spirit-translated-by-terry-pinkard-1.pdf"
     )
-    assert inwood is not None and pinkard is not None
-    assert inwood.code == "phg" and pinkard.code == "phg_pinkard"
+    assert inwood is not None
+    assert pinkard is not None
+    assert inwood.code == "phg"
+    assert pinkard.code == "phg_pinkard"
     assert inwood.title != pinkard.title  # surface-disambiguated in citations
     assert inwood.translator == "Inwood"
     assert pinkard.translator == "Pinkard"
@@ -1070,8 +1076,10 @@ def test_enz_parts_have_distinct_max_sections():
     """Encyclopedia Logic ends at §244; Philosophy of Mind runs §377-577."""
     logic = hegel_works.find_work("encyclopedia_of_the_philosophical_sciences.pdf")
     mind = hegel_works.find_work("g-w-f-hegel-philosophy-of-mind-1.pdf")
-    assert logic is not None and mind is not None
-    assert logic.code == "enz_logic" and mind.code == "enz_mind"
+    assert logic is not None
+    assert mind is not None
+    assert logic.code == "enz_logic"
+    assert mind.code == "enz_mind"
     assert logic.max_section == 244
     assert mind.max_section == 577
 
@@ -1662,7 +1670,8 @@ def test_packing_never_crosses_a_heading(tmp_path: Path):
     chunks = list(corpus_parse.split_by_chapter(text, _verse_work(4000), path))
     assert "Klage der Ariadne" in {c.book for c in chunks}
     ariadne = [c for c in chunks if "Ariadne" in (c.book or "")]
-    assert ariadne and all("Trostmilden" not in c.text for c in ariadne)
+    assert ariadne
+    assert all("Trostmilden" not in c.text for c in ariadne)
 
 
 def test_no_floor_leaves_paragraph_chunking_untouched(tmp_path: Path):
