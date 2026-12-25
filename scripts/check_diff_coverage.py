@@ -257,6 +257,22 @@ _REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@{}^~-]*$")
 _SHA_RE = re.compile(r"^[0-9a-f]{7,64}$")
 
 
+def _added_lines(diff: str) -> dict[str, list[int]]:
+    """The new-side line numbers of each hunk in a ``-U0`` diff, by path."""
+
+    out: dict[str, list[int]] = collections.defaultdict(list)
+    cur: str | None = None
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            cur = line[6:]
+        elif line.startswith("@@") and cur:
+            m = _HUNK.match(line)
+            if m:
+                start, count = int(m.group(1)), int(m.group(2) or 1)
+                out[cur].extend(range(start, start + count))
+    return out
+
+
 def changed_lines(base: str) -> dict[str, list[int]]:
     """`{repo-relative path: [added or modified line numbers]}`.
 
@@ -310,16 +326,7 @@ def changed_lines(base: str) -> dict[str, list[int]]:
         check=True,
     ).stdout
 
-    out: dict[str, list[int]] = collections.defaultdict(list)
-    cur: str | None = None
-    for line in diff.splitlines():
-        if line.startswith("+++ b/"):
-            cur = line[6:]
-        elif line.startswith("@@") and cur:
-            m = _HUNK.match(line)
-            if m:
-                start, count = int(m.group(1)), int(m.group(2) or 1)
-                out[cur].extend(range(start, start + count))
+    out = _added_lines(diff)
 
     untracked = subprocess.run(
         ["git", "ls-files", "--others", "--exclude-standard", "--", *GATED_PREFIXES],

@@ -115,6 +115,11 @@ def _dump_yaml(data: dict[str, Any], path: Path) -> None:
     )
 
 
+def _first_group(pattern: str, text: str, default: str) -> str:
+    m = re.search(pattern, text)
+    return m.group(1) if m else default
+
+
 def _parse_atlas_ts(path: Path) -> list[dict[str, Any]]:
     text = path.read_text(encoding="utf-8")
     m = re.search(
@@ -131,11 +136,6 @@ def _parse_atlas_ts(path: Path) -> list[dict[str, Any]]:
         name_m = re.search(r'name:\s*"([^"]+)"', chunk)
         if not name_m:
             continue
-        year_m = re.search(r"year:\s*(-?\d+)", chunk)
-        trad_m = re.search(r'tradition:\s*"([^"]+)"', chunk)
-        row_m = re.search(r"row:\s*(\d+)", chunk)
-        x_m = re.search(r"xShift:\s*(-?\d+)", chunk)
-        work_m = re.search(r'work:\s*"([^"]*)"', chunk)
         comment_lines = [
             ln.strip()
             for ln in chunk.splitlines()
@@ -143,11 +143,13 @@ def _parse_atlas_ts(path: Path) -> list[dict[str, Any]]:
         ]
         entry: dict[str, Any] = {
             "display_name": name_m.group(1),
-            "year": int(year_m.group(1)) if year_m else 0,
-            "tradition": trad_m.group(1) if trad_m else "classical",
-            "row": int(row_m.group(1)) if row_m else 0,
-            "x_shift": int(x_m.group(1)) if x_m else 0,
-            "work_hint": work_m.group(1) if work_m else "",
+            "year": int(_first_group(r"year:\s*(-?\d+)", chunk, "0")),
+            "tradition": _first_group(
+                r'tradition:\s*"([^"]+)"', chunk, "classical"
+            ),
+            "row": int(_first_group(r"row:\s*(\d+)", chunk, "0")),
+            "x_shift": int(_first_group(r"xShift:\s*(-?\d+)", chunk, "0")),
+            "work_hint": _first_group(r'work:\s*"([^"]*)"', chunk, ""),
         }
         if comment_lines:
             entry["atlas_comment"] = "\n".join(
@@ -286,39 +288,47 @@ def _py_tuple_str(items: list[str]) -> str:
     return f"(\n        {inner},\n    )"
 
 
+def _dominant_code_line(c: dict[str, Any]) -> str:
+    dom = c["dominant_code"]
+    dom_line = _py_str(dom)
+    if "\n" in dom or "#" in dom:
+        return f"        {dom_line},"
+    # Preserve inline comments on dominant_code (luther, tragedians)
+    extra = c.get("dominant_comment")
+    if extra:
+        return f"        {dom_line[:-1]},  # {extra}"
+    return f"        {dom_line},"
+
+
+def _corpus_entry_lines(c: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    if c.get("comment"):
+        for ln in str(c["comment"]).splitlines():
+            lines.append(f"    # {ln}")
+    lines.extend(
+        (
+            "    CorpusEntry(",
+            f"        {_py_str(c['id'])},",
+            f"        {_py_str(c['original_lang'])},",
+            f"        {_py_str(c['citation_system'])},",
+            _dominant_code_line(c),
+        )
+    )
+    kws = c.get("keywords") or []
+    lines.append(f"        {_py_tuple_str(kws)},")
+    # Only the seven corpora whose id isn't its author carry this;
+    # the rest keep the shorter five-argument form.
+    auths = c.get("authors") or []
+    if auths:
+        lines.append(f"        {_py_tuple_str(auths)},")
+    lines.append("    ),")
+    return lines
+
+
 def generate_corpora_block(corpora: list[dict[str, Any]]) -> str:
     lines = ["CORPORA: tuple[CorpusEntry, ...] = ("]
     for c in corpora:
-        if c.get("comment"):
-            for ln in str(c["comment"]).splitlines():
-                lines.append(f"    # {ln}")
-        lines.extend(
-            (
-                "    CorpusEntry(",
-                f"        {_py_str(c['id'])},",
-                f"        {_py_str(c['original_lang'])},",
-                f"        {_py_str(c['citation_system'])},",
-            )
-        )
-        dom = c["dominant_code"]
-        if "\n" in dom or "#" in dom:
-            lines.append(f"        {_py_str(dom)},")
-        else:
-            # Preserve inline comments on dominant_code (luther, tragedians)
-            dom_line = _py_str(dom)
-            extra = c.get("dominant_comment")
-            if extra:
-                lines.append(f"        {dom_line[:-1]},  # {extra}")
-            else:
-                lines.append(f"        {dom_line},")
-        kws = c.get("keywords") or []
-        lines.append(f"        {_py_tuple_str(kws)},")
-        # Only the seven corpora whose id isn't its author carry this;
-        # the rest keep the shorter five-argument form.
-        auths = c.get("authors") or []
-        if auths:
-            lines.append(f"        {_py_tuple_str(auths)},")
-        lines.append("    ),")
+        lines.extend(_corpus_entry_lines(c))
     lines.append(")")
     return "\n".join(lines)
 

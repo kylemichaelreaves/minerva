@@ -47,6 +47,7 @@ import re
 from pathlib import Path
 
 from _download import (
+    ChunkBuilder,
     ParagraphExtractor,
     make_fetcher,
 )
@@ -122,6 +123,46 @@ _PROP_SUBHEADING = re.compile(
 )
 
 
+# Banners over a block of numbered items, with the block's state. The
+# chunks are the items, so the banner itself opens none.
+_ETHICA_ITEM_BANNERS = (
+    (_ETHICA_DEFINITIONES, "D"),
+    (_ETHICA_AXIOMATA, "A"),
+    (_ETHICA_POSTULATA, "Post"),
+)
+
+
+def _ethica_banner(p: str, pars_n: int) -> tuple[str | None, str | None] | None:
+    """`(new state, marker of the chunk it opens)` for a section banner,
+    or None when `p` is not one."""
+
+    # End-of-Pars marker.
+    if _ETHICA_FINIS.match(p):
+        return None, None
+
+    # Top-level state transitions.
+    for banner, state in _ETHICA_ITEM_BANNERS:
+        if banner.match(p):
+            return state, None
+    if _ETHICA_APPENDIX.match(p):
+        return "App", f"[E.{pars_n}.App]"
+    m = _ETHICA_PROPOSITIO.match(p)
+    if m:
+        prop_n = _roman_to_int(m.group(1)) or 0
+        return "P", f"[E.{pars_n}.P.{prop_n}]"
+    return None
+
+
+def _ethica_item_number(n_raw: str, state: str, item_seq: dict[str, int]) -> int:
+    n = _roman_to_int(n_raw) if n_raw.isalpha() else int(n_raw)
+    if not n:
+        # Couldn't parse — fall back to sequence counter.
+        item_seq[state] += 1
+        return item_seq[state]
+    item_seq[state] = max(item_seq[state], n)
+    return n
+
+
 def _extract_ethica_pars(html: bytes, pars_n: int) -> list[tuple[str, str]]:
     """Walk a single Ethica Pars's paragraph stream, yielding one
     `(marker, body)` pair per chunk. Markers are the canonical
@@ -132,61 +173,19 @@ def _extract_ethica_pars(html: bytes, pars_n: int) -> list[tuple[str, str]]:
     one of the section-banner phrases as a standalone paragraph.
     """
 
-    paragraphs = _extract_paragraphs(html)
-    out: list[tuple[str, str]] = []
-
+    out = ChunkBuilder()
     state: str | None = None  # "D" | "A" | "Post" | "P" | "App" | None
-    prop_n: int | None = None
     item_seq: dict[str, int] = {"D": 0, "A": 0, "Post": 0}
-    current_marker: str | None = None
-    current_body: list[str] = []
 
-    def flush() -> None:
-        nonlocal current_marker, current_body
-        if current_marker is not None:
-            body = " ".join(current_body).strip()
-            if body:
-                out.append((current_marker, body))
-        current_marker = None
-        current_body = []
-
-    for raw in paragraphs:
+    for raw in _extract_paragraphs(html):
         p = raw.strip()
         if not p:
             continue
 
-        # End-of-Pars marker.
-        if _ETHICA_FINIS.match(p):
-            flush()
-            state = None
-            continue
-
-        # Top-level state transitions.
-        if _ETHICA_DEFINITIONES.match(p):
-            flush()
-            state = "D"
-            continue
-        if _ETHICA_AXIOMATA.match(p):
-            flush()
-            state = "A"
-            continue
-        if _ETHICA_POSTULATA.match(p):
-            flush()
-            state = "Post"
-            continue
-        if _ETHICA_APPENDIX.match(p):
-            flush()
-            state = "App"
-            current_marker = f"[E.{pars_n}.App]"
-            current_body = []
-            continue
-        m = _ETHICA_PROPOSITIO.match(p)
-        if m:
-            flush()
-            state = "P"
-            prop_n = _roman_to_int(m.group(1)) or 0
-            current_marker = f"[E.{pars_n}.P.{prop_n}]"
-            current_body = []
+        banner = _ethica_banner(p, pars_n)
+        if banner is not None:
+            state, marker = banner
+            out.open(marker)
             continue
 
         # Skip Prop-internal subheadings — they're decorative labels
@@ -199,35 +198,21 @@ def _extract_ethica_pars(html: bytes, pars_n: int) -> list[tuple[str, str]]:
 
         # In Def / Ax / Post state: each numbered item starts a new
         # chunk; non-numbered prose is appended to the prior chunk.
-        if state in ("D", "A", "Post"):
+        if state in item_seq:
             mi = _NUMBERED_ITEM.match(p)
             if mi:
-                flush()
-                n_raw, rest = mi.group(1), mi.group(2)
-                n = _roman_to_int(n_raw) if n_raw.isalpha() else int(n_raw)
-                if not n:
-                    # Couldn't parse — fall back to sequence counter.
-                    item_seq[state] += 1
-                    n = item_seq[state]
-                else:
-                    item_seq[state] = max(item_seq[state], n)
-                current_marker = f"[E.{pars_n}.{state}.{n}]"
-                current_body = [rest]
+                n = _ethica_item_number(mi.group(1), state, item_seq)
+                out.open(f"[E.{pars_n}.{state}.{n}]", mi.group(2))
                 continue
-            # Continuation of the previous item.
-            if current_marker is not None:
-                current_body.append(p)
-            continue
 
-        # In a Prop or Appendix — append all prose to current chunk.
-        if state in ("P", "App"):
-            current_body.append(p)
+        # Continuation of the previous item, or prose in a Prop or
+        # Appendix — append to current chunk. OUT of any tracked state
+        # no chunk is open, so this drops the paragraph (front-matter /
+        # nav / page numbers / editorial apparatus).
+        out.add(p)
 
-        # OUT of any tracked state — drop (front-matter / nav / page
-        # numbers / editorial apparatus).
-
-    flush()
-    return out
+    out.close()
+    return out.chunks
 
 
 # ----- TIE walker (numbered paragraphs §1–§110) -----
@@ -241,21 +226,8 @@ def _extract_tie(html: bytes) -> list[tuple[str, str]]:
     """TIE has a flat structure: front-matter, then §1 through §110
     of numbered prose. Each numbered paragraph is one chunk."""
 
-    paragraphs = _extract_paragraphs(html)
-    out: list[tuple[str, str]] = []
-    current_marker: str | None = None
-    current_body: list[str] = []
-
-    def flush() -> None:
-        nonlocal current_marker, current_body
-        if current_marker is not None:
-            body = " ".join(current_body).strip()
-            if body:
-                out.append((current_marker, body))
-        current_marker = None
-        current_body = []
-
-    for raw in paragraphs:
+    out = ChunkBuilder()
+    for raw in _extract_paragraphs(html):
         p = raw.strip()
         if not p:
             continue
@@ -266,15 +238,12 @@ def _extract_tie(html: bytes) -> list[tuple[str, str]]:
             # positives where a body sentence happens to open with
             # a digit-and-dot (rare in Bruder Latin, but cheap).
             if 1 <= n <= 200:
-                flush()
-                current_marker = f"[TIE.{n:03d}]"
-                current_body = [m.group(3)]
+                out.open(f"[TIE.{n:03d}]", m.group(3))
                 continue
-        if current_marker is not None:
-            current_body.append(p)
+        out.add(p)
 
-    flush()
-    return out
+    out.close()
+    return out.chunks
 
 
 # ----- TP walker (11 chapters × Roman-numeral articles) -----
@@ -288,22 +257,9 @@ def _extract_tp(html: bytes) -> list[tuple[str, str]]:
     """TP has 11 Caputs; each Caput's articles open with a Roman-
     numeral prefix on the paragraph (`I. In nostro tractatu…`)."""
 
-    paragraphs = _extract_paragraphs(html)
-    out: list[tuple[str, str]] = []
+    out = ChunkBuilder()
     current_caput: int | None = None
-    current_marker: str | None = None
-    current_body: list[str] = []
-
-    def flush() -> None:
-        nonlocal current_marker, current_body
-        if current_marker is not None:
-            body = " ".join(current_body).strip()
-            if body:
-                out.append((current_marker, body))
-        current_marker = None
-        current_body = []
-
-    for raw in paragraphs:
+    for raw in _extract_paragraphs(html):
         p = raw.strip()
         if not p:
             continue
@@ -311,7 +267,7 @@ def _extract_tp(html: bytes) -> list[tuple[str, str]]:
         # Chapter banner.
         m = _TP_CAPUT.match(p)
         if m:
-            flush()
+            out.close()
             current_caput = _roman_to_int(m.group(1))
             continue
 
@@ -322,20 +278,16 @@ def _extract_tp(html: bytes) -> list[tuple[str, str]]:
         # Article opener.
         ma = _TP_ARTICLE.match(p)
         if ma:
-            n_raw, rest = ma.group(1), ma.group(2)
-            n = _roman_to_int(n_raw)
+            n = _roman_to_int(ma.group(1))
             if n and 1 <= n <= 200:
-                flush()
-                current_marker = f"[TP.{current_caput}.{n:03d}]"
-                current_body = [rest]
+                out.open(f"[TP.{current_caput}.{n:03d}]", ma.group(2))
                 continue
 
         # Continuation of the current article.
-        if current_marker is not None:
-            current_body.append(p)
+        out.add(p)
 
-    flush()
-    return out
+    out.close()
+    return out.chunks
 
 
 # ----- per-work fetch entry points -----

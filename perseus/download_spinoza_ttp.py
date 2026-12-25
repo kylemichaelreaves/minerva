@@ -152,6 +152,25 @@ _RE_SENTENCE = re.compile(r"(?<=[\.;])\s+(?=[A-Z])")
 _MAX_CHUNK_CHARS = 3000
 
 
+def _pack_sentences(seg: str) -> list[str]:
+    """Sentence-boundary splits, greedily packed up to the cap."""
+
+    buf: list[str] = []
+    cur = ""
+    for sent in _RE_SENTENCE.split(seg):
+        if not cur:
+            cur = sent
+            continue
+        if len(cur) + 1 + len(sent) <= _MAX_CHUNK_CHARS:
+            cur = f"{cur} {sent}"
+        else:
+            buf.append(cur)
+            cur = sent
+    if cur:
+        buf.append(cur)
+    return buf
+
+
 def _split_long(seg: str) -> list[str]:
     """Sub-split a too-long segment at Roman-numeral section markers,
     then at sentence boundaries. Best-effort: prefers semantic breaks
@@ -171,21 +190,7 @@ def _split_long(seg: str) -> list[str]:
             elif len(p) >= 40:
                 out.append(p)
         return out
-    # Fallback: sentence-boundary splits, greedily packed up to the cap.
-    buf: list[str] = []
-    cur = ""
-    for sent in _RE_SENTENCE.split(seg):
-        if not cur:
-            cur = sent
-            continue
-        if len(cur) + 1 + len(sent) <= _MAX_CHUNK_CHARS:
-            cur = f"{cur} {sent}"
-        else:
-            buf.append(cur)
-            cur = sent
-    if cur:
-        buf.append(cur)
-    return buf
+    return _pack_sentences(seg)
 
 
 def split_paragraphs(text: str) -> list[str]:

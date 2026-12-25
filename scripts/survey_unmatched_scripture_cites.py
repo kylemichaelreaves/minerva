@@ -55,6 +55,25 @@ _LOOSE_CITE_RE = re.compile(
 )
 
 
+class _CiteTally:
+    """Cite-like spans in one author's chunks, and the ones the lexicon lacks."""
+
+    def __init__(self) -> None:
+        self.loose = 0
+        self.strict = 0
+        self.unmatched_pairs: Counter[tuple[str | None, str]] = Counter()
+        self.unmatched_forms: Counter[str] = Counter()
+
+    def add(self, text: str) -> None:
+        for m in _LOOSE_CITE_RE.finditer(text):
+            self.loose += 1
+            key = (m.group("prefix"), m.group("abbr"))
+            if key not in _LEXICON:
+                self.unmatched_pairs[key] += 1
+                self.unmatched_forms[m.group(0)[:60]] += 1
+        self.strict += sum(1 for _ in _CITE_RE.finditer(text))
+
+
 def survey(index_path: Path, *, authors: tuple[str, ...], top_n: int) -> None:
     conn = sqlite3.connect(index_path)
     conn.row_factory = sqlite3.Row
@@ -87,45 +106,28 @@ def survey(index_path: Path, *, authors: tuple[str, ...], top_n: int) -> None:
             "SELECT text FROM chunks_full WHERE author = ?",
             (author,),
         )
-        matched_pairs: Counter[tuple[str | None, str]] = Counter()
-        unmatched_pairs: Counter[tuple[str | None, str]] = Counter()
-        unmatched_forms: Counter[str] = Counter()
-        total_loose = 0
-        total_strict = 0
-
+        tally = _CiteTally()
         for row in cursor:
-            text = row["text"] or ""
-            for m in _LOOSE_CITE_RE.finditer(text):
-                total_loose += 1
-                prefix = m.group("prefix")
-                abbr = m.group("abbr")
-                key = (prefix, abbr)
-                if key in _LEXICON:
-                    matched_pairs[key] += 1
-                else:
-                    unmatched_pairs[key] += 1
-                    unmatched_forms[m.group(0)[:60]] += 1
-            for _ in _CITE_RE.finditer(text):
-                total_strict += 1
+            tally.add(row["text"] or "")
 
-        coverage = (total_strict / total_loose * 100) if total_loose else 0.0
+        coverage = (tally.strict / tally.loose * 100) if tally.loose else 0.0
         print(
-            f"- Loose cite-like spans found: **{total_loose:,}**\n"
-            f"- Strict rule matches: **{total_strict:,}** ({coverage:.1f}%)\n"
-            f"- Unmatched ``(prefix, abbr)`` keys: **{len(unmatched_pairs):,}** distinct\n"
+            f"- Loose cite-like spans found: **{tally.loose:,}**\n"
+            f"- Strict rule matches: **{tally.strict:,}** ({coverage:.1f}%)\n"
+            f"- Unmatched ``(prefix, abbr)`` keys: **{len(tally.unmatched_pairs):,}** distinct\n"
         )
 
         print("### Top unmatched `(prefix, abbr)` keys by frequency")
         print("")
         print("| prefix | abbr | hits | candidate fix |")
         print("|---|---|--:|---|")
-        for (prefix, abbr), hits in unmatched_pairs.most_common(top_n):
+        for (prefix, abbr), hits in tally.unmatched_pairs.most_common(top_n):
             print(f"| `{prefix!r}` | `{abbr!r}` | {hits} | (verify and add to `_LEXICON`) |")
         print("")
 
         print("### Top unmatched surface forms (sampled)")
         print("")
-        for form, hits in unmatched_forms.most_common(top_n):
+        for form, hits in tally.unmatched_forms.most_common(top_n):
             print(f"- `{form}` ({hits} hits)")
         print("")
 

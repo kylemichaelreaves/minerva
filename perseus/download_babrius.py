@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections import deque
 from pathlib import Path
 
 from _download import fetch_with_retry
@@ -85,84 +86,91 @@ _APPARATUS_HINT = re.compile(
 )
 
 
+def _count_greek(text: str) -> int:
+    return sum(1 for c in text if _GREEK_CHAR.match(c))
+
+
+def _crusius_start(lines: list[str]) -> int:
+    # Body starts at the first "ΒΑΒΡΙΟΥ" page header — preceded by
+    # ~6700 lines of prolegomena.
+    for i, ln in enumerate(lines):
+        if "ΒΑΒΡΙΟΥ" in ln and i > 4000:
+            return i
+    raise RuntimeError("Crusius 1897: ΒΑΒΡΙΟΥ section not found")
+
+
+def _crusius_fable_opening(line: str) -> tuple[int, str] | None:
+    """``(fable number, first verse)`` when ``line`` opens a fable."""
+
+    # New fable: leading 2-3 digit number followed by Greek capital.
+    m = _FABLE_NUM.match(line)
+    if not m:
+        return None
+    n = int(m.group(1))
+    verse = m.group(2).strip()
+    # Heuristic: fable numbers run 1–~150; apparatus refs are usually
+    # smaller numbers paired with codex sigla.
+    if 1 <= n <= 200 and _count_greek(verse) >= 5:
+        return n, verse
+    return None
+
+
+def _is_crusius_verse(line: str) -> bool:
+    # Apparatus markers — high density of codex sigla / line refs.
+    # Heuristic: line starts with "<num>" and contains "|" or codex
+    # abbreviations.
+    if _APPARATUS_HINT.match(line):
+        return False
+    stripped = line.strip()
+    total_alpha = sum(1 for c in stripped if c.isalpha())
+    if total_alpha == 0:
+        return False
+    # Drop apparatus continuation lines (Latin commentary; low
+    # Greek-character density) and other mostly-Latin lines
+    # (commentary).
+    if _count_greek(stripped) / total_alpha < 0.5:
+        return False
+    # Drop very short lines.
+    return len(stripped) >= 12
+
+
+def _render_fable(number: int, title: str | None, verses: list[str]) -> list[str]:
+    """The fable's output lines; none when it has no verses."""
+
+    if not verses:
+        return []
+    header = f"\n[Fable {number}: {title}]" if title else f"\n[Fable {number}]"
+    return [header, *verses]
+
+
 def _extract_greek(raw: str) -> str:
     """Pull Babrius fables from Crusius 1897, skipping critical apparatus."""
 
     lines = raw.splitlines()
-    # Body starts at the first "ΒΑΒΡΙΟΥ" page header — preceded by
-    # ~6700 lines of prolegomena.
-    start = None
-    for i, ln in enumerate(lines):
-        if "ΒΑΒΡΙΟΥ" in ln and i > 4000:
-            start = i
-            break
-    if start is None:
-        raise RuntimeError("Crusius 1897: ΒΑΒΡΙΟΥ section not found")
+    start = _crusius_start(lines)
 
     # End: indices begin near the end. Pick a generous window.
     end = min(start + 30_000, len(lines))
 
-    out: list[str] = ["# Babrius — Crusius 1897 (archive.org babriifabvlaeaes00babruoft)\n"]
-    current_fable: int | None = None
-    fable_verses: list[str] = []
-
-    def _flush():
-        if current_fable is not None and fable_verses:
-            out.append(f"\n[Fable {current_fable}]")
-            out.extend(fable_verses)
-
-    in_apparatus = False
+    fables: list[tuple[int, list[str]]] = []
     for ln in lines[start:end]:
         s = ln.rstrip()
         stripped = s.strip()
-        if not stripped:
-            in_apparatus = False
-            continue
         # Page headers like "98 ΒΑΒΡΙΟΥ" or "MYTOIAMBOI 29".
         if re.match(r"^\s*\d{1,3}\s+ΒΑΒΡΙΟΥ\s*$", s) or re.match(
             r"^MYTOIAMBOI\s+\d+\s*$", stripped
         ):
             continue
-        # New fable: leading 2-3 digit number followed by Greek capital.
-        m = _FABLE_NUM.match(s)
-        if m:
-            n = int(m.group(1))
-            verse = m.group(2).strip()
-            # Heuristic: fable numbers run 1–~150; apparatus refs are usually
-            # smaller numbers paired with codex sigla.
-            greek_count = sum(1 for c in verse if _GREEK_CHAR.match(c))
-            if 1 <= n <= 200 and greek_count >= 5:
-                _flush()
-                current_fable = n
-                fable_verses = [verse]
-                in_apparatus = False
-                continue
-        # Apparatus markers — high density of codex sigla / line refs.
-        # Heuristic: line starts with "<num>" and contains "|" or codex
-        # abbreviations.
-        if _APPARATUS_HINT.match(s):
-            in_apparatus = True
-            continue
-        # Drop apparatus continuation lines (Latin commentary; low
-        # Greek-character density).
-        greek_count = sum(1 for c in stripped if _GREEK_CHAR.match(c))
-        total_alpha = sum(1 for c in stripped if c.isalpha())
-        if total_alpha == 0:
-            continue
-        greek_ratio = greek_count / total_alpha
-        if in_apparatus and greek_ratio < 0.5:
-            continue
-        if greek_ratio < 0.5:
-            # Mostly-Latin lines (commentary)
-            continue
-        # Drop very short lines.
-        if len(stripped) < 12:
-            continue
-        # Valid verse line.
-        if current_fable is not None:
-            fable_verses.append(s)
+        opening = _crusius_fable_opening(s)
+        if opening is not None:
+            n, verse = opening
+            fables.append((n, [verse]))
+        elif fables and _is_crusius_verse(s):
+            fables[-1][1].append(s)
 
-    _flush()
+    out: list[str] = ["# Babrius — Crusius 1897 (archive.org babriifabvlaeaes00babruoft)\n"]
+    for n, verses in fables:
+        out.extend(_render_fable(n, None, verses))
     text = "\n".join(out) + "\n"
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text
@@ -206,6 +214,52 @@ _PERRY_REF = re.compile(
 _ALLCAPS_TITLE = re.compile(r"^\s*[A-Z][A-Z ’',\-]{3,}+\.?\s*$")
 
 
+def _davies_start(lines: list[str]) -> int:
+    # Body starts at FABLE I header after preface.
+    for i, ln in enumerate(lines):
+        m = _DAVIES_FABLE.match(ln)
+        if m and m.group(1).upper() == "I" and i > 1000:
+            return i
+    raise RuntimeError("Davies 1860: 'FABLE I' header not found")
+
+
+def _davies_end(lines: list[str], start: int) -> int:
+    # End of the fables. "NOTES TO" is the one that actually fires on
+    # this scan — `INDEX TO`, `FINIS` and `PRINTED BY` occur nowhere in
+    # it, so `end` stayed at `len(lines)` and Davies's 14,891-character
+    # commentary was swallowed into the last fable (#399). The others are
+    # kept: they cost nothing and other printings use them.
+    for i in range(start, len(lines)):
+        if any(tok in lines[i] for tok in ("NOTES TO", "INDEX TO", "FINIS", "PRINTED BY")):
+            return i
+    return len(lines)
+
+
+def _is_davies_furniture(stripped: str) -> bool:
+    # Page headers / running heads.
+    if stripped in (
+        "The Fables of Babrius.",
+        "FABLES OF BABRIUS.",
+        "The fables of Babrius.",
+        "Preface.",
+    ):
+        return True
+    # Bare page numbers.
+    if re.match(r"^\d+\s*$", stripped):
+        return True
+    # Section dividers: pure non-letter strings (lines of stars,
+    # dots, dashes; OCR artifacts; lone Roman numerals).
+    return bool(stripped) and not re.search(r"[A-Za-z]", stripped)
+
+
+def _latest_title(recent_lines: deque[str]) -> str | None:
+    # Title: pick the most recent all-caps line we saw.
+    for t in reversed(recent_lines):
+        if _ALLCAPS_TITLE.match(t):
+            return t.strip().rstrip(".")
+    return None
+
+
 def _extract_english(raw: str) -> str:
     """Pull Davies's verse fables from the 1860 edition.
 
@@ -215,97 +269,43 @@ def _extract_english(raw: str) -> str:
     """
 
     lines = raw.splitlines()
-    # Body starts at FABLE I header after preface.
-    start = None
-    for i, ln in enumerate(lines):
-        m = _DAVIES_FABLE.match(ln)
-        if m and m.group(1).upper() == "I" and i > 1000:
-            start = i
-            break
-    if start is None:
-        raise RuntimeError("Davies 1860: 'FABLE I' header not found")
+    start = _davies_start(lines)
+    end = _davies_end(lines, start)
 
-    # End of the fables. "NOTES TO" is the one that actually fires on
-    # this scan — `INDEX TO`, `FINIS` and `PRINTED BY` occur nowhere in
-    # it, so `end` stayed at `len(lines)` and Davies's 14,891-character
-    # commentary was swallowed into the last fable (#399). The others are
-    # kept: they cost nothing and other printings use them.
-    end = len(lines)
-    for i in range(start, len(lines)):
-        s = lines[i].strip()
-        if "NOTES TO" in s or "INDEX TO" in s or "FINIS" in s or "PRINTED BY" in s:
-            end = i
-            break
-
-    out: list[str] = ["# Babrius — Davies 1860 English verse (archive.org bib_fict_4103078)\n"]
-    current_fable = 0  # We renumber sequentially since titles vary.
-    current_title: str | None = None
-    fable_lines: list[str] = []
-
-    def _flush():
-        if current_fable > 0 and fable_lines:
-            header = f"\n[Fable {current_fable}"
-            if current_title:
-                header += f": {current_title}"
-            header += "]"
-            out.append(header)
-            out.extend(fable_lines)
-
+    fables: list[tuple[str | None, list[str]]] = []
     # Look-back window for title detection.
-    recent_titles: list[str] = []
+    recent_titles: deque[str] = deque(maxlen=6)
 
     for ln in lines[start:end]:
         s = ln.rstrip()
         stripped = s.strip()
         # Perry ref → new fable boundary.
         if _PERRY_REF.match(s):
-            _flush()
-            current_fable += 1
-            # Title: pick the most recent all-caps line we saw.
-            title = None
-            for t in reversed(recent_titles):
-                if _ALLCAPS_TITLE.match(t):
-                    title = t.strip().rstrip(".")
-                    break
-            current_title = title
+            fables.append((_latest_title(recent_titles), []))
             recent_titles.clear()
-            fable_lines = []
             continue
         # "FABLE I." line → skip (the immediately-following Perry
         # ref will create the fable). Used only to mark where body
         # begins; once we're past it, fable boundaries are Perry-ref
         # only.
-        m = _DAVIES_FABLE.match(s)
-        if m:
+        if _DAVIES_FABLE.match(s):
             recent_titles.clear()
             continue
-        # Page headers / running heads.
-        if stripped in (
-            "The Fables of Babrius.",
-            "FABLES OF BABRIUS.",
-            "The fables of Babrius.",
-            "Preface.",
-        ):
-            continue
-        # Bare page numbers.
-        if re.match(r"^\d+\s*$", stripped):
-            continue
-        # Section dividers: pure non-letter strings (lines of stars,
-        # dots, dashes; OCR artifacts; lone Roman numerals).
-        if stripped and not re.search(r"[A-Za-z]", stripped):
+        if _is_davies_furniture(stripped):
             continue
         # Track potential title lines in look-back window.
         if stripped:
             recent_titles.append(stripped)
-            if len(recent_titles) > 6:
-                recent_titles.pop(0)
         # OCR debris: short stripped fragment.
-        if stripped and len(stripped) < 6:
+        if 0 < len(stripped) < 6:
             continue
-        if current_fable > 0:
-            fable_lines.append(s)
+        if fables:
+            fables[-1][1].append(s)
 
-    _flush()
+    out: list[str] = ["# Babrius — Davies 1860 English verse (archive.org bib_fict_4103078)\n"]
+    # We renumber sequentially since titles vary.
+    for n, (title, verses) in enumerate(fables, start=1):
+        out.extend(_render_fable(n, title, verses))
     text = "\n".join(out) + "\n"
     text = re.sub(r"\n{3,}", "\n\n", text)
     return text

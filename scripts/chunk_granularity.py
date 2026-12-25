@@ -96,22 +96,26 @@ def make_key(author: str, title: str, lang: str) -> str:
     return KEY_SEP.join((author, title, lang))
 
 
+def _baseline(
+    entries: dict[str, Any] | None,
+    fields: tuple[str, ...],
+) -> dict[str, dict[str, int]]:
+    """A ``known_*`` list from the manifest, keeping only the measured ``fields``."""
+
+    out: dict[str, dict[str, int]] = {}
+    for key, spec in (entries or {}).items():
+        if not isinstance(spec, dict):
+            continue
+        entry = {f: int(spec[f]) for f in fields if spec.get(f) is not None}
+        if entry:
+            out[str(key)] = entry
+    return out
+
+
 def granularity_policy(manifest: dict[str, Any]) -> GranularityPolicy:
     raw = manifest.get("granularity") or {}
-    known: dict[str, dict[str, int]] = {}
-    for key, spec in (raw.get("known_coarse") or {}).items():
-        if not isinstance(spec, dict):
-            continue
-        entry = {f: int(spec[f]) for f in ("max", "mean") if spec.get(f) is not None}
-        if entry:
-            known[str(key)] = entry
-    fine: dict[str, dict[str, int]] = {}
-    for key, spec in (raw.get("known_fine") or {}).items():
-        if not isinstance(spec, dict):
-            continue
-        entry = {f: int(spec[f]) for f in ("mean",) if spec.get(f) is not None}
-        if entry:
-            fine[str(key)] = entry
+    known = _baseline(raw.get("known_coarse"), ("max", "mean"))
+    fine = _baseline(raw.get("known_fine"), ("mean",))
     return GranularityPolicy(
         max_chunk_chars=int(raw.get("max_chunk_chars") or DEFAULT_MAX_CHUNK_CHARS),
         min_mean_chunk_chars=int(raw.get("min_mean_chunk_chars") or DEFAULT_MIN_MEAN_CHUNK_CHARS),
@@ -211,6 +215,52 @@ def write_snapshot(
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 
 
+def _pair_errors(key: str, got: dict[str, int], policy: GranularityPolicy) -> list[str]:
+    """What is wrong with one measured pair, given the baseline."""
+
+    # The floor and the ceilings cannot both be tripped by one pair —
+    # `max` is never below `mean` — so a snapshot entry belongs to
+    # exactly one side, and the two baselines stay separate lists.
+    mean = got.get("mean")
+    if mean is not None and mean < policy.min_mean_chunk_chars:
+        if key in policy.known_fine:
+            return []
+        return [
+            f"{key}: {got.get('chunks', 0):,} chunks at a mean of "
+            f"{mean:,} chars is below the granularity floor "
+            f"({policy.min_mean_chunk_chars:,}) and is not in "
+            f"granularity.known_fine. A work this fragmented cannot be "
+            f"retrieved on — check it is not an empty ingest (#420) or "
+            f"verse chunked a line at a time (#417) before baselining it."
+        ]
+    if key not in policy.known_coarse:
+        return [
+            f"{key}: {got.get('chunks', 0):,} chunks, max "
+            f"{got.get('max', 0):,} / mean {got.get('mean', 0):,} chars "
+            f"exceeds the granularity thresholds "
+            f"(max {policy.max_chunk_chars:,} / mean "
+            f"{policy.max_mean_chunk_chars:,}) and is not in "
+            f"granularity.known_coarse. Re-chunk the work, or add it to "
+            f"the baseline in manifest.yaml with a note saying why its "
+            f"coarseness is a real structural level."
+        ]
+    errors: list[str] = []
+    for field, threshold in (
+        ("max", policy.max_chunk_chars),
+        ("mean", policy.max_mean_chunk_chars),
+    ):
+        value = got.get(field)
+        if value is None:
+            continue
+        ceiling = policy.ceiling(key, field, threshold)
+        if value > ceiling:
+            errors.append(
+                f"{key}: {field} {value:,} chars is worse than its "
+                f"baseline ceiling {ceiling:,} — chunking regressed"
+            )
+    return errors
+
+
 def validate_snapshot(
     snapshot: dict[str, dict[str, int]],
     manifest: dict[str, Any],
@@ -231,47 +281,7 @@ def validate_snapshot(
     policy = granularity_policy(manifest)
     errors: list[str] = []
     for key in sorted(snapshot):
-        got = snapshot[key]
-        # The floor and the ceilings cannot both be tripped by one pair —
-        # `max` is never below `mean` — so a snapshot entry belongs to
-        # exactly one side, and the two baselines stay separate lists.
-        mean = got.get("mean")
-        if mean is not None and mean < policy.min_mean_chunk_chars:
-            if key not in policy.known_fine:
-                errors.append(
-                    f"{key}: {got.get('chunks', 0):,} chunks at a mean of "
-                    f"{mean:,} chars is below the granularity floor "
-                    f"({policy.min_mean_chunk_chars:,}) and is not in "
-                    f"granularity.known_fine. A work this fragmented cannot be "
-                    f"retrieved on — check it is not an empty ingest (#420) or "
-                    f"verse chunked a line at a time (#417) before baselining it."
-                )
-            continue
-        if key not in policy.known_coarse:
-            errors.append(
-                f"{key}: {got.get('chunks', 0):,} chunks, max "
-                f"{got.get('max', 0):,} / mean {got.get('mean', 0):,} chars "
-                f"exceeds the granularity thresholds "
-                f"(max {policy.max_chunk_chars:,} / mean "
-                f"{policy.max_mean_chunk_chars:,}) and is not in "
-                f"granularity.known_coarse. Re-chunk the work, or add it to "
-                f"the baseline in manifest.yaml with a note saying why its "
-                f"coarseness is a real structural level."
-            )
-            continue
-        for field, threshold in (
-            ("max", policy.max_chunk_chars),
-            ("mean", policy.max_mean_chunk_chars),
-        ):
-            value = got.get(field)
-            if value is None:
-                continue
-            ceiling = policy.ceiling(key, field, threshold)
-            if value > ceiling:
-                errors.append(
-                    f"{key}: {field} {value:,} chars is worse than its "
-                    f"baseline ceiling {ceiling:,} — chunking regressed"
-                )
+        errors.extend(_pair_errors(key, snapshot[key], policy))
     for key in sorted(set(policy.known_coarse) - set(snapshot)):
         errors.append(
             f"{key}: in granularity.known_coarse but no longer exceeds any "

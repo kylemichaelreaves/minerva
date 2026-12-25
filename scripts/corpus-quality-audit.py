@@ -57,6 +57,7 @@ import sqlite3
 import sys
 import unicodedata
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 
 from minerva.paths import DATA_DIR
@@ -334,6 +335,82 @@ def _is_long_s_misread(text: str, lang: str | None = None) -> bool:
     return len({m.lower() for m in filtered}) >= 3
 
 
+class _Findings:
+    """Counts and samples per (author, signal), while the scan runs."""
+
+    def __init__(self, sample_size: int) -> None:
+        self._sample_size = sample_size
+        # author → signal → list of (chunk_id, snippet). Bounded by
+        # ``sample_size`` so the report stays readable.
+        self._samples: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(
+            lambda: defaultdict(list)
+        )
+        # author → signal → unbounded count of hits across the corpus.
+        # Always equals or exceeds ``len(findings[au][sig])``. Drives the
+        # summary table so high-count signals stay visible even after the
+        # sample list saturates.
+        self._totals: dict[str, Counter[str]] = defaultdict(Counter)
+
+    def record(self, author: str, signal: str, chunk_id: str, snippet: str) -> None:
+        self._totals[author][signal] += 1
+        entries = self._samples[author][signal]
+        if len(entries) < self._sample_size:
+            entries.append((chunk_id, snippet))
+
+    def by_author(self) -> dict[str, dict[str, tuple[int, list[tuple[str, str]]]]]:
+        # Materialize ``{signal: (total_count, sample_entries)}`` from
+        # the two parallel structures.
+        return {
+            au: {sig: (self._totals[au][sig], entries) for sig, entries in sigs.items()}
+            for au, sigs in self._samples.items()
+        }
+
+
+def _chunk_signals(norm: str, lang: str | None) -> Iterator[tuple[str, str]]:
+    """``(signal, text to quote)`` for each signal one chunk trips."""
+
+    # Cheap codepoint checks first.
+    if _LONG_S_CP in norm:
+        yield "long_s_codepoint", norm
+    if _REPLACEMENT_CP in norm:
+        yield "replacement_char", norm
+    # Length-based gates.
+    if len(norm.strip()) < 20:
+        yield "tiny_chunk", norm
+    # Predicate-based.
+    if _is_glyph_soup(norm, lang):
+        yield "glyph_soup", norm
+    if _is_mostly_digits(norm):
+        yield "mostly_digits", norm
+    # Regex-based — more expensive, run last.
+    run_on = _RE_RUN_ON.search(norm)
+    if run_on:
+        yield "run_on_token", run_on.group(0)
+    if _is_long_s_misread(norm, lang):
+        yield "long_s_misread", norm
+    if _RE_MOJIBAKE.search(norm):
+        yield "mojibake", norm
+    if _RE_CARET.search(norm):
+        yield "caret_artifact", norm
+
+
+def _same_author_duplicates(
+    seen_texts: dict[str, list[tuple[str, str]]],
+) -> Iterator[tuple[str, list[str], str]]:
+    """``(author, chunk_ids, text)`` for each text an author has more than once."""
+
+    for text, chunks in seen_texts.items():
+        if len(chunks) < 2:
+            continue
+        # Group by author; only flag intra-author repeats.
+        by_author: dict[str, list[str]] = defaultdict(list)
+        for cid, au in chunks:
+            by_author[au].append(cid)
+        for au, cids in by_author.items():
+            if len(cids) >= 2:
+                yield au, cids, text
+
+
 def audit(
     conn: sqlite3.Connection,
     *,
@@ -348,14 +425,7 @@ def audit(
     print("Scanning chunks_full ...", file=sys.stderr)
     cursor = conn.execute("SELECT chunk_id, author, work, lang, text FROM chunks_full")
 
-    # author → signal → list of (chunk_id, snippet). Bounded by
-    # ``sample_size`` so the report stays readable.
-    findings: dict[str, dict[str, list[tuple[str, str]]]] = defaultdict(lambda: defaultdict(list))
-    # author → signal → unbounded count of hits across the corpus.
-    # Always equals or exceeds ``len(findings[au][sig])``. Drives the
-    # summary table so high-count signals stay visible even after the
-    # sample list saturates.
-    totals: dict[str, Counter[str]] = defaultdict(Counter)
+    findings = _Findings(sample_size)
     # Track text → list of chunk_ids for duplicate detection
     seen_texts: dict[str, list[tuple[str, str]]] = defaultdict(list)
     total_chunks = 0
@@ -367,49 +437,8 @@ def audit(
             continue
         # NFC-normalize once for codepoint checks.
         norm = unicodedata.normalize("NFC", text or "")
-
-        # `author` / `norm` / `cid` are bound as defaults rather than
-        # captured: every call happens inside this iteration today, but
-        # default-binding means deferring one later can't silently pick
-        # up the wrong row's context.
-        def _record(
-            signal: str,
-            snippet_seed: str | None = None,
-            *,
-            author: str = author,
-            norm: str = norm,
-            cid: str = cid,
-        ) -> None:
-            totals[author][signal] += 1
-            entries = findings[author][signal]
-            if len(entries) < sample_size:
-                snippet = (snippet_seed or norm)[:160].replace("\n", " ")
-                entries.append((cid, snippet))
-
-        # Cheap codepoint checks first.
-        if _LONG_S_CP in norm:
-            _record("long_s_codepoint")
-        if _REPLACEMENT_CP in norm:
-            _record("replacement_char")
-        # Length-based gates.
-        if len(norm.strip()) < 20:
-            _record("tiny_chunk")
-        # Predicate-based.
-        if _is_glyph_soup(norm, lang):
-            _record("glyph_soup")
-        if _is_mostly_digits(norm):
-            _record("mostly_digits")
-        # Regex-based — more expensive, run last.
-        if _RE_RUN_ON.search(norm):
-            m = _RE_RUN_ON.search(norm)
-            assert m is not None
-            _record("run_on_token", m.group(0))
-        if _is_long_s_misread(norm, lang):
-            _record("long_s_misread")
-        if _RE_MOJIBAKE.search(norm):
-            _record("mojibake")
-        if _RE_CARET.search(norm):
-            _record("caret_artifact")
+        for signal, quoted in _chunk_signals(norm, lang):
+            findings.record(author, signal, cid, quoted[:160].replace("\n", " "))
         # Duplicate tracking — store ALL chunks (sample-size cap applies
         # at report time so we can still tally accurately).
         if len(norm.strip()) >= 30:
@@ -421,28 +450,10 @@ def audit(
     # chunk-count across all duplicate groups.
     print(f"  scanned {total_chunks:,} chunks total", file=sys.stderr)
     print("Post-processing duplicates ...", file=sys.stderr)
-    for text, chunks in seen_texts.items():
-        if len(chunks) < 2:
-            continue
-        # Group by author; only flag intra-author repeats.
-        by_author: dict[str, list[str]] = defaultdict(list)
-        for cid, au in chunks:
-            by_author[au].append(cid)
-        for au, cids in by_author.items():
-            if len(cids) >= 2:
-                totals[au]["duplicate_text"] += 1
-                entries = findings[au]["duplicate_text"]
-                if len(entries) < sample_size:
-                    entries.append((cids[0], f"({len(cids)} copies) {text[:140]}"))
+    for au, cids, text in _same_author_duplicates(seen_texts):
+        findings.record(au, "duplicate_text", cids[0], f"({len(cids)} copies) {text[:140]}")
 
-    # Materialize ``{signal: (total_count, sample_entries)}`` from
-    # the two parallel structures.
-    counts: dict[str, dict[str, tuple[int, list[tuple[str, str]]]]] = {}
-    for au, sigs in findings.items():
-        counts[au] = {}
-        for sig, entries in sigs.items():
-            counts[au][sig] = (totals[au][sig], entries)
-    return counts
+    return findings.by_author()
 
 
 def render_chunk_count_section(
@@ -499,21 +510,12 @@ def render_report(
     )
     out.append("## Summary\n\n")
     # Discover the union of signals used (stable order via first occurrence).
-    sig_order: list[str] = []
-    seen_sigs: set[str] = set()
-    for _, sigs in ranked:
-        for s in sigs:
-            if s not in seen_sigs:
-                sig_order.append(s)
-                seen_sigs.add(s)
+    sig_order = list(dict.fromkeys(s for _, sigs in ranked for s in sigs))
     header_cells = ["Author", "Total", *sig_order]
     out.append("| " + " | ".join(header_cells) + " |")
     out.append("|" + "---|" * len(header_cells))
     for au, sigs in ranked[:top_authors]:
-        cells = [au, _fmt(_total(sigs))]
-        for s in sig_order:
-            n = sigs.get(s, (0, []))[0]
-            cells.append(_fmt(n))
+        cells = [au, _fmt(_total(sigs)), *(_fmt(sigs.get(s, (0, []))[0]) for s in sig_order)]
         out.append("| " + " | ".join(cells) + " |")
     out.extend(
         (

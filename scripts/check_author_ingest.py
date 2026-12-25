@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import chunk_granularity
@@ -276,6 +277,80 @@ def _rule_fires_errors(conn: sqlite3.Connection | None, manifest: dict) -> list[
     return errs
 
 
+def _corpus_errors(corpus_id: str, manifest: dict, ingest_ids: set[str]) -> list[str]:
+    """:func:`check_corpus`, with :data:`SKIP_RULES` applied."""
+
+    errs = check_corpus(corpus_id, manifest, ingest_ids)
+    if corpus_id not in SKIP_RULES:
+        return errs
+    # Suppress the "no refs rules" error for intentionally
+    # rule-less corpora — but flag the skip entry itself as
+    # stale if the corpus has since grown a rules module, so
+    # SKIP_RULES stays honest (issue #70).
+    if _has_rules(corpus_id, manifest):
+        errs.append(
+            f"corpus {corpus_id!r} is in SKIP_RULES but now has a rules "
+            f"module — remove it from SKIP_RULES"
+        )
+        return errs
+    return [e for e in errs if "refs rules" not in e]
+
+
+def _report(groups: Iterable[tuple[str, list[str]]]) -> bool:
+    """Print each group that has errors; return whether any did."""
+
+    failed = False
+    for label, errs in groups:
+        if errs:
+            failed = True
+            print(f"{label}:")
+            for e in errs:
+                print(f"  - {e}")
+    return failed
+
+
+def _selected_corpora(args: argparse.Namespace, manifest: dict) -> list[str] | None:
+    if args.all:
+        return [c["id"] for c in manifest["corpora"]]
+    if args.corpus:
+        return [args.corpus]
+    return None
+
+
+def _write_snapshots(conn: sqlite3.Connection, manifest: dict) -> None:
+    write_snapshot(build_snapshot(conn, manifest))
+    chunk_granularity.write_snapshot(chunk_granularity.build_snapshot(conn, manifest))
+    work_slug_snapshot.write_snapshot(work_slug_snapshot.build_snapshot(conn))
+    verse_canon.write_canon(verse_canon.build_canon(conn))
+    rule_fires.write_snapshot(rule_fires.build_snapshot(conn))
+
+
+def _live_count_errors(
+    conn: sqlite3.Connection, manifest: dict, corpus_ids: list[str]
+) -> list[str]:
+    errs = validate_chunk_counts(conn, manifest, corpus_ids=tuple(corpus_ids))
+    errs += validate_corpus_authors(conn)
+    if SNAPSHOT_PATH.is_file():
+        errs += snapshot_drift(conn, manifest, load_snapshot())
+    else:
+        errs.append(
+            f"no counts snapshot at "
+            f"{SNAPSHOT_PATH.relative_to(REPO_ROOT)} — run "
+            f"`make generate-authors`"
+        )
+    return errs
+
+
+def _table_errors(conn: sqlite3.Connection | None, manifest: dict) -> list[tuple[str, list[str]]]:
+    """The gates that run even with neither an index nor a counts snapshot."""
+
+    return [
+        ("work slugs", _slug_errors(conn)),
+        ("verse canon", _verse_canon_errors(conn)),
+        ("silent refs rules", _rule_fires_errors(conn, manifest)),
+    ]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--corpus", help="Check one corpus id")
@@ -310,34 +385,13 @@ def main() -> int:
     from minerva.ingest.registry import INGEST_SOURCES
 
     ingest_ids = {s.id for s in INGEST_SOURCES}
-    if args.all:
-        corpus_ids = [c["id"] for c in manifest["corpora"]]
-    elif args.corpus:
-        corpus_ids = [args.corpus]
-    else:
+    corpus_ids = _selected_corpora(args, manifest)
+    if corpus_ids is None:
         parser.print_help()
         return 1
 
-    failed = False
-    for cid in corpus_ids:
-        errs = check_corpus(cid, manifest, ingest_ids)
-        if cid in SKIP_RULES:
-            # Suppress the "no refs rules" error for intentionally
-            # rule-less corpora — but flag the skip entry itself as
-            # stale if the corpus has since grown a rules module, so
-            # SKIP_RULES stays honest (issue #70).
-            if _has_rules(cid, manifest):
-                errs.append(
-                    f"corpus {cid!r} is in SKIP_RULES but now has a rules "
-                    f"module — remove it from SKIP_RULES"
-                )
-            else:
-                errs = [e for e in errs if "refs rules" not in e]
-        if errs:
-            failed = True
-            print(f"{cid}:")
-            for e in errs:
-                print(f"  - {e}")
+    failed = _report((cid, _corpus_errors(cid, manifest, ingest_ids)) for cid in corpus_ids)
+    exit_code = 1 if failed else 0
 
     db_path = Path(args.db) if args.db else DEFAULT_DB
 
@@ -346,17 +400,13 @@ def main() -> int:
             print(f"cannot write counts: no DB at {db_path}", file=sys.stderr)
             return 1
         with sqlite3.connect(db_path) as conn:
-            write_snapshot(build_snapshot(conn, manifest))
-            chunk_granularity.write_snapshot(chunk_granularity.build_snapshot(conn, manifest))
-            work_slug_snapshot.write_snapshot(work_slug_snapshot.build_snapshot(conn))
-            verse_canon.write_canon(verse_canon.build_canon(conn))
-            rule_fires.write_snapshot(rule_fires.build_snapshot(conn))
+            _write_snapshots(conn, manifest)
         print(f"wrote {SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {chunk_granularity.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {work_slug_snapshot.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {verse_canon.CANON_PATH.relative_to(REPO_ROOT)}")
         print(f"wrote {rule_fires.SNAPSHOT_PATH.relative_to(REPO_ROOT)}")
-        return 1 if failed else 0
+        return exit_code
 
     if args.skip_chunk_counts:
         # An explicit waiver, so say so — the whole point of #157 is that
@@ -365,44 +415,30 @@ def main() -> int:
             "chunk counts + granularity: skipped (--skip-chunk-counts)",
             file=sys.stderr,
         )
-        return 1 if failed else 0
+        return exit_code
 
-    count_errs: list[str] = []
-    gran_errs: list[str] = []
-    slug_errs: list[str] = []
-    canon_errs: list[str] = []
-    fires_errs: list[str] = []
     if db_path.is_file():
         # Local: the index is authoritative. Check it against the bands,
         # and check the committed snapshot against it so the file CI
         # relies on can't quietly go stale.
         with sqlite3.connect(db_path) as conn:
-            count_errs += validate_chunk_counts(conn, manifest, corpus_ids=tuple(corpus_ids))
-            count_errs += validate_corpus_authors(conn)
-            if SNAPSHOT_PATH.is_file():
-                count_errs += snapshot_drift(conn, manifest, load_snapshot())
-            else:
-                count_errs.append(
-                    f"no counts snapshot at "
-                    f"{SNAPSHOT_PATH.relative_to(REPO_ROOT)} — run "
-                    f"`make generate-authors`"
-                )
-            gran_errs += _granularity_errors(conn, manifest)
-            slug_errs += _slug_errors(conn)
-            canon_errs += _verse_canon_errors(conn)
-            fires_errs += _rule_fires_errors(conn, manifest)
+            groups = [
+                ("chunk counts", _live_count_errors(conn, manifest, corpus_ids)),
+                ("chunk granularity", _granularity_errors(conn, manifest)),
+                *_table_errors(conn, manifest),
+            ]
     elif SNAPSHOT_PATH.is_file():
         # CI: `data/index.sqlite` is gitignored and never built here, so
         # the committed snapshot is the only thing to validate against.
         # This used to fall through to nothing at all (#157).
         print(f"chunk counts: no DB at {db_path}, using committed snapshot")
-        count_errs += validate_snapshot(load_snapshot(), manifest)
-        gran_errs += _granularity_errors(None, manifest)
-        slug_errs += _slug_errors(None)
-        canon_errs += _verse_canon_errors(None)
-        fires_errs += _rule_fires_errors(None, manifest)
+        groups = [
+            ("chunk counts", validate_snapshot(load_snapshot(), manifest)),
+            ("chunk granularity", _granularity_errors(None, manifest)),
+            *_table_errors(None, manifest),
+        ]
     else:
-        failed = True
+        exit_code = 1
         print(
             f"chunk counts: no DB at {db_path} and no snapshot at "
             f"{SNAPSHOT_PATH.relative_to(REPO_ROOT)} — nothing to validate "
@@ -413,24 +449,9 @@ def main() -> int:
         # Still run the work-slug check: it needs no index at all, only the
         # committed table, so letting it fall through here would be exactly
         # the silent skip #157 was about. The verse canon likewise.
-        slug_errs += _slug_errors(None)
-        canon_errs += _verse_canon_errors(None)
-        fires_errs += _rule_fires_errors(None, manifest)
+        groups = _table_errors(None, manifest)
 
-    for label, errs in (
-        ("chunk counts", count_errs),
-        ("chunk granularity", gran_errs),
-        ("work slugs", slug_errs),
-        ("verse canon", canon_errs),
-        ("silent refs rules", fires_errs),
-    ):
-        if errs:
-            failed = True
-            print(f"{label}:")
-            for e in errs:
-                print(f"  - {e}")
-
-    return 1 if failed else 0
+    return 1 if _report(groups) else exit_code
 
 
 if __name__ == "__main__":

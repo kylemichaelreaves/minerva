@@ -54,6 +54,27 @@ OUT = (
 TOME_GLOB = "Lettres sur les anciens parlements*Tome*_ Gallica.html"
 
 
+def _drop_metadata_preamble(text: str) -> str:
+    # Drop the metadata preamble. Gallica's "Text View" download
+    # prepends a bibliographic header that's not part of the work.
+    # The body text proper begins at the first paragraph of the
+    # preface ("LETTRES SUR LES ANCIENS PARLEMENS") OR at the
+    # "PREMIERE LETTRE." marker, whichever comes first.
+    for marker in ("PREMIERE LETTRE", "PREMIÈRE LETTRE", "LETTRE PREMIERE"):
+        idx = text.find(marker)
+        if idx > 0:
+            return text[idx:]
+    # No letter-marker found — keep everything past the
+    # "Online date" / "Provenance" Gallica metadata block.
+    for trim_marker in ("Provenance :", "Online date :"):
+        idx = text.find(trim_marker)
+        if idx > 0:
+            # Skip past this entire line.
+            nl = text.find("\n", idx)
+            return text[nl + 1 :] if nl > 0 else text
+    return text
+
+
 def _extract_body_text(html_path: Path) -> str:
     """Parse the HTML and return everything inside <body>, stripped
     of Gallica's metadata header (the bibliographic preamble that
@@ -89,28 +110,7 @@ def _extract_body_text(html_path: Path) -> str:
     else:
         text = re.sub(r"\s+", " ", body.get_text(" ", strip=True)).strip()
 
-    # Drop the metadata preamble. Gallica's "Text View" download
-    # prepends a bibliographic header that's not part of the work.
-    # The body text proper begins at the first paragraph of the
-    # preface ("LETTRES SUR LES ANCIENS PARLEMENS") OR at the
-    # "PREMIERE LETTRE." marker, whichever comes first.
-    for marker in ("PREMIERE LETTRE", "PREMIÈRE LETTRE", "LETTRE PREMIERE"):
-        idx = text.find(marker)
-        if idx > 0:
-            text = text[idx:]
-            break
-    else:
-        # No letter-marker found — keep everything past the
-        # "Online date" / "Provenance" Gallica metadata block.
-        for trim_marker in ("Provenance :", "Online date :"):
-            idx = text.find(trim_marker)
-            if idx > 0:
-                # Skip past this entire line.
-                nl = text.find("\n", idx)
-                if nl > 0:
-                    text = text[nl + 1 :]
-                break
-    return text
+    return _drop_metadata_preamble(text)
 
 
 def main() -> int:

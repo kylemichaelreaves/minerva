@@ -43,6 +43,42 @@ USER_AGENT = "minerva-research/1.0 (local research; one-shot bulk fetch with del
 _RETRY_CODES: frozenset[int] = frozenset({408, 425, 429, 500, 502, 503, 504})
 
 
+def _get_valid_body(
+    req: urllib.request.Request,
+    *,
+    timeout: float,
+    min_bytes: int,
+    reject_markers: tuple[str, ...],
+) -> bytes:
+    """One GET; ``RuntimeError`` for a body that is too short or carries a reject marker."""
+
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read()
+    if min_bytes and len(data) < min_bytes:
+        raise RuntimeError(f"response too small ({len(data)} bytes < {min_bytes})")
+    if reject_markers:
+        text = data.decode("utf-8", errors="replace")
+        for marker in reject_markers:
+            if marker in text:
+                raise RuntimeError(f"response rejected: found marker {marker!r}")
+    return data
+
+
+def _retry_reason(exc: Exception) -> str | None:
+    """What the retry line says went wrong; ``None`` for an HTTP code not worth retrying."""
+
+    if isinstance(exc, urllib.error.HTTPError):
+        return f"HTTP {exc.code}" if exc.code in _RETRY_CODES else None
+    if isinstance(exc, urllib.error.URLError):
+        return f"URL error {exc.reason!r}"
+    if isinstance(exc, http.client.IncompleteRead):
+        return f"IncompleteRead ({getattr(exc, 'partial', None)} bytes)"
+    # urllib wraps a failure in URLError only while it opens the
+    # connection. A timeout or reset during `resp.read()` arrives bare,
+    # and used to escape on the first attempt (#780).
+    return f"{type(exc).__name__} during read"
+
+
 def fetch_bytes_with_retry(
     url: str,
     *,
@@ -77,53 +113,23 @@ def fetch_bytes_with_retry(
     req = urllib.request.Request(url, headers=headers)
     for attempt in range(retries):
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
-                data = resp.read()
-            if min_bytes and len(data) < min_bytes:
-                raise RuntimeError(f"response too small ({len(data)} bytes < {min_bytes})")
-            if reject_markers:
-                text = data.decode("utf-8", errors="replace")
-                for marker in reject_markers:
-                    if marker in text:
-                        raise RuntimeError(f"response rejected: found marker {marker!r}")
-            return data
-        except urllib.error.HTTPError as e:
-            if e.code in _RETRY_CODES and attempt + 1 < retries:
-                wait = min(backoff_max, backoff_initial * (2**attempt))
-                print(f"  HTTP {e.code}; retry in {wait:.0f}s ({attempt + 1}/{retries})")
-                time.sleep(wait)
-                continue
-            raise
-        except urllib.error.URLError as e:
-            if attempt + 1 < retries:
-                wait = min(backoff_max, backoff_initial * (2**attempt))
-                print(f"  URL error {e.reason!r}; retry in {wait:.0f}s ({attempt + 1}/{retries})")
-                time.sleep(wait)
-                continue
-            raise
-        except http.client.IncompleteRead as e:
-            if attempt + 1 < retries:
-                wait = min(backoff_max, backoff_initial * (2**attempt))
-                partial = getattr(e, "partial", None)
-                print(
-                    f"  IncompleteRead ({partial} bytes); retry in {wait:.0f}s "
-                    f"({attempt + 1}/{retries})"
-                )
-                time.sleep(wait)
-                continue
-            raise
-        except (TimeoutError, ConnectionError) as e:
-            # urllib wraps a failure in URLError only while it opens the
-            # connection. A timeout or reset during `resp.read()` arrives bare,
-            # and used to escape on the first attempt (#780).
-            if attempt + 1 < retries:
-                wait = min(backoff_max, backoff_initial * (2**attempt))
-                print(
-                    f"  {type(e).__name__} during read; retry in {wait:.0f}s ({attempt + 1}/{retries})"
-                )
-                time.sleep(wait)
-                continue
-            raise
+            return _get_valid_body(
+                req, timeout=timeout, min_bytes=min_bytes, reject_markers=reject_markers
+            )
+        except (
+            urllib.error.URLError,
+            http.client.IncompleteRead,
+            TimeoutError,
+            ConnectionError,
+        ) as e:
+            if attempt + 1 >= retries:
+                raise
+            reason = _retry_reason(e)
+            if reason is None:
+                raise
+            wait = min(backoff_max, backoff_initial * (2**attempt))
+            print(f"  {reason}; retry in {wait:.0f}s ({attempt + 1}/{retries})")
+            time.sleep(wait)
     raise RuntimeError(  # pragma: no cover
         f"fetch_bytes_with_retry: exhausted {retries} retries for {url}"
     )
@@ -436,30 +442,22 @@ class ParagraphExtractor(HTMLParser):
             self.paragraphs.append(text)
         self._buf.clear()
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def _open_skip(self, tag: str) -> None:
         # A void element has no end tag, so counting it would strand the
         # depth above zero and silently swallow every following
         # paragraph. `<br/>` survives only because HTMLParser routes the
         # self-closed form through handle_startendtag (start *and* end);
         # the bare `<br>` old-school sources emit does not.
-        void = tag in _VOID_TAGS
-        if self._attr_aware:
-            if self._skip_stack:
-                if not void:
-                    self._skip_stack.append(tag)
-                return
-            if tag in self._skip_tags or self._should_skip(attrs):
-                if not void:
-                    self._skip_stack.append(tag)
-                return
-            if tag == "p":
-                self._flush()
+        if tag not in _VOID_TAGS:
+            self._skip_stack.append(tag)
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        inside_skip = self._attr_aware and bool(self._skip_stack)
+        if inside_skip or tag in self._skip_tags or self._should_skip(attrs):
+            self._open_skip(tag)
             return
-        if tag in self._skip_tags:
-            if not void:
-                self._skip_stack.append(tag)
-            return
-        if tag in self._break_end_tags:
+        breaks = tag == "p" if self._attr_aware else tag in self._break_end_tags
+        if breaks:
             self._flush()
 
     def _close_skip(self, tag: str) -> None:
@@ -528,6 +526,37 @@ def render_chunks(chunks: list[tuple[str, str]]) -> str:
     for marker, body in chunks:
         pieces.extend((marker, "", body))
     return "\n".join(pieces).strip() + "\n"
+
+
+class ChunkBuilder:
+    """Builds the ``(marker, body)`` list :func:`render_chunks` takes, one
+    paragraph at a time.
+
+    :meth:`open` closes the chunk before it. A chunk that collected no
+    text is dropped, and so is text added while no chunk is open.
+    """
+
+    def __init__(self) -> None:
+        self.chunks: list[tuple[str, str]] = []
+        self._marker: str | None = None
+        self._body: list[str] = []
+
+    def open(self, marker: str | None, text: str = "") -> None:
+        """Start the chunk ``marker``; ``None`` starts no chunk."""
+
+        if self._marker is not None:
+            body = " ".join(self._body).strip()
+            if body:
+                self.chunks.append((self._marker, body))
+        self._marker = marker
+        self._body = [text]
+
+    def add(self, text: str) -> None:
+        if self._marker is not None:
+            self._body.append(text)
+
+    def close(self) -> None:
+        self.open(None)
 
 
 class FailureAccumulator:

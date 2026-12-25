@@ -160,13 +160,94 @@ def fetch_greek(*, out_dir: Path) -> Path:
     return dest
 
 
+def _find_line(lines: list[str], start: int, end: int, *tokens: str) -> int | None:
+    """Index of the first line in ``[start, end)`` containing any of ``tokens``."""
+
+    for i in range(start, end):
+        if any(tok in lines[i] for tok in tokens):
+            return i
+    return None
+
+
+def _banks_section(lines: list[str]) -> tuple[int, int]:
+    """``(start, end)`` of the Theognis section in the Banks volume."""
+
+    title = _find_line(lines, 0, len(lines), "THEOGNIS THE MEGAREAN")
+    if title is None:
+        raise RuntimeError("Banks 1856: Theognis section start not found")
+    start = title + 1
+
+    # The Theognis section runs through the end of the volume. Banks
+    # orders Hesiod → Callimachus → Theognis. "THE END." is this
+    # volume's own close and comes before any of the other markers —
+    # they stay as a fallback for a printing where it reads differently.
+    end = _find_line(
+        lines,
+        start,
+        len(lines),
+        "THE END.",
+        "INDEX TO",
+        "FINIS.",
+        "PRINTED BY",
+        "BOHN'S CLASSICAL",
+    )
+    return start, len(lines) if end is None else end
+
+
+def _hesiod_appendix(lines: list[str], start: int, end: int) -> range:
+    """The lines to cut from the section; empty when there are none."""
+
+    # #448: Banks appends Elton's *Remains of Hesiod* verse translation
+    # — a different poet, a different translator — between the
+    # biography above and the actual "FRAGMENTS OF THEOGNIS" elegies.
+    # It's ordinary English prose, so nothing below catches it; it has
+    # to be cut by name. Both markers have to appear, in order, inside
+    # the section already found, or nothing is cut.
+    appendix_start = _find_line(lines, start, end, "REMAINS OF HESIOD")
+    if appendix_start is None:
+        return range(0)
+    appendix_end = _find_line(lines, appendix_start + 1, end, "FRAGMENTS OF THEOGNIS")
+    if appendix_end is None:
+        return range(0)
+    return range(appendix_start, appendix_end)
+
+
+def _is_banks_noise(line: str) -> bool:
+    """Whether ``line`` is a footnote or OCR debris rather than the translation."""
+
+    # Lines dominated by Greek characters are footnote
+    # commentary (Banks's footnotes quote the Greek alongside
+    # the English) — drop.
+    if re.search(r"[α-ωΑ-Ω]{3,}", line):
+        return True
+    # Latin citation footnotes — common abbreviations of
+    # ancient sources Banks cross-references.
+    if re.match(
+        r"\s+(Cf\.|Hor\.|Virg\.|Hom\.|Aristot\.|Plat\.|Pl\.|Sch\.) ",
+        line,
+    ):
+        return True
+    stripped = line.strip()
+    # OCR noise: lines too short to be substantive prose. Skip
+    # everything < 8 chars unless it's a blank line (which the
+    # downstream chunker uses for paragraph splits).
+    if stripped and len(stripped) < 8:
+        return True
+    # Footnote-only lines: pure citation fragments like
+    # "1076." or ", 1076." (Banks's line-number annotations).
+    if re.fullmatch(r"[,\.;:]?\s*\d{1,4}[,\.;:]?\s*", stripped):
+        return True
+    # OCR-junk pure-punctuation lines.
+    return bool(stripped) and not re.search(r"[A-Za-zα-ωΑ-Ω]", stripped)
+
+
 def _extract_english(raw: str) -> str:
     """Pull the Theognis section out of the Banks 1856 bundle.
 
     Strategy: start at "THEOGNIS THE MEGAREAN", end at the next
     work boundary (we look for "THE END." / "INDEX" / "FINIS" / END
     marker after that point), cutting out a misplaced appendix in
-    between (see below). Within what's left, drop OCR-detected
+    between (see `_hesiod_appendix`). Within what's left, drop OCR-detected
     page-header lines and footnote blocks.
 
     Footnote heuristic: lines starting with a digit + space
@@ -177,60 +258,14 @@ def _extract_english(raw: str) -> str:
     """
 
     lines = raw.splitlines()
-    start = None
-    for i, ln in enumerate(lines):
-        if "THEOGNIS THE MEGAREAN" in ln:
-            start = i + 1
-            break
-    if start is None:
-        raise RuntimeError("Banks 1856: Theognis section start not found")
-
-    # The Theognis section runs through the end of the volume. Banks
-    # orders Hesiod → Callimachus → Theognis. "THE END." is this
-    # volume's own close and comes before any of the other markers —
-    # they stay as a fallback for a printing where it reads differently.
-    end = len(lines)
-    for i in range(start, len(lines)):
-        if any(
-            tok in lines[i]
-            for tok in (
-                "THE END.",
-                "INDEX TO",
-                "FINIS.",
-                "PRINTED BY",
-                "BOHN'S CLASSICAL",
-            )
-        ):
-            end = i
-            break
-
-    # #448: Banks appends Elton's *Remains of Hesiod* verse translation
-    # — a different poet, a different translator — between the
-    # biography above and the actual "FRAGMENTS OF THEOGNIS" elegies.
-    # It's ordinary English prose, so nothing below catches it; it has
-    # to be cut by name. Both markers have to appear, in order, inside
-    # the section already found, or nothing is cut.
-    appendix_start = appendix_end = None
-    for i in range(start, end):
-        if "REMAINS OF HESIOD" in lines[i]:
-            appendix_start = i
-            break
-    if appendix_start is not None:
-        for i in range(appendix_start + 1, end):
-            if "FRAGMENTS OF THEOGNIS" in lines[i]:
-                appendix_end = i
-                break
+    start, end = _banks_section(lines)
+    appendix = _hesiod_appendix(lines, start, end)
 
     out_lines: list[str] = []
     for idx in range(start, end):
-        if (
-            appendix_start is not None
-            and appendix_end is not None
-            and appendix_start <= idx < appendix_end
-        ):
+        if idx in appendix:
             continue
         s = lines[idx].rstrip()
-        stripped = s.strip()
         # Page headers (e.g. "218 MAXIMS OF THEOGNIS. 13—26,").
         # Replace with a section anchor only when we recovered the
         # canonical-line range; bare "[Page]" markers without a
@@ -240,31 +275,8 @@ def _extract_english(raw: str) -> str:
             if m2:
                 out_lines.append(f"\n[Lines {m2.group(1)}–{m2.group(2)}]\n")
             continue
-        # Lines dominated by Greek characters are footnote
-        # commentary (Banks's footnotes quote the Greek alongside
-        # the English) — drop.
-        if re.search(r"[α-ωΑ-Ω]{3,}", s):
-            continue
-        # Latin citation footnotes — common abbreviations of
-        # ancient sources Banks cross-references.
-        if re.match(
-            r"\s+(Cf\.|Hor\.|Virg\.|Hom\.|Aristot\.|Plat\.|Pl\.|Sch\.) ",
-            s,
-        ):
-            continue
-        # OCR noise: lines too short to be substantive prose. Skip
-        # everything < 8 chars unless it's a blank line (which the
-        # downstream chunker uses for paragraph splits).
-        if stripped and len(stripped) < 8:
-            continue
-        # Footnote-only lines: pure citation fragments like
-        # "1076." or ", 1076." (Banks's line-number annotations).
-        if re.fullmatch(r"[,\.;:]?\s*\d{1,4}[,\.;:]?\s*", stripped):
-            continue
-        # OCR-junk pure-punctuation lines.
-        if stripped and not re.search(r"[A-Za-zα-ωΑ-Ω]", stripped):
-            continue
-        out_lines.append(s)
+        if not _is_banks_noise(s):
+            out_lines.append(s)
 
     # Collapse multi-blank runs.
     text = "\n".join(out_lines)

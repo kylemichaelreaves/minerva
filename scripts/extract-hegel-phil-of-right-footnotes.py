@@ -40,9 +40,10 @@ import html
 import re
 import sys
 import zipfile
+from collections.abc import Iterator
 from pathlib import Path
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 EPUB = (
@@ -54,6 +55,41 @@ EPUB = (
 OUT = REPO_ROOT / "data" / "hegel" / "elements_phil_of_right_eng_editors_notes.html"
 
 ENDNOTE_FILES = ["text/part0029.html", "text/part0030.html"]
+
+
+def _endnote_bodies(zf: zipfile.ZipFile) -> Iterator[BeautifulSoup | Tag]:
+    for path in ENDNOTE_FILES:
+        try:
+            html_text = zf.read(path).decode("utf-8", errors="replace")
+        except KeyError:
+            print(f"  (endnote file {path} not in EPUB — skipping)", file=sys.stderr)
+            continue
+        soup = BeautifulSoup(html_text, "html.parser")
+        yield soup.find("body") or soup
+
+
+def _is_note_paragraph(el: Tag) -> bool:
+    classes = el.get("class") or []
+    return any("note" in c for c in classes)
+
+
+def _starts_note(el: Tag) -> bool:
+    # Anchor present? Then this <p> begins a NEW note.
+    anchor = el.find(
+        "a",
+        id=lambda x: x and x.startswith(("sec", "preen")),
+    )
+    return anchor is not None
+
+
+def _split_note_number(text: str, last_note_num: int | None) -> tuple[int, str]:
+    # New note. Pull the note number from the leading
+    # "1 " / "12 " prefix the EPUB renders before the
+    # actual note text.
+    m = re.match(r"^(\d+)\s*+(.*)$", text)
+    if m:
+        return int(m.group(1)), m.group(2).strip()
+    return (last_note_num or 0) + 1, text
 
 
 def _collect_sections(zf: zipfile.ZipFile) -> list[tuple[str, list[tuple[int, str]]]]:
@@ -71,63 +107,32 @@ def _collect_sections(zf: zipfile.ZipFile) -> list[tuple[str, list[tuple[int, st
     gets appended to the current note's text.
     """
 
-    sections: list[tuple[str, list[tuple[int, str]]]] = []
-    current_label: str | None = None
-    current_notes: list[tuple[int, str]] = []
+    # The first group collects any notes above the first heading; it has
+    # no label, so it is dropped at the end.
+    groups: list[tuple[str | None, list[tuple[int, str]]]] = [(None, [])]
 
-    def _flush() -> None:
-        if current_label is not None and current_notes:
-            sections.append((current_label, current_notes.copy()))
-
-    for path in ENDNOTE_FILES:
-        try:
-            html_text = zf.read(path).decode("utf-8", errors="replace")
-        except KeyError:
-            print(f"  (endnote file {path} not in EPUB — skipping)", file=sys.stderr)
-            continue
-        soup = BeautifulSoup(html_text, "html.parser")
-        body = soup.find("body") or soup
-
+    for body in _endnote_bodies(zf):
         last_note_num: int | None = None
 
         for el in body.find_all(["h6", "h2", "h3", "p"]):
             if el.name in ("h6", "h2", "h3"):
-                # New section. Flush the previous group, start fresh.
-                _flush()
-                current_label = el.get_text(" ", strip=True)
-                current_notes = []
+                # New section. Close the previous group, start fresh.
+                groups.append((el.get_text(" ", strip=True), []))
                 last_note_num = None
                 continue
             # <p> branch.
-            classes = el.get("class") or []
-            if not any("note" in c for c in classes):
+            if not _is_note_paragraph(el):
                 continue
-            # Anchor present? Then this <p> begins a NEW note.
-            anchor = el.find(
-                "a",
-                id=lambda x: x and x.startswith(("sec", "preen")),
-            )
+            current_notes = groups[-1][1]
             text = re.sub(r"\s+", " ", el.get_text(" ", strip=True)).strip()
-            if anchor is not None:
-                # New note. Pull the note number from the leading
-                # "1 " / "12 " prefix the EPUB renders before the
-                # actual note text.
-                m = re.match(r"^(\d+)\s*+(.*)$", text)
-                if m:
-                    note_num = int(m.group(1))
-                    note_text = m.group(2).strip()
-                else:
-                    note_num = (last_note_num or 0) + 1
-                    note_text = text
-                current_notes.append((note_num, note_text))
-                last_note_num = note_num
-            else:
+            if _starts_note(el):
+                last_note_num, note_text = _split_note_number(text, last_note_num)
+                current_notes.append((last_note_num, note_text))
+            elif current_notes:
                 # Continuation paragraph for the most recent note.
-                if current_notes:
-                    n, t = current_notes[-1]
-                    current_notes[-1] = (n, (t + " " + text).strip())
-    _flush()
-    return sections
+                n, t = current_notes[-1]
+                current_notes[-1] = (n, (t + " " + text).strip())
+    return [(label, notes) for label, notes in groups if label is not None and notes]
 
 
 def _emit_html(sections: list[tuple[str, list[tuple[int, str]]]]) -> str:

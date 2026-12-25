@@ -365,10 +365,26 @@ def _st_sub_label(sub: str | None) -> str | None:
     return f"[{sub}]"
 
 
+def _iter_page_blocks(pages: tuple[str, ...]) -> Iterator[_Block]:
+    for slug in pages:
+        yield from _iter_blocks(_fetch_page(slug))
+
+
+def _st_locator_for(block: _Block) -> tuple[int, int, int, str | None] | None:
+    """The block's locator, from its TITLE or failing that its span citation."""
+
+    loc = _parse_st_locator(block.title)
+    if loc is None:
+        alt = _cite_to_st_title(block.cite)
+        if alt is not None:
+            loc = _parse_st_locator(alt)
+    return loc
+
+
 def _extract_st(pages: tuple[str, ...]) -> list[tuple[str, str]]:
     chunks: list[tuple[str, str]] = []
     current_key: tuple[int, int, int] | None = None
-    current_parts: list[tuple[str | None, str]] = []
+    current_parts: list[str] = []
 
     def flush() -> None:
         nonlocal current_key, current_parts
@@ -376,33 +392,21 @@ def _extract_st(pages: tuple[str, ...]) -> list[tuple[str, str]]:
             return
         p, q, a = current_key
         marker = f"[ST.{p}.{q}.{a}]"
-        body_parts: list[str] = []
-        for label, text in current_parts:
-            if label:
-                body_parts.append(f"{label} {text}")
-            else:
-                body_parts.append(text)
-        chunks.append((marker, "\n\n".join(body_parts)))
+        chunks.append((marker, "\n\n".join(current_parts)))
         current_key = None
         current_parts = []
 
-    for slug in pages:
-        html_text = _fetch_page(slug)
-        for block in _iter_blocks(html_text):
-            title = block.title
-            loc = _parse_st_locator(title)
-            if loc is None:
-                alt = _cite_to_st_title(block.cite)
-                if alt is not None:
-                    loc = _parse_st_locator(alt)
-            if loc is None:
-                continue
-            p, q, a, sub = loc
-            key = (p, q, a)
-            if key != current_key:
-                flush()
-                current_key = key
-            current_parts.append((_st_sub_label(sub), block.body))
+    for block in _iter_page_blocks(pages):
+        loc = _st_locator_for(block)
+        if loc is None:
+            continue
+        p, q, a, sub = loc
+        key = (p, q, a)
+        if key != current_key:
+            flush()
+            current_key = key
+        label = _st_sub_label(sub)
+        current_parts.append(f"{label} {block.body}" if label else block.body)
 
     flush()
     return chunks
@@ -475,34 +479,29 @@ def _extract_sententia(
             return
         lib, lect = current_key
         marker = f"[SENT_{tag}.{lib}.{lect}]"
-        if current_parts:
-            body = "\n\n".join(f"[n. {n}] {text}" for n, text in current_parts)
-        else:
-            body = ""
+        body = "\n\n".join(f"[n. {n}] {text}" for n, text in current_parts)
         chunks.append((marker, body))
         current_key = None
         current_parts = []
 
-    for slug in pages:
-        html_text = _fetch_page(slug)
-        for block in _iter_blocks(html_text):
-            hay = f"{block.title} {block.cite}"
-            if _SENT_PRO_RE.search(hay):
-                flush()
-                current_key = (0, 0)
-                current_parts = [(0, block.body)]
-                flush()
-                continue
+    for block in _iter_page_blocks(pages):
+        hay = f"{block.title} {block.cite}"
+        if _SENT_PRO_RE.search(hay):
+            flush()
+            current_key = (0, 0)
+            current_parts = [(0, block.body)]
+            flush()
+            continue
 
-            m = _SENT_LECT_RE.search(block.title) or _SENT_LECT_RE.search(block.cite)
-            if not m:
-                continue
-            lib, lect, n = int(m.group(1)), int(m.group(2)), int(m.group(3))
-            key = (lib, lect)
-            if key != current_key:
-                flush()
-                current_key = key
-            current_parts.append((n, block.body))
+        m = _SENT_LECT_RE.search(block.title) or _SENT_LECT_RE.search(block.cite)
+        if not m:
+            continue
+        lib, lect, n = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        key = (lib, lect)
+        if key != current_key:
+            flush()
+            current_key = key
+        current_parts.append((n, block.body))
 
     flush()
     return chunks
