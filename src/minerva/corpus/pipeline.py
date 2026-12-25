@@ -150,8 +150,9 @@ _HTML_SUFFIXES = (".html", ".htm")
 _FILE_SPLITTERS = {
     ".pdf": _PDF_FILE_SPLITTERS,
     ".epub": _EPUB_FILE_SPLITTERS,
-    **{suffix: _HTML_FILE_SPLITTERS for suffix in _HTML_SUFFIXES},
 }
+for _suffix in _HTML_SUFFIXES:
+    _FILE_SPLITTERS[_suffix] = _HTML_FILE_SPLITTERS
 
 
 def _structured_chunks(path: Path, work: CorpusWork) -> Iterator[Chunk] | None:
