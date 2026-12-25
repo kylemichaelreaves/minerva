@@ -150,7 +150,7 @@ _HTML_SUFFIXES = (".html", ".htm")
 _FILE_SPLITTERS = {
     ".pdf": _PDF_FILE_SPLITTERS,
     ".epub": _EPUB_FILE_SPLITTERS,
-    **dict.fromkeys(_HTML_SUFFIXES, _HTML_FILE_SPLITTERS),
+    **{suffix: _HTML_FILE_SPLITTERS for suffix in _HTML_SUFFIXES},
 }
 
 
