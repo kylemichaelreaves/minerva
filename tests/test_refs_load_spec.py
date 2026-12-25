@@ -135,3 +135,29 @@ def test_paths_that_name_no_spec_file_exit_two(populated_db, db_path: Path, tmp_
     assert "no YAML files found" in capsys.readouterr().err
     assert cmd_refs_load_spec(_args(db_path, tmp_path / "gone", dry_run=False)) == 2
     assert "path does not exist" in capsys.readouterr().err
+
+
+def test_malformed_yaml_is_counted_and_the_next_file_still_loads(
+    populated_db, db_path: Path, tmp_path: Path, capsys
+):
+    (tmp_path / "a.yaml").write_text("version: 1\nreferences: [\n", encoding="utf-8")
+    (tmp_path / "b.yaml").write_text(SPEC, encoding="utf-8")
+    assert cmd_refs_load_spec(_args(db_path, tmp_path, dry_run=False)) == 1
+    err = capsys.readouterr().err
+    assert "parse error in" in err
+    assert "invalid YAML" in err
+    assert "inserted=2, skipped=0, errors=1" in err
+
+
+def test_an_unknown_target_chunk_is_one_error_not_a_crash(
+    populated_db, db_path: Path, tmp_path: Path, capsys
+):
+    spec_path = tmp_path / "spec.yaml"
+    spec_path.write_text(
+        SPEC.replace('work: "De anima"', 'work: "De anima"\n      chunk_id: nope', 1),
+        encoding="utf-8",
+    )
+    assert cmd_refs_load_spec(_args(db_path, spec_path, dry_run=False)) == 1
+    err = capsys.readouterr().err
+    assert "references[0] error: unknown target_chunk_id 'nope'" in err
+    assert "inserted=1, skipped=0, errors=1" in err

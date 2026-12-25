@@ -6126,3 +6126,34 @@ two servers starting at once cannot both run migrations. No live window.
 
 Left out: `make run` still starts Vite when the backend refuses. The refusal now
 means a server really is running, usually on the port Vite talks to.
+
+### 15k Command errors, glossary import, four small messages (2026-12-25)
+
+#1098, #1102 and #1103 close. All three were filed by the SonarCloud refactors
+(#1088). No live window: no chunk text or id changes, and the live index holds
+no `terms` and no `term_occurrences` (#955), so #1102 has no rows to repair.
+
+**#1102, CORRECTED (item 1's fix).** The Bekker parser was tried on works that do
+not declare Bekker. Over every section in the live index it matched 12,438 of
+them, and never rightly: 12,398 Stephanus sections, and 40 half-chapters of
+Epictetus (`29a`). It is now tried only where declared. The issue suggested
+trying the declared system first, which would also have changed the locators of
+16,797 `§N` sections that were right.
+
+Surface matches are now found in composed text and recorded in stored offsets
+(`text.find_nfc_spans`), and the stored snapshot is the slice as it stands. The
+letter-by-letter map rebuilds the composed text exactly for all 16,134 chunks
+that need it. Snippets are cut from the stored text. A chunk with no section is
+counted as unparseable.
+
+**#1103, CORRECTED (extent of item 2).** Eight commands left their connection
+open, not two: also `refs targets`, `refs build --strategy llm-verify`, `ask`,
+`chat`, `eval` and `syntax parse`. `terms import` had the same raw YAML error as
+`refs load-spec`, and `load-spec` the same crash on an unknown target chunk as
+`refs add`. All are fixed.
+
+**#1098, CONFIRMED.** `dominant_comment` is removed rather than repaired, since no
+manifest entry sets it.
+
+Still open from the same refactors: #1097 needs a re-ingest of the English
+Aristotle, and #1096 is a browser test that failed once.

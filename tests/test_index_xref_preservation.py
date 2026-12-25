@@ -459,3 +459,21 @@ def test_from_ingest_only_scopes_incremental_index(tmp_path: Path):
     conn = store.open_db(db)
     ids = sorted(r[0] for r in conn.execute("SELECT chunk_id FROM chunks").fetchall())
     assert ids == ["h1", "p2"], f"incremental scope wrong: {ids!r}"
+
+
+def test_a_dangling_pointer_is_named_in_the_error(tmp_path: Path):
+    """#1098: the rows printed as ``<sqlite3.Row object at 0x…>``."""
+
+    conn = store.open_db(tmp_path / "idx.sqlite")
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")
+        target = conn.execute("SELECT id FROM reference_targets LIMIT 1").fetchone()[0]
+        conn.execute(
+            "INSERT INTO cross_references (id, source_chunk_id, target_id, reference_type, "
+            "source_instance_index) VALUES (7, 'gone', ?, 'cites', 1)",
+            (target,),
+        )
+        with pytest.raises(RuntimeError, match=r"\('cross_references', 7, 'chunks', \d+\)"):
+            store_chunks._assert_xref_pointers_resolve(conn)
+    finally:
+        conn.close()

@@ -159,36 +159,6 @@ def _parse_atlas_ts(path: Path) -> list[dict[str, Any]]:
     return entries
 
 
-def _corpus_comments_from_source() -> dict[str, str]:
-    """Extract inline comments preceding CorpusEntry blocks."""
-    text = CORPUS_REGISTRY.read_text(encoding="utf-8")
-    comments: dict[str, str] = {}
-    pattern = re.compile(
-        r"(# ───[^\n]*\n(?:#[^\n]*\n)*)"
-        r'\s*CorpusEntry\(\s*\n\s*"([^"]+)"',
-        re.MULTILINE,
-    )
-    for block, cid in pattern.finditer(text):
-        lines = [
-            ln.strip().removeprefix("#").strip()
-            for ln in block.group(1).splitlines()
-            if ln.strip() and not ln.strip().startswith("# ───")
-        ]
-        if lines:
-            comments[cid] = "\n".join(lines)
-    # Tragedian comment is inline inside CorpusEntry for aeschylus
-    if "aeschylus" not in comments:
-        m = re.search(
-            r'CorpusEntry\(\s*\n\s*"aeschylus".*?'
-            r"(# Lowercase initials.*?)\n\s*\"a\",",
-            text,
-            re.DOTALL,
-        )
-        if m:
-            comments["aeschylus"] = m.group(1).strip().removeprefix("# ").strip()
-    return comments
-
-
 def bootstrap_manifest() -> dict[str, Any]:
     sys.path.insert(0, str(REPO_ROOT / "src"))
     from minerva import author_ordering, corpus_registry
@@ -289,15 +259,7 @@ def _py_tuple_str(items: list[str]) -> str:
 
 
 def _dominant_code_line(c: dict[str, Any]) -> str:
-    dom = c["dominant_code"]
-    dom_line = _py_str(dom)
-    if "\n" in dom or "#" in dom:
-        return f"        {dom_line},"
-    # Preserve inline comments on dominant_code (luther, tragedians)
-    extra = c.get("dominant_comment")
-    if extra:
-        return f"        {dom_line[:-1]},  # {extra}"
-    return f"        {dom_line},"
+    return f"        {_py_str(c['dominant_code'])},"
 
 
 def _corpus_entry_lines(c: dict[str, Any]) -> list[str]:

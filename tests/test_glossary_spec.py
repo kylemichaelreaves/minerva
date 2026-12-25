@@ -393,3 +393,10 @@ def test_shipped_aristotle_spec_uses_natural_keys_only(tmp_path: Path):
             for tr in apply.translations:
                 assert tr.translation_id is None, f"{term.lemma} still anchors on id"
                 assert tr.translator_name, f"{term.lemma} has no translator name"
+
+
+def test_malformed_yaml_is_a_spec_error(tmp_path: Path) -> None:
+    path = tmp_path / "bad.yaml"
+    path.write_text("version: 1\nterms: [\n", encoding="utf-8")
+    with pytest.raises(SpecError, match="invalid YAML"):
+        load_spec(path)

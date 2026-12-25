@@ -7,7 +7,7 @@ import sqlite3
 import sys
 
 from ...refs import schema as refs_schema
-from ..terms._io import _open
+from ..terms._io import _with_db
 
 
 def _find_target_id(conn: sqlite3.Connection, target_id: int) -> int | None:
@@ -52,15 +52,14 @@ def _ensure_named_target(conn: sqlite3.Connection, raw: str) -> int | None:
         )
     else:
         print(
-            f"target: {target.canonical_author} / {target.canonical_work} "
-            f"(out-of-corpus)",
+            f"target: {target.canonical_author} / {target.canonical_work} (out-of-corpus)",
             file=sys.stderr,
         )
     return target.id
 
 
-def cmd_refs_add(args: argparse.Namespace) -> int:
-    conn = _open(args)
+@_with_db
+def cmd_refs_add(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     conn.execute("PRAGMA foreign_keys = ON")
 
     # Resolve target — either by id or by "Author / Work" string.

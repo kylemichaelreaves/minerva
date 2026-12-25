@@ -18,7 +18,7 @@ from __future__ import annotations
 import argparse
 import sqlite3
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from contextlib import closing
 
 from .. import embed, store
@@ -33,7 +33,7 @@ from ._shared import (
 
 def _row_source(
     conn: sqlite3.Connection, args: argparse.Namespace, lang_filter: str | None
-) -> tuple[int, Iterator[dict]]:
+) -> tuple[int, Generator[sqlite3.Row, None, None]]:
     # Pick the row source. Incremental (default) skips chunks already
     # embedded under the same model; ``--all`` re-encodes everything,
     # which is what you want after switching models or rebuilding a
@@ -172,7 +172,10 @@ def cmd_embed(args: argparse.Namespace) -> int:
             return 0
 
         print(f"Embedding {total} {mode_label} with {args.model} (dim={embedder.dim})...")
-        _embed_rows(conn, embedder, args, row_source, total)
+        # Closed before the connection: a run cut short leaves it half read,
+        # and collecting it later fails on the closed database (#1103).
+        with closing(row_source):
+            _embed_rows(conn, embedder, args, row_source, total)
         print("Done.")
         t_overall.__exit__(None, None, None)
         if args.timing:

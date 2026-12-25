@@ -10,8 +10,7 @@ import sqlite3
 import numpy as np
 import pytest
 
-from minerva import cli, embed, store
-from minerva.cli.refs import build as build_mod
+from minerva import cli, embed
 from minerva.refs import schema as refs_schema
 
 
@@ -50,11 +49,7 @@ def embedded_db(populated_db: sqlite3.Connection, monkeypatch) -> sqlite3.Connec
 
 
 @pytest.fixture
-def build(db_path, capsys, monkeypatch):
-    # The command never closes its connection, which the ResourceWarning
-    # gate reports. Opened from here, the connection is closed for us.
-    monkeypatch.setattr(build_mod, "_open", lambda args: store.open_db(args.db))
-
+def build(db_path, capsys):
     def run(*extra: str) -> tuple[int, str, str]:
         command = ["refs", "build", "--db", str(db_path), "--strategy", "embed-verify"]
         rc = cli.main([*command, "--min-chunk-chars", "0", *extra])

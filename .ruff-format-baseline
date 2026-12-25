@@ -27,7 +27,6 @@ perseus/ocr_lpwh.py
 scripts/generate_author_artifacts.py
 src/minerva/authors/cicero_works.py
 src/minerva/authors/homer_works.py
-src/minerva/cli/refs/add.py
 src/minerva/cli/terms/bulk.py
 src/minerva/cli/terms/lemmatize.py
 src/minerva/concordance/aggregate.py

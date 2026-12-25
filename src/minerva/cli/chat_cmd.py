@@ -13,7 +13,7 @@ import sqlite3
 import sys
 from dataclasses import dataclass, field
 
-from .. import agent, embed, llm, retrieve, store
+from .. import agent, embed, llm, retrieve
 from ._shared import (
     add_common_db_arg,
     add_llm_args,
@@ -22,6 +22,7 @@ from ._shared import (
     make_backend,
     maybe_embedder,
 )
+from .terms._io import _with_db
 
 
 @dataclass
@@ -96,14 +97,16 @@ def _run_command(session: _Session, q: str) -> bool:
     """Run ``q`` if it is a REPL command; False means it is a question."""
 
     ql = q.lower()
+    command, _, arg = ql.partition(" ")
+    arg = arg.strip()
     if ql in {"/reset", ":reset"}:
         _reset(session)
     elif ql == "/pinned":
         _show_pins(session)
-    elif ql.startswith("/pin "):
-        _pin(session, q[len("/pin ") :].strip())
-    elif ql.startswith("/unpin"):
-        _unpin(session, q[len("/unpin") :].strip())
+    elif command == "/pin":
+        _pin(session, arg)
+    elif command == "/unpin":
+        _unpin(session, arg)
     else:
         return False
     return True
@@ -166,8 +169,8 @@ def _ask(
     session.recent_user.append(q)
 
 
-def cmd_chat(args: argparse.Namespace) -> int:
-    conn = store.open_db(args.db)
+@_with_db
+def cmd_chat(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     embedder = maybe_embedder(args, conn)
     try:
         backend = make_backend(args)

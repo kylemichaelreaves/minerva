@@ -7,17 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from minerva import cli, store
-from minerva.cli.refs import add
+from minerva import cli
 from minerva.refs import schema as refs_schema
-
-
-@pytest.fixture(autouse=True)
-def _test_owned_connection(monkeypatch) -> None:
-    """The command never closes its connection, which the ResourceWarning
-    gate reports. Opened from here, the connection is closed for us."""
-
-    monkeypatch.setattr(add, "_open", lambda args: store.open_db(args.db))
 
 
 def _add(db_path: Path, *extra: str) -> int:
@@ -68,6 +59,7 @@ def test_a_target_can_be_named_by_id(populated_db, db_path, capsys) -> None:
         (["--target", "A / B", "--source-span", "3"], "end must be > start"),
         (["--target", "A / B", "--source-span", "x:3"], "invalid literal"),
         (["--target", "A / B", "--source-chunk", "nope"], "unknown source_chunk_id 'nope'"),
+        (["--target", "A / B", "--target-chunk", "nope"], "unknown target_chunk_id 'nope'"),
     ],
 )
 def test_bad_input_exits_two_and_writes_nothing(

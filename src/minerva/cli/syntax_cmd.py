@@ -13,8 +13,10 @@ append-only table and are replayed over whatever parse is current.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 import time
+from contextlib import closing
 
 from .. import store
 from ..syntax import queries as syntax_queries
@@ -121,8 +123,11 @@ def cmd_syntax_parse(args: argparse.Namespace) -> int:
         )
         return 2
 
-    conn = store.open_db(args.db)
+    with closing(store.open_db(args.db)) as conn:
+        return _parse_selected(args, conn)
 
+
+def _parse_selected(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     where, params = _selection_clause(args)
 
     sql = (

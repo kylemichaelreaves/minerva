@@ -5,7 +5,7 @@ from __future__ import annotations
 import dataclasses
 import sqlite3
 import threading
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable
 
 import numpy as np
 
@@ -70,7 +70,7 @@ def iter_chunks_without_embeddings(
     *,
     model: str,
     lang: str | None = None,
-) -> Iterator[sqlite3.Row]:
+) -> Generator[sqlite3.Row, None, None]:
     """Stream chunks that don't yet have a *current* embedding under ``model``.
 
     Skips a chunk when ``embeddings.chunk_id = chunks_full.chunk_id``,

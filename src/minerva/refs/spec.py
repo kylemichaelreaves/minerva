@@ -132,7 +132,10 @@ def load_spec(path: Path) -> CrossRefSpec:
             "uv pip install -e '.[lemma]'"
         ) from exc
 
-    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise SpecError(f"{path}: invalid YAML: {exc}") from exc
     if not isinstance(data, dict):
         raise SpecError(f"{path}: top-level must be a mapping")
 

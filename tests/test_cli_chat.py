@@ -29,8 +29,6 @@ def chat(monkeypatch, populated_db, db_path, capsys) -> Session:
             except StopIteration:
                 raise EOFError from None
 
-        # The fixture owns the connection, so it is closed for us.
-        monkeypatch.setattr(chat_cmd.store, "open_db", lambda _p: populated_db)
         monkeypatch.setattr(chat_cmd, "make_backend", lambda _a: backend or StubBackend())
         monkeypatch.setattr("builtins.input", read)
         args = build_parser().parse_args(["chat", "--db", str(db_path), *flags])
@@ -58,7 +56,6 @@ def test_a_backend_that_cannot_start_exits_two(monkeypatch, populated_db, db_pat
     def refuse(_args):
         raise llm.LLMError("no API key")
 
-    monkeypatch.setattr(chat_cmd.store, "open_db", lambda _p: populated_db)
     monkeypatch.setattr(chat_cmd, "make_backend", refuse)
     assert chat_cmd.cmd_chat(build_parser().parse_args(["chat", "--db", str(db_path)])) == 2
     assert "no API key" in capsys.readouterr().err
@@ -93,7 +90,7 @@ def test_bad_pin_arguments_explain_themselves(chat) -> None:
     assert "(index out of range; have 0 pins)" in out
 
 
-@pytest.mark.parametrize("command", ["/unpin", "/unpin all"])
+@pytest.mark.parametrize("command", ["/unpin", "/unpin all", "/unpin ALL", "/UNPIN"])
 def test_unpin_without_an_index_clears_every_pin(chat, command) -> None:
     _, out, _ = chat("divided line", "/pin 1", command, "/pinned")
     assert "(all pins cleared)" in out
@@ -142,3 +139,19 @@ def test_a_failed_rewrite_falls_back_to_the_earlier_questions(chat, monkeypatch)
     _, _, err = chat("divided line", "and the wall?", flags=("--rewrite",))
     assert "(rewrite failed; falling back to naive concatenation)" in err
     assert seen[1] == agent.build_retrieval_query("and the wall?", ["divided line"])
+
+
+def test_a_bare_pin_shows_the_usage(chat, monkeypatch) -> None:
+    asked = _retrieval_queries(monkeypatch)
+    _, out, _ = chat("/pin", "divided line", "/pin")
+    assert "(nothing to pin yet" in out
+    assert "(usage: /pin <index 1.." in out
+    assert asked == ["divided line"]
+
+
+def test_a_word_that_only_starts_like_a_command_is_not_that_command(chat, monkeypatch) -> None:
+    asked = _retrieval_queries(monkeypatch)
+    _, out, _ = chat("divided line", "/pin 1", "/unpinall", "/pinned")
+    assert "(all pins cleared)" not in out
+    assert "  [P1] Plato" in out
+    assert len(asked) == 2

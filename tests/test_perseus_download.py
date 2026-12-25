@@ -9,6 +9,7 @@ was exercised against zeno during the migration smoke test.
 
 from __future__ import annotations
 
+import http.client
 import sys
 import time
 from pathlib import Path
@@ -297,3 +298,8 @@ def test_fetch_parallel_still_returns_network_errors(download_mod):
     results = download_mod.fetch_parallel(["http://a/1", "http://a/bad"], jobs=2, fetch=flaky)
     assert results[0] == ("http://a/1", "ok")
     assert isinstance(results[1][1], ConnectionResetError)
+
+
+def test_a_cut_off_read_reports_its_length_not_its_body(download_mod):
+    cut = http.client.IncompleteRead(b"<html>half a page", 100)
+    assert download_mod._retry_reason(cut) == "IncompleteRead (17 bytes)"

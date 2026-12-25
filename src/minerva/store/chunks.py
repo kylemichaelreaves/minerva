@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import sqlite3
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from pathlib import Path
 
 from .. import orthography
@@ -494,7 +494,7 @@ def _assert_xref_pointers_resolve(conn: sqlite3.Connection) -> None:
     if bad:
         raise RuntimeError(
             f"insert_chunks left {len(bad)} FK violations in "
-            f"cross_references after rebind; first 3: {bad[:3]!r}"
+            f"cross_references after rebind; first 3: {[tuple(row) for row in bad[:3]]!r}"
         )
     # A pointer-validity check foreign_key_check cannot make.
     _assert_reference_targets_resolve(conn)
@@ -880,7 +880,9 @@ def chunk_count(conn: sqlite3.Connection, *, lang: str | None = None) -> int:
     return conn.execute("SELECT COUNT(*) FROM chunks_full WHERE lang=?", (lang,)).fetchone()[0]
 
 
-def iter_chunks(conn: sqlite3.Connection, *, lang: str | None = None) -> Iterator[sqlite3.Row]:
+def iter_chunks(
+    conn: sqlite3.Connection, *, lang: str | None = None
+) -> Generator[sqlite3.Row, None, None]:
     """Yield chunks with the legacy column shape via the ``chunks_full``
     view. Callers (notably ``embed.py``) read ``row['work']`` etc., so
     keep returning that vocabulary."""

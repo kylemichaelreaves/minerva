@@ -72,7 +72,7 @@ def _load_file(conn: sqlite3.Connection, path: Path, tally: _Tally, *, dry_run: 
         tally.parsed += 1
         try:
             inserted, row_id = _insert_one_reference(conn, ref, dry_run=dry_run)
-        except _LoadError as exc:
+        except (_LoadError, refs_schema.RefsError) as exc:
             print(f"  references[{ref_idx}] error: {exc}", file=sys.stderr)
             tally.errors += 1
             continue
