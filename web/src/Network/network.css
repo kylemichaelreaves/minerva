@@ -26,6 +26,23 @@
      simulations (ΔE ≥ 29); ochre is 4.05:1 on paper. */
   --net-arc-out: var(--net-navy);
   --net-arc-in: #a0691c;
+
+  display: flex;
+  flex-direction: column;
+  /* Anchor to viewport height directly rather than chain through
+     ``.app → .main → .net (100%)`` — the chain breaks when a flex
+     child without min-height-0 grows past its share (which is what
+     happened when the leaderboard's 30 rows pushed the grid open).
+     ``height: 100vh`` clamps the whole network surface to the
+     viewport so internal grid panels honour their ``minmax(0, 1fr)``
+     constraints and overflow scrolls inside the panels. */
+  height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-feature-settings: "kern", "liga", "tnum", "ss01";
+  min-height: 0;
+  overflow: hidden;
 }
 [data-theme="dark"] .net {
   --net-navy: #a8bce0;
@@ -46,25 +63,6 @@
      is ΔE 12.6 under normal vision, below the 15 floor. Ochre is 17.1. */
   --net-arc-out: var(--net-navy);
   --net-arc-in: #d9a35a;
-}
-
-.net {
-  display: flex;
-  flex-direction: column;
-  /* Anchor to viewport height directly rather than chain through
-     ``.app → .main → .net (100%)`` — the chain breaks when a flex
-     child without min-height-0 grows past its share (which is what
-     happened when the leaderboard's 30 rows pushed the grid open).
-     ``height: 100vh`` clamps the whole network surface to the
-     viewport so internal grid panels honour their ``minmax(0, 1fr)``
-     constraints and overflow scrolls inside the panels. */
-  height: 100vh;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--sans);
-  font-feature-settings: "kern", "liga", "tnum", "ss01";
-  min-height: 0;
-  overflow: hidden;
 }
 
 /* ---------- HEADER ---------- */

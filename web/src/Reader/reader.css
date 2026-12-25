@@ -938,7 +938,12 @@
   border-radius: 2px;
 }
 
+/* Flex, so the language name stays left of the cache tag. */
 .reader .target-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   font-family: var(--r-sans);
   font-size: 9.5px;
   letter-spacing: 0.22em;
@@ -1453,17 +1458,8 @@
   color: var(--r-ink-faint);
 }
 
-/* Cache indicator that sits inline with the target-language label.
-   `.target-label` was originally a single-row text; bumping it to
-   flex preserves the position of the language name (left) and adds
-   a small accent tag on the right when the translation came from
-   the local cache. */
-.reader .target-label {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
+/* Cache indicator that sits inline with the target-language label: a small
+   accent tag on the right when the translation came from the local cache. */
 .reader .target-label .tag {
   font-family: var(--r-sans);
   font-size: 9.5px;

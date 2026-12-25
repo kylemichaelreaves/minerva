@@ -98,16 +98,13 @@ export function NetworkCoverage(props: Props) {
             </For>
             <div class="net-cov-legend">
               <span>
-                <span class="sw v" />
-                verified
+                <span class="sw v" />verified
               </span>
               <span>
-                <span class="sw u" />
-                unverified
+                <span class="sw u" />unverified
               </span>
               <span>
-                <span class="sw x" />
-                disputed
+                <span class="sw x" />disputed
               </span>
             </div>
           </div>

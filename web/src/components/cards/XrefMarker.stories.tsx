@@ -177,7 +177,7 @@ const StateHarness: Component<StateHarnessProps> = (props) => {
   // story. The real button's :hover and :focus-visible rules in
   // reader.css drive the live component.
   const markerClassExtra = () =>
-    props.state === "hover" ? " is-hover" : props.state === "focus" ? " is-focus" : "";
+    props.state === "hover" || props.state === "focus" ? ` is-${props.state}` : "";
   return (
     <Stage tag={props.state}>
       <Line num={LINES_LATIN[0].num} text={LINES_LATIN[0].text} />

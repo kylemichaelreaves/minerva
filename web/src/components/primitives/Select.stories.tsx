@@ -110,7 +110,7 @@ function Harness(props: {
       <Select
         options={props.options}
         value={value()}
-        onChange={(v) => { setValue(v ? v : undefined); }}
+        onChange={(v) => { setValue(v || undefined); }}
         placeholder={props.placeholder}
         disabled={props.disabled}
         clearable={props.clearable}

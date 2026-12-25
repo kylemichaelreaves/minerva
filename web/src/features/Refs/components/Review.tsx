@@ -108,12 +108,15 @@ export default function Review(props: ReviewProps) {
       // current filter, etc.) — common enough on a stale bookmark.
       const targetId = props.referenceId;
       const rows = res.references;
-      const idx = targetId === undefined ? 0 : rows.findIndex((r) => r.id === targetId);
-      setCursor(idx >= 0 ? idx : 0);
+      const idx = Math.max(
+        0,
+        rows.findIndex((r) => r.id === targetId),
+      );
+      setCursor(idx);
       setNoteDraft("");
       // If the URL had no id, or the id wasn't found, sync the URL to
       // the row we actually landed on so the link is shareable.
-      const landed = rows.at(idx >= 0 ? idx : 0);
+      const landed = rows.at(idx);
       if (landed && landed.id !== targetId) {
         props.onNavigateToReference(landed.id);
       } else if (!landed && targetId !== undefined) {
@@ -195,7 +198,7 @@ export default function Review(props: ReviewProps) {
       const note = noteDraft().trim();
       await updateReferenceCuration(row.id, {
         curator_status: status,
-        curator_note: note ? note : null,
+        curator_note: note || null,
       });
       setMeta({
         total_pending: Math.max(0, meta().total_pending - 1),

@@ -188,6 +188,7 @@ function ArcSvg(props: { summary: NetworkSummary; onOpenAuthor: (name: string) =
       <svg
         ref={svgEl}
         class="net-arc-svg"
+        aria-label="Citations between authors over time"
         viewBox={`0 0 ${VB_WIDTH} ${layout().vbHeight}`}
         preserveAspectRatio="xMidYMin meet"
         // eslint-disable-next-line minerva/no-mouse-only-click -- click-outside dismiss of the tooltip; nothing to reach

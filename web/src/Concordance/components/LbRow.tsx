@@ -3,6 +3,11 @@ import type { LemmaIndexRow } from "~/api/concordanceApi";
 import { Romanizable } from "~/Concordance/components/Romanizable";
 import { Sparkline } from "~/Concordance/components/Sparkline";
 
+function workCount(n: number): string {
+  if (n <= 0) return "";
+  return n === 1 ? "1 work" : `${n} works`;
+}
+
 export function LbRow(props: {
   row: LemmaIndexRow;
   /** The lemma's own URL. `routeHash` of the `concordance-lemma` route. */
@@ -45,11 +50,7 @@ export function LbRow(props: {
       <Show when={props.row.per_work.length > 1} fallback={<span class="spark" />}>
         <Sparkline data={props.row.per_work} />
       </Show>
-      <span class="gloss">
-        {props.row.distinct_works > 0
-          ? `${props.row.distinct_works} work${props.row.distinct_works === 1 ? "" : "s"}`
-          : ""}
-      </span>
+      <span class="gloss">{workCount(props.row.distinct_works)}</span>
     </a>
   );
 }

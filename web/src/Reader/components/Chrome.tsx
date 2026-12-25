@@ -16,7 +16,7 @@ export function Chrome(props: {
       <div class="chrome-l">
         <Show when={props.onBack}>
           <button class="ico-btn" aria-label="Back" onClick={() => props.onBack?.()}>
-            <svg viewBox="0 0 24 24">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
               <polyline points="14 6 8 12 14 18" />
             </svg>
           </button>

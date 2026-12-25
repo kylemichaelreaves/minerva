@@ -138,7 +138,7 @@ export function topologicalFields(tokens: readonly FieldToken[]): Field[] {
   const byId = new Map(tokens.map((t) => [t.id, t]));
   const rk = findRightBracket(tokens, lk, byId);
   const rkStart = rk[0] ?? Number.POSITIVE_INFINITY;
-  const rkEnd = rk[rk.length - 1] ?? Number.POSITIVE_INFINITY;
+  const rkEnd = rk.at(-1) ?? Number.POSITIVE_INFINITY;
 
   const words = tokens.filter((t) => t.upos !== "PUNCT" && t.id !== lk.id && !rk.includes(t.id));
 

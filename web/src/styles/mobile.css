@@ -726,6 +726,10 @@
      sheet, so no horizontal shift is needed. */
   .reader.has-rail .stage {
     padding-right: 18px;
+    /* Dim the source text while the sheet is open. The transform is
+       unchanged so reading position is preserved. */
+    opacity: 0.55;
+    transition: opacity 180ms;
   }
   .reader .column {
     width: 100%;
@@ -791,13 +795,6 @@
     letter-spacing: 0.04em;
     text-transform: uppercase;
     margin-left: 8px;
-  }
-
-  /* Dim the source text while the sheet is open. The transform is
-     unchanged so reading position is preserved. */
-  .reader.has-rail .stage {
-    opacity: 0.55; /*PROBE*/
-    transition: opacity 180ms;
   }
 
   /* Tab strip — Translation · Lemma · Refs per design 3d. 44pt rows;

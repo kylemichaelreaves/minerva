@@ -6,7 +6,6 @@ import { useAbortableFetch } from "~/hooks/useAbortableFetch";
 import {
   fetchLemmaDetail,
   type ConcScope,
-  type KwicRow,
   type LemmaDetailResponse,
 } from "~/api/concordanceApi";
 import { useListKeyboardNav } from "~/hooks/useListKeyboardNav";
@@ -435,5 +434,3 @@ function scrollRowIntoView() {
     document.querySelector<HTMLElement>(".kwic-row.cur")?.scrollIntoView({ block: "nearest" });
   });
 }
-
-export type { KwicRow };

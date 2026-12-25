@@ -227,12 +227,7 @@ const SAMPLE_SOURCES: RefsSourcesResponse = {
 
 const ORIGINAL_FETCH = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-  const url =
-    typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url;
+  const url = input instanceof Request ? input.url : String(input);
   if (url.includes("/api/references/sources")) {
     return new Response(JSON.stringify(SAMPLE_SOURCES), {
       status: 200,

@@ -158,30 +158,31 @@ export function segmentArcs(
 
     // The head's row: from the head token out to the edge the dependent lies
     // beyond. No arrowhead — that belongs to the dependent's half.
-    out.push({
-      ...base,
-      row: headRow,
-      from: a.head,
-      to: depIsLater ? "R" : "L",
-      cutFrom: false,
-      cutTo: true,
-      arrow: false,
-      through: false,
-      partner: a.dep,
-    });
-
-    // The dependent's row: resumes at the opposite edge and lands the arrow.
-    out.push({
-      ...base,
-      row: depRow,
-      from: depIsLater ? "L" : "R",
-      to: a.dep,
-      cutFrom: true,
-      cutTo: false,
-      arrow: true,
-      through: false,
-      partner: a.head,
-    });
+    out.push(
+      {
+        ...base,
+        row: headRow,
+        from: a.head,
+        to: depIsLater ? "R" : "L",
+        cutFrom: false,
+        cutTo: true,
+        arrow: false,
+        through: false,
+        partner: a.dep,
+      },
+      {
+        // The dependent's row: resumes at the opposite edge and lands the arrow.
+        ...base,
+        row: depRow,
+        from: depIsLater ? "L" : "R",
+        to: a.dep,
+        cutFrom: true,
+        cutTo: false,
+        arrow: true,
+        through: false,
+        partner: a.head,
+      },
+    );
 
     for (let r = first + 1; r < last; r += 1) {
       out.push({

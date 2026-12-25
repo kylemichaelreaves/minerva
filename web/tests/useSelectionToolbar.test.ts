@@ -91,6 +91,39 @@ describe("useSelectionToolbar persistence", () => {
     dispose();
   });
 
+  it("re-opening a saved highlight activates it alone and re-requests its translation", () => {
+    const stored = [
+      { chunkId: "a", start: 0, end: 4, source: "one", ref: "1" },
+      { chunkId: "b", start: 5, end: 9, source: "two", ref: "2" },
+      { chunkId: "c", start: 1, end: 3, source: "three", ref: "3" },
+    ];
+    localStorage.setItem("minerva:highlights:Republic", JSON.stringify(stored));
+    const onTranslateRequest = vi.fn();
+    const { api, dispose } = mount({
+      getStage: () => undefined,
+      workId: () => "Republic",
+      onTranslateRequest,
+      onLookupRequest: vi.fn(),
+    });
+    const active = () =>
+      api
+        .pinnedHighlights()
+        .filter((p) => !p.saved)
+        .map((p) => p.chunkId);
+
+    api.onPinnedClick("a", 0, 4);
+    flush();
+    expect(active()).toEqual(["a"]);
+    expect(onTranslateRequest).toHaveBeenLastCalledWith("one", "1");
+
+    // Moving to another marker saves the one that was open.
+    api.onPinnedClick("b", 5, 9);
+    flush();
+    expect(active()).toEqual(["b"]);
+    expect(onTranslateRequest).toHaveBeenLastCalledWith("two", "2");
+    dispose();
+  });
+
   it("loads existing highlights from storage on mount", () => {
     // Seed storage as if a prior session saved one highlight.
     localStorage.setItem(

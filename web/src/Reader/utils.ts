@@ -69,7 +69,7 @@ function wordOffsetsCoveredByRange(
   const words = line.querySelectorAll<HTMLElement>(".gw, .term-mark");
   for (const w of words) {
     if (!range.intersectsNode(w)) continue;
-    const offAttr = w.getAttribute("data-offset");
+    const offAttr = w.dataset.offset;
     if (offAttr == null) continue;
     const off = Number.parseInt(offAttr, 10);
     if (Number.isNaN(off)) continue;
@@ -93,7 +93,7 @@ export function pinnedHighlightsFromSelection(
   const out: PinnedHighlight[] = [];
   for (const line of lines) {
     if (!range.intersectsNode(line)) continue;
-    const chunkId = line.getAttribute("data-chunk-id");
+    const chunkId = line.dataset.chunkId;
     if (!chunkId) continue;
     const range2 = document.createRange();
     range2.selectNodeContents(line);

@@ -62,9 +62,11 @@ export function NetworkHeader(
                   across the corpus
                 </div>
                 <div class="net-hero-meta">
-                  <span class="num">{totals().authors}</span> authors
+                  <span class="num">{totals().authors}</span>
+                  {" authors"}
                   <span class="sep">·</span>
-                  <span class="num">{totals().works}</span> works
+                  <span class="num">{totals().works}</span>
+                  {" works"}
                   <span class="sep">·</span>
                   <span class="num">{CORPUS_YEAR_SPAN_LABEL}</span> yr
                 </div>

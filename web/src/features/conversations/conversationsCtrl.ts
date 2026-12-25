@@ -24,7 +24,7 @@ import {
   conversationToHistoryItem,
   persistedToTurn,
 } from "~/features/conversations/conversationsHydrate";
-import type { Route, RoutingApi } from "~/routing";
+import type { RoutingApi } from "~/routing";
 import type { HistoryItem, Turn, UserTurn } from "~/utils/types";
 import { STORAGE_KEYS, readString, removeKey } from "~/utils/storage";
 
@@ -118,16 +118,14 @@ export function useConversations(routing: RoutingApi): ConversationsApi {
         setThinking(false);
         void hydrate(r.id);
       }
-    } else {
-      if (lastHydratedId !== null) {
-        lastHydratedId = null;
-        abortInflight();
-        abortHydrate();
-        setMessages([]);
-        setPinnedChunkIds([]);
-        setThinking(false);
-        setHydrating(false);
-      }
+    } else if (lastHydratedId !== null) {
+      lastHydratedId = null;
+      abortInflight();
+      abortHydrate();
+      setMessages([]);
+      setPinnedChunkIds([]);
+      setThinking(false);
+      setHydrating(false);
     }
   });
 
@@ -317,4 +315,3 @@ export {
   persistedToTurn,
   relativeTime,
 } from "~/features/conversations/conversationsHydrate";
-export type { Route };

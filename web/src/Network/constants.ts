@@ -47,7 +47,6 @@ export const SOURCE_METHODS = [...VERIFICATION_METHODS];
  *  a floor of exactly 0 is a real value and renders as such rather
  *  than falling back. One decimal below 1, none at or above it. */
 export function confLabel(minConfidence: number | undefined): string {
-  return minConfidence === undefined
-    ? "≥0.8"
-    : `≥${minConfidence.toFixed(minConfidence >= 1 ? 0 : 1)}`;
+  if (minConfidence === undefined) return "≥0.8";
+  return `≥${minConfidence.toFixed(minConfidence >= 1 ? 0 : 1)}`;
 }

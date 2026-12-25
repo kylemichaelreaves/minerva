@@ -5,6 +5,7 @@ import { POPOVER_CARD_WIDTH } from "~/utils/popoverPosition";
 import { createDisclosure } from "~/hooks/createDisclosure";
 import { useDialogFocus } from "~/hooks/useDialogFocus";
 import { usePopoverPosition } from "~/hooks/usePopoverPosition";
+import { classnames } from "~/utils/util";
 
 export interface PopoverCardProps {
   anchor: DOMRect;
@@ -63,8 +64,7 @@ export default function PopoverCard(props: PopoverCardProps) {
   useDialogFocus(cardRef, () => true);
 
   const width = () => props.width ?? POPOVER_CARD_WIDTH;
-  const shellClass = () =>
-    `${props.variant}${pos().flipUp ? " flip-up" : ""}${props.class ? ` ${props.class}` : ""}`;
+  const shellClass = () => classnames(props.variant, pos().flipUp && "flip-up", props.class);
 
   return (
     <div

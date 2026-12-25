@@ -131,7 +131,7 @@ export function TimeSeriesChart(props: {
   const topLevel = () => Math.max(...levels());
 
   const first = () => props.points[0];
-  const last = () => props.points[props.points.length - 1];
+  const last = () => props.points.at(-1);
 
   return (
     <div class="mchart" ref={wrapEl}>

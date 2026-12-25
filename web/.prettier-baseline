@@ -42,7 +42,6 @@ src/features/Refs/components/RefRow.stories.tsx
 src/features/Refs/components/RefsFiltersBar.tsx
 src/features/Refs/index.tsx
 src/features/Refs/refs.css
-src/features/Refs/Refs.stories.tsx
 src/features/Sidebar/components/WorkItem.tsx
 src/features/Sidebar/sidebar.css
 src/hooks/useEscape.tsx

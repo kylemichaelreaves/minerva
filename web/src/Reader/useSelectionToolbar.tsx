@@ -291,13 +291,11 @@ export function useSelectionToolbar(
     const saved = savedTranslations.get(key);
     if (!saved) return;
     setPinned((prev) =>
-      prev.map((p) =>
-        p.chunkId === chunkId && p.start === start && p.end === end
-          ? { ...p, saved: false }
-          : p.saved
-            ? p
-            : { ...p, saved: true },
-      ),
+      prev.map((p) => {
+        const clicked = p.chunkId === chunkId && p.start === start && p.end === end;
+        if (clicked) return { ...p, saved: false };
+        return p.saved ? p : { ...p, saved: true };
+      }),
     );
     props.onTranslateRequest(saved.source, saved.ref);
   }

@@ -28,10 +28,12 @@ export function NetPanel(props: {
   );
 }
 
-/** An SVG drawn at its wrapper's measured size, one user unit per pixel. */
-export function FitSvg(props: { w: number; h: number; children: JSX.Element }) {
+/** An SVG drawn at its wrapper's measured size, one user unit per pixel.
+ *  `label` names the chart for a screen reader. */
+export function FitSvg(props: { label: string; w: number; h: number; children: JSX.Element }) {
   return (
     <svg
+      aria-label={props.label}
       width={props.w}
       height={props.h}
       viewBox={`0 0 ${props.w} ${props.h}`}

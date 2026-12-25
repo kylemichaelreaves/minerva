@@ -4,6 +4,13 @@ import { CORPUS_BUCKETS, SOURCE_METHODS, confLabel } from "~/Network/constants";
 import { FilterMenuChip } from "~/Network/components/FilterMenuChip";
 import type { NetworkFilterParams } from "~/api/networkApi";
 
+function summarize(values: string[] | undefined, total: number, all: string): string {
+  if (!values || values.length === 0) return all;
+  if (values.length === 1) return values[0] ?? all;
+  if (values.length === total) return all;
+  return `${values.length} of ${total}`;
+}
+
 export function NetworkFiltersBar(
   props: NetworkFilterParams & {
     authorOptions: string[];
@@ -32,7 +39,7 @@ export function NetworkFiltersBar(
 
   function cycleConfidence() {
     const order: (number | undefined)[] = [undefined, 0.0, 0.5, 0.9];
-    const i = order.findIndex((v) => v === props.minConfidence);
+    const i = order.indexOf(props.minConfidence);
     props.onPatch({ minConfidence: order[(i + 1) % order.length] });
   }
   function toggleRejected() {
@@ -53,13 +60,6 @@ export function NetworkFiltersBar(
     if (set.has(value)) set.delete(value);
     else set.add(value);
     return set.size === 0 ? undefined : Array.from(set);
-  }
-
-  function summarize(values: string[] | undefined, total: number, all: string): string {
-    if (!values || values.length === 0) return all;
-    if (values.length === 1) return values[0] ?? all;
-    if (values.length === total) return all;
-    return `${values.length} of ${total}`;
   }
 
   return (

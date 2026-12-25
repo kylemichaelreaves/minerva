@@ -145,7 +145,7 @@ const TERMS_BY_ID: Partial<Record<string, TermDetail>> = {
 
 const originalFetch = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+  const url = input instanceof Request ? input.url : String(input);
   const m = /^\/api\/terms\/(\d+)$/.exec(url);
   const id = m?.[1];
   if (id !== undefined) {

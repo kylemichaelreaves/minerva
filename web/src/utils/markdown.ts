@@ -11,8 +11,6 @@
 // renderer in `Thread.tsx` always wraps text in JSX nodes, never
 // `innerHTML`, so script injection isn't possible by construction.
 
-import type { Citation } from "~/utils/types";
-
 export type RichFragment =
   | string
   | { kind: "cite"; n: number }
@@ -44,7 +42,7 @@ export function parseRichText(text: unknown, depth = 0): RichFragment[] {
     if (idx > cursor) out.push(text.slice(cursor, idx));
     const groups = m as unknown as (string | undefined)[];
     if (groups[1] !== undefined) {
-      out.push({ kind: "cite", n: parseInt(groups[1], 10) });
+      out.push({ kind: "cite", n: Number.parseInt(groups[1], 10) });
     } else if (groups[2] !== undefined) {
       out.push({ kind: "bold", children: parseRichText(groups[2], depth + 1) });
     } else if (groups[3] !== undefined) {
@@ -122,6 +120,3 @@ export function parseBlocks(paragraph: string): Block[] {
     .filter((line) => line.trim() !== "")
     .map(parseBlock);
 }
-
-// Re-export so callers don't also need to import from `./types`.
-export type { Citation };

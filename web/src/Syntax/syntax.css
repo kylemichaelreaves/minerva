@@ -182,7 +182,16 @@
   gap: 18px;
   flex-wrap: nowrap;
 }
+/* Tokens are real buttons, so the browser's own styling is reset here, ahead
+   of the state rules (`.syn-sub`, `.syn-focus`, …). They have the same
+   specificity: a reset placed after them wins and erases their background. */
 .syn-tok {
+  appearance: none;
+  background: none;
+  border: none;
+  font: inherit;
+  color: inherit;
+  text-align: center;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -852,16 +861,6 @@ dialog.syn-panel {
 }
 
 /* ── reattachment (frame 06) ────────────────────────────── */
-/* Tokens are real buttons now, so the browser's own styling has to go before
-   anything below has an effect. */
-.syn-tok {
-  appearance: none;
-  background: none;
-  border: none;
-  font: inherit;
-  color: inherit;
-  text-align: center;
-}
 /* One tab stop for the diagram; arrows move between tokens from there. The
    ring is on :focus-visible AND on the current token, so keyboard navigation
    stays visible even where the browser would suppress the ring. */

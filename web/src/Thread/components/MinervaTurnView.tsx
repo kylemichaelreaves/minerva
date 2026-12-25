@@ -25,6 +25,14 @@ function splitGraphemes(text: string): string[] {
   return Array.from(text);
 }
 
+/** Characters to reveal per tick for a given backlog. */
+function revealBatch(backlog: number): number {
+  if (backlog > 600) return 20;
+  if (backlog > 240) return 8;
+  if (backlog > 100) return 4;
+  return backlog > 32 ? 2 : 1;
+}
+
 export type ExpandedState =
   | { status: "loading" }
   | { status: "ready"; context: ChunkContextResponse }
@@ -157,10 +165,9 @@ export function MinervaTurnView(props: {
       // Reveal more per tick as the backlog grows, so a fast stream — or a
       // single whole-body chunk — can't fall far behind, while a trickle
       // still types one character at a time.
-      const backlog = queue.length;
-      const batch =
-        backlog > 600 ? 20 : backlog > 240 ? 8 : backlog > 100 ? 4 : backlog > 32 ? 2 : 1;
-      const next = queue.splice(0, batch).map((text) => ({ text, id: pieceSeq++ }));
+      const next = queue
+        .splice(0, revealBatch(queue.length))
+        .map((text) => ({ text, id: pieceSeq++ }));
       setRevealed((r) => [...r, ...next]);
     }, REVEAL_INTERVAL_MS);
   };
