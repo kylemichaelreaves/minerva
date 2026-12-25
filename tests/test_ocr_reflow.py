@@ -18,6 +18,7 @@ where ``data/`` does not exist:
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -750,3 +751,20 @@ class TestNotesWithNoBlankBetween:
     def test_a_mangled_marker_only_where_the_work_asks(self) -> None:
         notes = self._notes("1. Marc, vi, 3.", "i. Luc, v, 4.", GOBINEAU)
         assert notes == ["1. Marc, vi, 3. i. Luc, v, 4."]
+
+
+class TestSentenceEnd:
+    @pytest.mark.parametrize("line", ["Fin.", "Fin. »", "Fin ?  ", "Fin.') "])
+    def test_closed(self, line: str) -> None:
+        assert ocr_reflow._closes_sentence(line)
+
+    @pytest.mark.parametrize("line", ["Fin", "Fin. Puis", "Fin, »", ""])
+    def test_open(self, line: str) -> None:
+        assert not ocr_reflow._closes_sentence(line)
+
+    def test_a_long_blank_run_takes_linear_time(self) -> None:
+        # Under 0.001 s; the quadratic pattern took over 5 s.
+        line = "." + " " * 60_000 + "x"
+        start = time.perf_counter()
+        assert not ocr_reflow._closes_sentence(line)
+        assert time.perf_counter() - start < 1

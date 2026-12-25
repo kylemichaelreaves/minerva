@@ -131,7 +131,12 @@ def _repair_shape_b(text: str) -> tuple[str, int]:
     return _LEADING_LL_RE.sub(_sub, text), repaired
 
 
-_CHAPTER_RE = re.compile(r"(?<![ \t])[ \t]*<chapter osisID='(\w+)\.(\d+)'>.*?</chapter>\n?", re.S)
+# Stops at the next opening tag, so a chapter that is never closed does not
+# send the search to the end of the file.
+_CHAPTER_RE = re.compile(
+    r"(?<![ \t])[ \t]*<chapter osisID='(\w+)\.(\d+)'>"
+    r"[^<]*+(?:<(?!/?chapter\b)[^<]*+)*+</chapter>\n?"
+)
 _VERSE_RE = re.compile(r"<verse osisID='(\w+)\.(\d+)\.(\d+)'>([^<]*)")
 
 # A page heading filed as a verse: the epistle's name and the next chapter.
