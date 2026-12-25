@@ -27,6 +27,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -317,3 +318,18 @@ class TestJeremiah46:
         assert _ids(out) == ["Jer.44.30", *[f"Jer.46.{n}" for n in range(5, 17)]]
         assert "<verse osisID='Jer.46.6'>Que les plus rapides" in out
         assert cs.repair_text(out) == (out, 0)
+
+
+class TestChapterPattern:
+    """What `_CHAPTER_RE` takes as one chapter."""
+
+    def test_an_unclosed_chapter_does_not_swallow_the_next(self) -> None:
+        text = "<chapter osisID='Ezek.6'>lost\n  <chapter osisID='Ezek.7'>kept</chapter>\n"
+        assert [m.group(1, 2) for m in cs._CHAPTER_RE.finditer(text)] == [("Ezek", "7")]
+
+    def test_many_unclosed_chapters_take_linear_time(self) -> None:
+        # About 0.005 s; the quadratic pattern took over 5 s.
+        text = "<chapter osisID='Ezek.6'>" * 12_800
+        start = time.perf_counter()
+        assert cs._CHAPTER_RE.search(text) is None
+        assert time.perf_counter() - start < 1

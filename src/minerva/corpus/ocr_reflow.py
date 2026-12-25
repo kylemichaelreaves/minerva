@@ -80,7 +80,7 @@ class OcrReflow:
 #: A line closes a sentence — and so may close a paragraph — when it ends
 #: in one of these. Same rule as `sources/hobbes_la`, plus the French
 #: closing guillemet.
-_SENTENCE_END_RE = re.compile(r"[.?!:]\s*['\"’”»)\]]*+\s*$")
+_SENTENCE_END_RE = re.compile(r"[.?!:]\s*+['\"’”»)\]]*+\s*$")
 
 #: A word divided at the right margin.
 _DIVIDED_RE = re.compile(r"\w-$")
