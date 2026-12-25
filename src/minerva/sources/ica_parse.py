@@ -60,7 +60,7 @@ from minerva.tei import Chunk, _make_chunk_id, _norm_text
 _SECTION_HDR = re.compile(r"^SECTION\s+(\d+)\s*$", re.MULTILINE)
 _BOOK_HDR = re.compile(r"^BOOK\s+([IVXLC]+)\s*$", re.MULTILINE)
 _PART_HDR = re.compile(r"^Part\s+(\d+)\s*$", re.MULTILINE)
-_TRANSLATOR = re.compile(r"^Translated by\s+(.+?)\s*$", re.MULTILINE)
+_TRANSLATOR = re.compile(r"^Translated by\s+(\S.*)$", re.MULTILINE)
 _TITLE = re.compile(r"^Translated by\s+", re.MULTILINE)  # marker for header-end
 
 

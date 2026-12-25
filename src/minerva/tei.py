@@ -875,7 +875,7 @@ def parse_file(path: Path, *, corpus: str, author: str) -> Iterator[Chunk]:
             work_title = work.title
         else:
             work_title = re.sub(r"\.\s*Machine readable text\s*$", "", bundle_title).strip()
-            work_title = re.sub(r"\s*\(.*?\)\s*$", "", work_title).strip()
+            work_title = re.sub(r"\(.*\)\s*$", "", work_title).strip()
             if not work_title:
                 work_title = path.stem
 

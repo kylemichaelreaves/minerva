@@ -54,7 +54,7 @@ BOULAINVILLIERS_DIR = REPO_ROOT / "data" / "boulainvilliers"
 # the Lettres ``^^H`` etc. is right-margin; we strip these BEFORE
 # the trailing-whitespace trim so the line below it becomes empty
 # and gets collapsed by the blank-line dedup.
-MARGIN_NOISE = re.compile(r"\s*\^\^[A-Z|]\s*$")
+MARGIN_NOISE = re.compile(r"(?<!\s)\s*\^\^[A-Z|]\s*$")
 
 
 # Image-glyph-soup line predicate. A "line" qualifies as garbage
@@ -229,7 +229,7 @@ def _strip_caret_artifacts(text: str) -> str:
     and never lemmatises cleanly. Replace with a space-collapsed gap so
     the surrounding prose flows."""
 
-    return re.sub(r"\S*\^\S*", "", text)
+    return re.sub(r"(?<!\S)[^\s^]*\^\S*", "", text)
 
 
 # Running-header patterns that appear MID-LINE (Gallica's HTML

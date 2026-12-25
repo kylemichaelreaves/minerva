@@ -146,7 +146,7 @@ def installed_version(fmt: Formatter) -> str | None:
     proc = subprocess.run(
         [*fmt.command[:3], "--version"], capture_output=True, text=True, check=False
     )
-    found = re.search(r"\d+\.\d+\.\d+", proc.stdout)
+    found = re.search(r"(?<!\d)\d+\.\d+\.\d+", proc.stdout)
     return found.group(0) if found else None
 
 

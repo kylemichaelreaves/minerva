@@ -118,7 +118,7 @@ _RE_TEMPLATE = re.compile(r"\{\{[^{}]*\}\}", re.DOTALL)
 _RE_HTML_TAG = re.compile(r"<[^>]+>")
 _RE_WIKILINK = re.compile(r"\[\[(?:[^\]|]*\|)?([^\]|]+)\]\]")
 _RE_EMPHASIS = re.compile(r"'{2,5}(.*?)'{2,5}", re.DOTALL)
-_RE_TRAILING_WS = re.compile(r"[ \t]+\n")
+_RE_TRAILING_WS = re.compile(r"(?<![ \t])[ \t]+\n")
 _RE_BLANK = re.compile(r"\n{3,}")
 
 

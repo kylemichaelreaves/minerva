@@ -131,12 +131,12 @@ def _repair_shape_b(text: str) -> tuple[str, int]:
     return _LEADING_LL_RE.sub(_sub, text), repaired
 
 
-_CHAPTER_RE = re.compile(r"[ \t]*<chapter osisID='(\w+)\.(\d+)'>.*?</chapter>\n?", re.S)
+_CHAPTER_RE = re.compile(r"(?<![ \t])[ \t]*<chapter osisID='(\w+)\.(\d+)'>.*?</chapter>\n?", re.S)
 _VERSE_RE = re.compile(r"<verse osisID='(\w+)\.(\d+)\.(\d+)'>([^<]*)")
 
 # A page heading filed as a verse: the epistle's name and the next chapter.
 _RUNNING_HEAD_RE = re.compile(
-    r"[ \t]*<verse osisID='[^']+'>(?:Corinthiens|Thessaloniciens|Timothée) \d+</verse>\n?"
+    r"(?<![ \t])[ \t]*<verse osisID='[^']+'>(?:Corinthiens|Thessaloniciens|Timothée) \d+</verse>\n?"
 )
 
 # Misread numbers whose neighbours do not settle them: two in a row, and a

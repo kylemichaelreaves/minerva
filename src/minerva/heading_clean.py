@@ -23,7 +23,7 @@ from .corpus_works import CorpusWork
 # a dictionary, so the cleanup strategy is to *drop* letter-spaced runs
 # from heading labels and fall back to the work + paragraph locator —
 # noisy locators are worse than no heading.
-_LETTER_SPACED_RUN_RE = re.compile(r"(?:\b[A-Za-z]\b\s+){3,}\b[A-Za-z]\b")
+_LETTER_SPACED_RUN_RE = re.compile(r"\b[A-Za-z](?:\s+[A-Za-z]\b){3,}")
 
 # Articles, prepositions, and conjunctions that stay lowercase in
 # Title Case unless they're the first word. Includes a few German tokens

@@ -93,7 +93,7 @@ from minerva.tei import Chunk, _make_chunk_id, _norm_text
 # "CAPUT. XIV.", and without the optional period here that one chapter
 # is silently absorbed into XIII.
 _CAPUT_HEADING_RE = re.compile(
-    r"^\s*CAPUT\s*[.,]?\s+([IVXLC]{1,7})\s*[.,;:]?\s*$",
+    r"^\s*CAPUT(?:\s*[.,])?\s+([IVXLC]{1,7})\s*(?:[.,;:]\s*)?$",
     re.IGNORECASE,
 )
 
@@ -103,18 +103,18 @@ _CAPUT_HEADING_RE = re.compile(
 # mangles the words themselves (DB / DE / PE, HOMINE / HOMINB /
 # HOMTNE) but never the all-caps-with-page-number geometry.
 _RUNNING_HEAD_RE = re.compile(
-    r"^\s*(?:\d{1,3}\s+)?[A-Z][A-Z\s.'’]{3,44}?\s*[.,]?(?:\s+\d{1,3})?\s*$",
+    r"^\s*(?:\d{1,3}\s+)?[A-Z][A-Z\s.'’]{3,44}?(?:\s*[.,])?(?:\s+\d{1,3})?\s*$",
 )
 
 # Printer's signature mark at the foot of a gathering: "VOL. III. D",
 # "c  2". Always short, always isolated, never text.
-_SIGNATURE_RE = re.compile(
-    r"^\s*(?:VOL\.?\s*[IVXL]+\.?\s*[A-Za-z]?\d?|[A-Za-z]\s*\d{1,2})\s*$",
-    re.IGNORECASE,
+_VOLUME_SIGNATURE_RE = re.compile(
+    r"^\s*VOL\.?\s*[IVXL]+\.?\s*(?:(?:[A-Z]\d?|\d)\s*)?$", re.IGNORECASE
 )
+_LEAF_SIGNATURE_RE = re.compile(r"^\s*[A-Z]\s*\d{1,2}\s*$", re.IGNORECASE)
 
 # Bare page number on its own line.
-_PAGE_NUM_RE = re.compile(r"^\s*\d{1,3}\s*[.,]?\s*$")
+_PAGE_NUM_RE = re.compile(r"^\s*\d{1,3}\s*(?:[.,]\s*)?$")
 
 # The marginal chapter marker where the OCR runs it into a body line:
 # "cap.  iv.", "cap.iv.", "Cap.  iv.", and the variants "gap." / "cav."
@@ -300,7 +300,11 @@ def _classify(line: str, *, max_chap: int, damaged_heads: bool = False) -> _Line
         # chapter, is OCR noise in the shape of a heading. Dropping it
         # rather than treating it as body keeps it out of the text.
         return _Line("drop")
-    if _PAGE_NUM_RE.match(line) or _SIGNATURE_RE.match(line):
+    if (
+        _PAGE_NUM_RE.match(line)
+        or _VOLUME_SIGNATURE_RE.match(line)
+        or _LEAF_SIGNATURE_RE.match(line)
+    ):
         return _Line("drop")
     if _RUNNING_HEAD_RE.match(line) or (damaged_heads and _is_damaged_head(line)):
         return _Line("drop")
@@ -347,9 +351,7 @@ def _drop_margin_orphans(lines: list[_Line], *, keep_turns: bool = False) -> lis
             continue
         near = any(
             j in break_set
-            for j in range(
-                i - _ORPHAN_PAGE_BREAK_WINDOW, i + _ORPHAN_PAGE_BREAK_WINDOW + 1
-            )
+            for j in range(i - _ORPHAN_PAGE_BREAK_WINDOW, i + _ORPHAN_PAGE_BREAK_WINDOW + 1)
         )
         if near:
             out[i] = _Line("blank")

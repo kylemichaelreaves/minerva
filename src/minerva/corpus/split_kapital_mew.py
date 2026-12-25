@@ -41,7 +41,7 @@ _PAGE_MARK_RE = re.compile(r"<(\d{1,4})>")
 _BACKLINK_RE = re.compile(r"<=\s*$")
 # get_text(" ") leaves a space before punctuation whenever an inline
 # element (<I>, <A>) ends right at it ("Karl Marx , \"Zur Kritik…").
-_SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?)])")
+_SPACE_BEFORE_PUNCT_RE = re.compile(r"(?<!\s)\s+([,.;:!?)])")
 
 # mlwerke's per-page edition note, naming the MEW volume and page range
 # the scan follows. Site chrome, not text. Both dashes occur (#298).
@@ -57,7 +57,7 @@ _HAS_LETTER_RE = re.compile(r"[A-Za-zÄÖÜäöüß]")
 # Umschlagszahl". Band II's <TITLE> carries only the Abschnitt (part)
 # label — all chapter files of one Abschnitt share it — so the
 # in-page head is the authoritative chapter label everywhere.
-_KAPITEL_HEAD_RE = re.compile(r"^([A-ZÄÖÜ]+)\s+KAPITEL\b\.?\s*(.*)$")
+_KAPITEL_HEAD_RE = re.compile(r"^([A-ZÄÖÜ]+)\s+KAPITEL\b\.?\s*+(.*)$")
 # Preface heads ("Vorwort", "[Vorwort zur zweiten Auflage]") — the two
 # Band II preface files share the <TITLE> "Vorworte".
 _VORWORT_HEAD_RE = re.compile(r"^\[?(Vorwort[^\]]*)\]?$")

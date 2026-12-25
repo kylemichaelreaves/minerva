@@ -47,16 +47,20 @@ from minerva.tei import Chunk, _make_chunk_id, _norm_text
 from ..xml_safe import parse as _parse_xml
 
 # Verse-number id is "<Book Name> <chap>:<verse>". Book names can
-# contain spaces ("1 Corinthians", "Song of Songs") — match greedily
-# up to the last "<chap>:<verse>" suffix.
-_VERSE_ID_RE = re.compile(r"^(.+)\s+(\d+):(\d+)$")
+# contain spaces ("1 Corinthians", "Song of Songs"), so the numbers are
+# whatever follows the last one.
+_VERSE_NUMBERS_RE = re.compile(r"(\d+):(\d+)")
 
 
 def _parse_verse_id(raw: str) -> tuple[str, int, int] | None:
-    m = _VERSE_ID_RE.match(raw.strip())
+    parts = raw.rsplit(maxsplit=1)
+    if len(parts) != 2:
+        return None
+    book, numbers = parts
+    m = _VERSE_NUMBERS_RE.fullmatch(numbers)
     if m is None:
         return None
-    return m.group(1).strip(), int(m.group(2)), int(m.group(3))
+    return book.strip(), int(m.group(1)), int(m.group(2))
 
 
 def parse_file(

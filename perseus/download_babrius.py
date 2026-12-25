@@ -203,7 +203,7 @@ _PERRY_REF = re.compile(
 # All-caps title line — Davies's fable titles. At least 3 letters,
 # mostly uppercase, no terminal period (the title ends with "." but
 # we need a flexible match).
-_ALLCAPS_TITLE = re.compile(r"^\s*[A-Z][A-Z ’',\-]{3,}\.?\s*$")
+_ALLCAPS_TITLE = re.compile(r"^\s*[A-Z][A-Z ’',\-]{3,}+\.?\s*$")
 
 
 def _extract_english(raw: str) -> str:

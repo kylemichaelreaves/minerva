@@ -168,7 +168,7 @@ def split_descartes(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
 # `[N.NNN]` at the very start of a line, followed by optional
 # title prose on the same line. Produced verbatim by
 # `perseus/download_descartes_wikisource.py` for both works.
-_ARTICLE_MARKER_RE = re.compile(r"^\[(\d+)\.(\d{3})\](?:\s+(.*))?$", re.MULTILINE)
+_ARTICLE_MARKER_RE = re.compile(r"^\[(\d+)\.(\d{3})\](?:\s++(.*))?$", re.MULTILINE)
 
 # Roman numerals for Descartes' four Pars. Hardcoded — we never
 # need more than I-IV, so a lookup table is clearer than pulling

@@ -427,5 +427,5 @@ def strip_author_keywords(query: str, corpus: str) -> str:
     # the embedding query as a token of its own (#165).
     out = re.sub(r"(^|\s)['’]s\b", r"\1", out)
     out = re.sub(r"\s+", " ", out).strip()
-    out = re.sub(r"\s+([,.?!;:])", r"\1", out)
+    out = re.sub(r" ([,.?!;:])", r"\1", out)
     return out if out else query
