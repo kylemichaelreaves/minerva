@@ -164,6 +164,43 @@ def _fetch_via_html_fallback(slug: str, canonical_title: str) -> bytes | None:
     return text.encode("utf-8")
 
 
+def _download_work(
+    ica_slug: str,
+    canonical_title: str,
+    dest: Path,
+    *,
+    skip_existing: bool,
+    failures: FailureAccumulator,
+) -> bool:
+    """Write one work to ``dest``, or record why not in ``failures``.
+
+    Returns whether to pause before the next work: always, except after
+    an HTTP error other than 404.
+    """
+
+    if skip_existing and dest.is_file() and dest.stat().st_size > 0:
+        print("  skip (already exists)")
+        return True
+    try:
+        data = _fetch(f"{BASE}/{ica_slug}.mb.txt")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            failures.record(ica_slug, f"HTTP {e.code} (ICA slug may be wrong)")
+            return False
+        # ICA didn't make a .mb.txt for this work — usually a
+        # short Parva Naturalia (memory, sleep, dreams, etc.).
+        # Fall back to the per-work HTML page and convert.
+        print(f"  no .mb.txt ({e.code}); trying HTML fallback")
+        data = _fetch_via_html_fallback(ica_slug, canonical_title)
+        if data is None:
+            failures.record(ica_slug, "no .mb.txt and HTML fallback failed")
+            return True
+        # Smaller polite-delay budget already consumed by the
+        # text-mirror miss; fall through to write.
+    dest.write_bytes(data)
+    return True
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument(
@@ -186,38 +223,19 @@ def main() -> int:
     print(f"=== ICA Aristotle ({len(works)} works) ===")
     failures = FailureAccumulator()
     for i, w in enumerate(works, 1):
-        url = f"{BASE}/{w.ica_slug}.mb.txt"
         slug = _slug_for(w.canonical_title)
         dest_dir = out / slug
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / "eng.txt"
         print(f"[{i}/{len(works)}] {w.ica_slug} {w.canonical_title!r} -> {dest.relative_to(out)}")
-        if args.skip_existing and dest.is_file() and dest.stat().st_size > 0:
-            print("  skip (already exists)")
-            if i < len(works):
-                time.sleep(args.delay)
-            continue
-        try:
-            data = _fetch(url)
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
-                # ICA didn't make a .mb.txt for this work — usually a
-                # short Parva Naturalia (memory, sleep, dreams, etc.).
-                # Fall back to the per-work HTML page and convert.
-                print(f"  no .mb.txt ({e.code}); trying HTML fallback")
-                data = _fetch_via_html_fallback(w.ica_slug, w.canonical_title)
-                if data is None:
-                    failures.record(w.ica_slug, "no .mb.txt and HTML fallback failed")
-                    if i < len(works):
-                        time.sleep(args.delay)
-                    continue
-                # Smaller polite-delay budget already consumed by the
-                # text-mirror miss; fall through to write.
-            else:
-                failures.record(w.ica_slug, f"HTTP {e.code} (ICA slug may be wrong)")
-                continue
-        dest.write_bytes(data)
-        if i < len(works):
+        pause = _download_work(
+            w.ica_slug,
+            w.canonical_title,
+            dest,
+            skip_existing=args.skip_existing,
+            failures=failures,
+        )
+        if pause and i < len(works):
             time.sleep(args.delay)
 
     print(f"\nDone. Wrote files under {out.resolve()}")

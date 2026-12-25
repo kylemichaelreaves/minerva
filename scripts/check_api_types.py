@@ -44,12 +44,9 @@ FIXTURE_TYPES: dict[str, tuple[Path, str]] = {
 UNTYPED_FIXTURES: dict[str, str] = {}
 
 
-def _interface_fields(path: Path, name: str) -> set[str]:
-    text = path.read_text(encoding="utf-8")
-    m = re.search(rf"export interface {re.escape(name)}\s*\{{", text)
-    if not m:
-        raise SystemExit(f"interface {name} not found in {path}")
-    start = m.end()
+def _brace_body(text: str, start: int) -> str:
+    """The text from ``start``, just inside an open ``{``, to its matching ``}``."""
+
     depth = 1
     i = start
     while i < len(text) and depth:
@@ -59,19 +56,26 @@ def _interface_fields(path: Path, name: str) -> set[str]:
         elif ch == "}":
             depth -= 1
         i += 1
-    block = text[start : i - 1]
-    fields: set[str] = set()
-    for line in block.splitlines():
-        stripped = line.strip()
-        if not stripped or stripped.startswith("//"):
-            continue
-        if stripped.startswith("}"):
-            continue
-        if ":" in stripped and not stripped.startswith("|"):
-            key = stripped.split(":")[0].strip()
-            if key and key not in ("export", "import"):
-                fields.add(key)
-    return fields
+    return text[start : i - 1]
+
+
+def _field_name(line: str) -> str | None:
+    """The field a line of an interface body declares, if it declares one."""
+
+    stripped = line.strip()
+    if not stripped or stripped.startswith(("//", "}", "|")) or ":" not in stripped:
+        return None
+    key = stripped.split(":")[0].strip()
+    return key if key and key not in ("export", "import") else None
+
+
+def _interface_fields(path: Path, name: str) -> set[str]:
+    text = path.read_text(encoding="utf-8")
+    m = re.search(rf"export interface {re.escape(name)}\s*\{{", text)
+    if not m:
+        raise SystemExit(f"interface {name} not found in {path}")
+    names = (_field_name(line) for line in _brace_body(text, m.end()).splitlines())
+    return {field for field in names if field is not None}
 
 
 def _ts_union_members(path: Path, name: str) -> set[str]:

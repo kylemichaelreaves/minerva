@@ -63,6 +63,7 @@ import itertools
 import json
 import re
 import sys
+from collections.abc import Iterator
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -99,6 +100,27 @@ def _load_vocab() -> set[str]:
     return set(json.loads(VOCAB_PATH.read_text(encoding="utf-8")))
 
 
+def _substitute_at(word: str, positions: tuple[int, ...], wrong: str, right: str) -> str:
+    """``word`` with ``wrong`` replaced by ``right`` at each of ``positions``."""
+
+    offset = 0
+    for pos in positions:
+        at = pos + offset
+        word = word[:at] + right + word[at + len(wrong) :]
+        offset += len(right) - len(wrong)
+    return word
+
+
+def _ligature_candidates(lower: str) -> Iterator[str]:
+    """Every rewrite to try, in the order they should win."""
+
+    for wrong, right in _LIGATURE_SUBS:
+        positions = [m.start() for m in re.finditer(re.escape(wrong), lower)]
+        for count in range(1, min(len(positions), _MAX_SUBSTITUTIONS) + 1):
+            for combo in itertools.combinations(positions, count):
+                yield _substitute_at(lower, combo, wrong, right)
+
+
 def _repair_word(word: str, vocab: set[str]) -> str | None:
     """Dictionary-guided ligature repair for one word.
 
@@ -110,20 +132,9 @@ def _repair_word(word: str, vocab: set[str]) -> str | None:
     lower = word.lower()
     if lower in vocab:
         return None
-    for wrong, right in _LIGATURE_SUBS:
-        positions = [m.start() for m in re.finditer(re.escape(wrong), lower)]
-        if not positions:
-            continue
-        for count in range(1, min(len(positions), _MAX_SUBSTITUTIONS) + 1):
-            for combo in itertools.combinations(positions, count):
-                candidate = lower
-                offset = 0
-                for pos in combo:
-                    at = pos + offset
-                    candidate = candidate[:at] + right + candidate[at + len(wrong) :]
-                    offset += len(right) - len(wrong)
-                if candidate in vocab:
-                    return candidate.capitalize() if word[0].isupper() else candidate
+    for candidate in _ligature_candidates(lower):
+        if candidate in vocab:
+            return candidate.capitalize() if word[0].isupper() else candidate
     return None
 
 
