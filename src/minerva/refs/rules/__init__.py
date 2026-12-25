@@ -47,6 +47,7 @@ them through :func:`upsert_candidate` (or its id-returning wrapper
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sqlite3
 from collections import defaultdict
@@ -769,6 +770,49 @@ def _fingerprint_for(author: str, cache: dict[str, str]) -> str:
     return fp
 
 
+def _chunks_query(source_author: str | None, limit: int | None) -> tuple[str, list[Any]]:
+    sql = "SELECT chunk_id, author, work, lang, section, text, speaker FROM chunks_full "
+    params: list[Any] = []
+    if source_author is not None:
+        sql += "WHERE author = ? "
+        params.append(source_author)
+    sql += "ORDER BY chunk_id"
+    if limit is not None:
+        sql += " LIMIT ?"
+        params.append(limit)
+    return sql, params
+
+
+def _stored_scan_hashes(
+    conn: sqlite3.Connection, *, has_rules_hash: bool
+) -> dict[str, tuple[str, str | None]]:
+    # Cache the stored hashes in memory so the per-chunk check is
+    # a dict lookup, not a per-row SELECT. Even for the full
+    # ~344K-chunk corpus the table is three TEXT columns; ~50 MB
+    # max, comfortably small.
+    cols = "chunk_id, text_hash, " + ("rules_hash" if has_rules_hash else "NULL")
+    return {row[0]: (row[1], row[2]) for row in conn.execute(f"SELECT {cols} FROM refs_scan_state")}
+
+
+def _unchanged_since_scan(
+    row: sqlite3.Row,
+    prior: tuple[str, str | None] | None,
+    fp_by_author: dict[str, str],
+    *,
+    has_rules_hash: bool,
+) -> bool:
+    if prior is None:
+        return False
+    cur_hash = hashlib.sha1(row["text"].encode("utf-8"), usedforsecurity=False).hexdigest()
+    # A NULL `rules_hash` is a marker written before #287
+    # existed. It compares unequal to any fingerprint, which
+    # is the intended one-time rescan per author rather than
+    # a migration that synthesises hashes for 428,606 rows.
+    return prior[0] == cur_hash and (
+        not has_rules_hash or prior[1] == _fingerprint_for(row["author"], fp_by_author)
+    )
+
+
 def iter_chunks_for_rules(
     conn: sqlite3.Connection,
     *,
@@ -822,48 +866,18 @@ def iter_chunks_for_rules(
     # full-corpus pass forever, since such a DB can never store a hash.
     has_rules_hash = has_scan_state and _has_column(conn, "refs_scan_state", "rules_hash")
 
-    sql = "SELECT chunk_id, author, work, lang, section, text, speaker FROM chunks_full "
-    params: list[Any] = []
-    if source_author is not None:
-        sql += "WHERE author = ? "
-        params.append(source_author)
-    sql += "ORDER BY chunk_id"
-    if limit is not None:
-        sql += " LIMIT ?"
-        params.append(limit)
-
-    stored: dict[str, tuple[str, str | None]] = {}
-    if use_skip:
-        # Cache the stored hashes in memory so the per-chunk check is
-        # a dict lookup, not a per-row SELECT. Even for the full
-        # ~344K-chunk corpus the table is three TEXT columns; ~50 MB
-        # max, comfortably small.
-        cols = "chunk_id, text_hash, " + ("rules_hash" if has_rules_hash else "NULL")
-        stored = {
-            row[0]: (row[1], row[2]) for row in conn.execute(f"SELECT {cols} FROM refs_scan_state")
-        }
-
-    import hashlib
+    sql, params = _chunks_query(source_author, limit)
+    # Empty when every chunk is to be scanned, so nothing below is skipped.
+    stored = _stored_scan_hashes(conn, has_rules_hash=has_rules_hash) if use_skip else {}
 
     # One fingerprint per author per pass, not per chunk — `rules_fingerprint`
     # memoizes, but the dict lookup here keeps the hot loop free of it.
     fp_by_author: dict[str, str] = {}
 
     for row in conn.execute(sql, params):
-        if use_skip:
-            prior = stored.get(row["chunk_id"])
-            if prior is not None:
-                cur_hash = hashlib.sha1(
-                    row["text"].encode("utf-8"), usedforsecurity=False
-                ).hexdigest()
-                # A NULL `rules_hash` is a marker written before #287
-                # existed. It compares unequal to any fingerprint, which
-                # is the intended one-time rescan per author rather than
-                # a migration that synthesises hashes for 428,606 rows.
-                if prior[0] == cur_hash and (
-                    not has_rules_hash or prior[1] == _fingerprint_for(row["author"], fp_by_author)
-                ):
-                    continue
+        prior = stored.get(row["chunk_id"])
+        if _unchanged_since_scan(row, prior, fp_by_author, has_rules_hash=has_rules_hash):
+            continue
         yield ChunkInfo(
             chunk_id=row["chunk_id"],
             author=row["author"],

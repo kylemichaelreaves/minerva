@@ -10,8 +10,14 @@ from pathlib import Path
 import pytest
 
 from minerva import store
-from minerva.glossary_import import _chunk_rows, _ensure_term
-from minerva.glossary_spec import Term
+from minerva.glossary_import import _chunk_rows, _ensure_term, apply_spec
+from minerva.glossary_spec import (
+    GlossarySpec,
+    RelatedLemma,
+    Term,
+    TranslationApply,
+    WorkApply,
+)
 
 
 @pytest.fixture
@@ -185,3 +191,162 @@ def test_a_section_no_parser_matches_returns_none_silently(capsys):
 
     assert _section_payload("stephanus", "not a locator at all") is None
     assert capsys.readouterr().out == ""
+
+
+# ---------- apply_spec, end to end ----------
+
+
+@pytest.fixture
+def curated_db(tmp_path: Path) -> sqlite3.Connection:
+    """Two German works, one with a translation to render into. Chunk
+    `p3` has a section no parser accepts."""
+
+    conn = store.open_db(tmp_path / "curated.sqlite")
+    conn.row_factory = sqlite3.Row
+    conn.executescript(
+        """
+        INSERT INTO works(id, author, title, original_language, citation_system) VALUES
+            (1, 'Hegel', 'Phänomenologie', 'deu', 'paragraph'),
+            (2, 'Hegel', 'Logik', 'deu', 'paragraph');
+        INSERT INTO editions(id, work_id, name, language, year) VALUES
+            (1, 1, 'A', 'deu', 1807), (2, 2, 'B', 'deu', 1812);
+        INSERT INTO translations(id, work_id, translator_name, year, language)
+            VALUES (1, 1, 'Miller', 1977, 'eng');
+        INSERT INTO chunks(chunk_id, edition_id, work_id, lang, section, source_file, text, ord)
+        VALUES
+            ('p1', 1, 1, 'deu', 'Vorrede, ¶1', 'x', 'Der Geist ist Geist.', 0),
+            ('p2', 1, 1, 'deu', 'Vorrede, ¶2', 'x', 'Kein Treffer.', 1),
+            ('p3', 1, 1, 'deu', 'unparseable', 'x', 'Der Geist.', 2),
+            ('l1', 2, 2, 'deu', '¶1', 'x', 'Das Sein des Geistes.', 0);
+        INSERT INTO chunk_lemmas
+            (chunk_id, token_index, surface_form, surface_start, surface_end, lemma, pos)
+        VALUES ('l1', 3, 'Geistes', 13, 20, 'Geist', 'NOUN');
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _geist(**over) -> Term:
+    fields = {
+        "lemma": "Geist",
+        "source_form": "Geist",
+        "short_gloss": "spirit",
+        "long_description": "d",
+        "search_forms": ("Geist",),
+        "apply_to": (
+            WorkApply(
+                work_title="Phänomenologie",
+                edition_id=1,
+                translations=(TranslationApply(rendering="Spirit", translation_id=1),),
+            ),
+            WorkApply(work_title="Logik", edition_id=2),
+        ),
+    }
+    return Term(**{**fields, **over})
+
+
+def _spec(*terms: Term) -> GlossarySpec:
+    return GlossarySpec(version=1, language="deu", author="Hegel", terms=terms)
+
+
+def _occurrences(conn: sqlite3.Connection) -> list[tuple]:
+    return [
+        tuple(r)
+        for r in conn.execute(
+            "SELECT source_chunk_id, source_start, source_end, source_form_snapshot "
+            "FROM term_occurrences ORDER BY source_chunk_id, source_start"
+        )
+    ]
+
+
+P1_SITES = [("p1", 4, 9, "Geist"), ("p1", 14, 19, "Geist")]
+
+
+def test_apply_spec_records_renderings_and_every_surface_match(curated_db) -> None:
+    report = apply_spec(curated_db, _spec(_geist()))
+    assert _occurrences(curated_db) == [("l1", 13, 18, "Geist"), *P1_SITES]
+    assert (report.terms_upserted, report.renderings_upserted) == (1, 1)
+    assert report.occurrences_inserted == 3
+    assert report.occurrences_unparseable_locator == 1
+    assert report.per_work_counts == {
+        "Phänomenologie": {"ins": 2, "skip": 0},
+        "Logik": {"ins": 1, "skip": 0},
+    }
+    rendering = curated_db.execute("SELECT default_rendering FROM term_renderings").fetchone()
+    assert rendering[0] == "Spirit"
+
+
+def test_apply_spec_twice_adds_nothing_the_second_time(curated_db) -> None:
+    apply_spec(curated_db, _spec(_geist()))
+    before = _occurrences(curated_db)
+    report = apply_spec(curated_db, _spec(_geist()))
+    assert (report.occurrences_inserted, report.occurrences_skipped_duplicate) == (0, 3)
+    assert _occurrences(curated_db) == before
+
+
+def test_a_dry_run_counts_without_writing(curated_db) -> None:
+    report = apply_spec(curated_db, _spec(_geist()), dry_run=True)
+    assert report.occurrences_inserted == 3
+    assert _occurrences(curated_db) == []
+    assert curated_db.execute("SELECT COUNT(*) FROM terms").fetchone()[0] == 0
+
+
+def test_only_work_leaves_the_other_works_alone(curated_db) -> None:
+    report = apply_spec(curated_db, _spec(_geist()), only_work="Phänomenologie")
+    assert _occurrences(curated_db) == P1_SITES
+    assert list(report.per_work_counts) == ["Phänomenologie"]
+
+
+def test_without_search_forms_the_lemma_table_supplies_the_sites(curated_db) -> None:
+    apply_spec(curated_db, _spec(_geist(search_forms=())))
+    assert _occurrences(curated_db) == [("l1", 13, 20, "Geistes")]
+
+
+def test_relations_to_unknown_terms_are_skipped(curated_db) -> None:
+    related = (RelatedLemma(lemma="Sein", relation_kind="see_also"), RelatedLemma(lemma="Nichts"))
+    sein = _geist(lemma="Sein", source_form="Sein", search_forms=("Sein",), apply_to=())
+    report = apply_spec(curated_db, _spec(_geist(related=related, apply_to=()), sein))
+    assert report.relations_upserted == 1
+
+
+def test_a_failure_part_way_rolls_the_whole_spec_back(curated_db) -> None:
+    broken = _geist(
+        lemma="Sein",
+        source_form="Sein",
+        apply_to=(
+            WorkApply(
+                work_title="Logik",
+                edition_id=2,
+                translations=(TranslationApply(rendering="Being", translation_id=99),),
+            ),
+        ),
+    )
+    spec = _spec(_geist(), broken)
+    with pytest.raises(sqlite3.IntegrityError):
+        apply_spec(curated_db, spec)
+    assert curated_db.execute("SELECT COUNT(*) FROM terms").fetchone()[0] == 0
+    assert _occurrences(curated_db) == []
+
+
+@pytest.mark.parametrize(
+    ("system", "section", "expected"),
+    [
+        ("bekker", "1094a13", {"kind": "bekker"}),
+        ("bekker", "1.¶2", {"kind": "paragraph", "chapter": 1, "paragraph": 2}),
+        ("paragraph", "¶7", {"kind": "paragraph", "paragraph": 7}),
+    ],
+)
+def test_each_section_shape_parses_to_its_own_locator(system, section, expected) -> None:
+    from minerva.glossary_import import _section_payload
+
+    got = _section_payload(system, section)
+    assert got is not None
+    assert expected.items() <= got["payload"].items()
+
+
+@pytest.mark.parametrize("section", ["", "nowhere"])
+def test_a_section_no_parser_accepts_has_no_locator(section) -> None:
+    from minerva.glossary_import import _section_payload
+
+    assert _section_payload("bekker", section) is None

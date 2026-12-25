@@ -53,42 +53,43 @@ from ._shared import (
 )
 
 
-def cmd_ingest(args: argparse.Namespace) -> int:
-    overrides = {
-        source.kwarg_name: getattr(args, source.kwarg_name, None) for source in INGEST_SOURCES
-    }
+def _only_is_valid(requested: frozenset[str], args: argparse.Namespace) -> bool:
+    """Vet an ``--only`` selection, printing why when it is refused."""
 
-    only: frozenset[str] | None = None
-    if args.only:
-        requested = frozenset(s.strip() for s in args.only.split(",") if s.strip())
-        known_ids = {source.id for source in INGEST_SOURCES}
-        unknown = requested - known_ids
-        if unknown:
-            print(
-                f"ingest: unknown --only source ids: {sorted(unknown)!r}. "
-                f"Known ids: {sorted(known_ids)!r}",
-                file=sys.stderr,
-            )
-            return 2
-        # merge_jsonl replaces a touched corpus WHOLESALE, so --only must
-        # name every source feeding each touched corpus — re-parsing
-        # kant_en alone silently drops the German chunks the `kant`
-        # source contributes (this deleted 5,307 deu chunks on
-        # 2026-06-10 before the guard existed).
-        missing = _partial_corpus_selection(requested)
-        if missing and not getattr(args, "allow_partial_corpus", False):
-            for corpus, siblings in sorted(missing.items()):
-                print(
-                    f"ingest: --only covers corpus {corpus!r} only partially — "
-                    f"sibling source(s) {sorted(siblings)!r} are not selected, "
-                    f"and their chunks would be dropped by the corpus-level "
-                    f"replace. Add them to --only, or pass "
-                    f"--allow-partial-corpus to override.",
-                    file=sys.stderr,
-                )
-            return 2
-        only = requested
+    known_ids = {source.id for source in INGEST_SOURCES}
+    unknown = requested - known_ids
+    if unknown:
+        print(
+            f"ingest: unknown --only source ids: {sorted(unknown)!r}. "
+            f"Known ids: {sorted(known_ids)!r}",
+            file=sys.stderr,
+        )
+        return False
+    # merge_jsonl replaces a touched corpus WHOLESALE, so --only must
+    # name every source feeding each touched corpus — re-parsing
+    # kant_en alone silently drops the German chunks the `kant`
+    # source contributes (this deleted 5,307 deu chunks on
+    # 2026-06-10 before the guard existed).
+    missing = _partial_corpus_selection(requested)
+    if not missing or getattr(args, "allow_partial_corpus", False):
+        return True
+    for corpus, siblings in sorted(missing.items()):
+        print(
+            f"ingest: --only covers corpus {corpus!r} only partially — "
+            f"sibling source(s) {sorted(siblings)!r} are not selected, "
+            f"and their chunks would be dropped by the corpus-level "
+            f"replace. Add them to --only, or pass "
+            f"--allow-partial-corpus to override.",
+            file=sys.stderr,
+        )
+    return False
 
+
+def _source_paths_ok(
+    args: argparse.Namespace,
+    only: frozenset[str] | None,
+    overrides: dict[str, Path | None],
+) -> bool:
     # A registered source whose raw path is missing used to be skipped
     # in silence — a full ingest would then rewrite chunks.jsonl WITHOUT
     # that corpus, and the next `index --reset` wiped it from the DB
@@ -96,21 +97,86 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     # before anything is written, and refuse to proceed unless the
     # operator explicitly opts in.
     missing_paths = _missing_source_paths(only, overrides)
-    if missing_paths:
-        for sid, path in missing_paths:
-            print(
-                f"ingest: SKIPPED {sid} — source path missing: {path}",
-                file=sys.stderr,
-            )
-        if not getattr(args, "allow_missing_sources", False):
-            print(
-                f"ingest: {len(missing_paths)} registered source(s) have no "
-                f"data on disk; writing {args.output} without them would "
-                f"drop their corpora on the next index. Fix the paths, or "
-                f"pass --allow-missing-sources to proceed without them.",
-                file=sys.stderr,
-            )
+    for sid, path in missing_paths:
+        print(
+            f"ingest: SKIPPED {sid} — source path missing: {path}",
+            file=sys.stderr,
+        )
+    if not missing_paths or getattr(args, "allow_missing_sources", False):
+        return True
+    print(
+        f"ingest: {len(missing_paths)} registered source(s) have no "
+        f"data on disk; writing {args.output} without them would "
+        f"drop their corpora on the next index. Fix the paths, or "
+        f"pass --allow-missing-sources to proceed without them.",
+        file=sys.stderr,
+    )
+    return False
+
+
+def _sequential_ingest_path(
+    args: argparse.Namespace,
+    only: frozenset[str] | None,
+    overrides: dict[str, Path | None],
+    run_log: IngestRunLog,
+) -> tuple[int, int, dict[str, int], str, list[str]]:
+    """Run the default ``--jobs 1`` path. Same return shape as
+    :func:`_parallel_ingest_path`."""
+
+    reset_parse_failures()
+    chunks = iter_corpus_chunks(
+        only=only,
+        per_source_timing=args.timing,
+        allow_missing_sources=getattr(args, "allow_missing_sources", False),
+        run_log=run_log,
+        **overrides,
+    )
+    if only is None:
+        # Full ingest — overwrite ``chunks.jsonl``.
+        n, counts = write_jsonl(chunks, args.output)
+        return n, n, counts, "wrote", parse_failures()
+    # Partial ingest — overlay onto existing JSONL.
+    total, touched, counts = merge_jsonl(chunks, args.output)
+    failures = parse_failures()
+    # A --only run that produced ZERO chunks is almost always a
+    # misconfiguration (bad glob, renamed file, wrong subtype):
+    # merge_jsonl preserves the stale rows untouched and would
+    # otherwise report "merged 0 chunks" + exit 0, so the
+    # operator believes the corpus was re-ingested (issue #47).
+    # Treat it as a loud failure.
+    if touched == 0:
+        failures = [
+            *failures,
+            f"ingest: --only {sorted(only)!r} produced 0 chunks — "
+            f"nothing was re-ingested (existing rows left untouched). "
+            f"Check the source path/glob and subtype.",
+        ]
+    return total, touched, counts, "merged", failures
+
+
+def _report_failures(failures: list[str]) -> None:
+    print(
+        f"\ningest: {len(failures)} failure(s) — the output contains only "
+        f"what parsed successfully:",
+        file=sys.stderr,
+    )
+    for msg in failures:
+        print(f"  {msg}", file=sys.stderr)
+
+
+def cmd_ingest(args: argparse.Namespace) -> int:
+    overrides = {
+        source.kwarg_name: getattr(args, source.kwarg_name, None) for source in INGEST_SOURCES
+    }
+
+    only: frozenset[str] | None = None
+    if args.only:
+        only = frozenset(s.strip() for s in args.only.split(",") if s.strip())
+        if not _only_is_valid(only, args):
             return 2
+
+    if not _source_paths_ok(args, only, overrides):
+        return 2
 
     # One log per invocation, fed by whichever path runs. `--jobs` defaults
     # to 1, so the SEQUENTIAL path is the default — recording only the
@@ -118,43 +184,8 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     run_log = IngestRunLog()
 
     with Timer() as overall:
-        if args.jobs > 1:
-            total, touched, counts, mode, failures = _parallel_ingest_path(
-                args, only, overrides, run_log
-            )
-        else:
-            reset_parse_failures()
-            chunks = iter_corpus_chunks(
-                only=only,
-                per_source_timing=args.timing,
-                allow_missing_sources=getattr(args, "allow_missing_sources", False),
-                run_log=run_log,
-                **overrides,
-            )
-            if only is None:
-                # Full ingest — overwrite ``chunks.jsonl``.
-                n, counts = write_jsonl(chunks, args.output)
-                total = n
-                touched = n
-                mode = "wrote"
-            else:
-                # Partial ingest — overlay onto existing JSONL.
-                total, touched, counts = merge_jsonl(chunks, args.output)
-                mode = "merged"
-            failures = parse_failures()
-            # A --only run that produced ZERO chunks is almost always a
-            # misconfiguration (bad glob, renamed file, wrong subtype):
-            # merge_jsonl preserves the stale rows untouched and would
-            # otherwise report "merged 0 chunks" + exit 0, so the
-            # operator believes the corpus was re-ingested (issue #47).
-            # Treat it as a loud failure.
-            if only is not None and touched == 0:
-                failures = [
-                    *failures,
-                    f"ingest: --only {sorted(only)!r} produced 0 chunks — "
-                    f"nothing was re-ingested (existing rows left untouched). "
-                    f"Check the source path/glob and subtype.",
-                ]
+        run_path = _parallel_ingest_path if args.jobs > 1 else _sequential_ingest_path
+        total, touched, counts, mode, failures = run_path(args, only, overrides, run_log)
 
     if mode != "aborted":
         print(f"{mode.capitalize()} {touched} chunks into {args.output} (total: {total})")
@@ -180,13 +211,7 @@ def cmd_ingest(args: argparse.Namespace) -> int:
     # a `make reingest` pipeline from silently indexing a JSONL that is
     # missing files or whole corpora.
     if failures:
-        print(
-            f"\ningest: {len(failures)} failure(s) — the output contains only "
-            f"what parsed successfully:",
-            file=sys.stderr,
-        )
-        for msg in failures:
-            print(f"  {msg}", file=sys.stderr)
+        _report_failures(failures)
         return 1
     return 0
 

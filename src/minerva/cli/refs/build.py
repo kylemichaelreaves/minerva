@@ -298,6 +298,95 @@ class _RulesPass:
                 print(f"  {src:14s} → {tgt:18s}  {n}")
 
 
+def _verify_quoted(
+    conn: sqlite3.Connection,
+    embedder: refs_embed_verify.embed_mod.Embedder,
+    args: argparse.Namespace,
+) -> None:
+    # PASS A — quoted-phrase verifier. Cheap when there are few
+    # quoted rows (Phase 2's rule_weak surface forms don't have
+    # quoted_phrase set, so this is typically a small handful of
+    # manual / specially-curated rows today). Future quote-extraction
+    # rules will populate quoted_phrase more aggressively.
+    print("PASS A — verifying quoted-phrase rows ...")
+    stats_a = refs_embed_verify.verify_quoted_references(
+        conn,
+        embedder,
+        promote_threshold=args.promote_threshold,
+        reject_threshold=args.reject_threshold,
+        source_author=args.source_author,
+        target_author=args.target_author,
+    )
+    print(
+        f"  examined={stats_a.examined}  "
+        f"promoted={stats_a.promoted}  "
+        f"rejected={stats_a.rejected}  "
+        f"skipped(no_target)={stats_a.skipped_no_target}  "
+        f"skipped(no_embedding)={stats_a.skipped_no_embedding}"
+    )
+
+
+def _parse_pairs(raw_pairs: list[str]) -> list[tuple[str, str]] | None:
+    """``--pair`` values as (source, target), or None after reporting a
+    malformed one."""
+
+    pairs: list[tuple[str, str]] = []
+    # Argparse stacks --pair into a list of [src, tgt] pairs.
+    for raw in raw_pairs:
+        if " " not in raw and "/" not in raw:
+            print(
+                f"--pair {raw!r}: use 'Source/Target' or 'Source Target' shape",
+                file=sys.stderr,
+            )
+            return None
+        sep = "/" if "/" in raw else " "
+        src, tgt = (p.strip() for p in raw.split(sep, 1))
+        pairs.append((src, tgt))
+    return pairs
+
+
+def _default_pairs(args: argparse.Namespace) -> list[tuple[str, str]]:
+    pairs = list(refs_embed_verify.DEFAULT_ALLUSION_PAIRS)
+    # Apply the --source-author / --target-author filters to
+    # the default pair set so a `--source-author Aquinas`
+    # invocation only runs Aquinas pairs.
+    if args.source_author:
+        pairs = [(s, t) for (s, t) in pairs if s == args.source_author]
+    if args.target_author:
+        pairs = [(s, t) for (s, t) in pairs if t == args.target_author]
+    return pairs
+
+
+def _sweep_allusions(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
+    # PASS B — cross-author allusion sweep. Pair list from the user's
+    # --pair flag or the default channel set in refs.embed_verify.
+    pairs = _parse_pairs(args.pair) if args.pair else _default_pairs(args)
+    if pairs is None:
+        return 2
+    if not pairs:
+        print(
+            "no allusion pairs to sweep after filters — try --pair Author/Target",
+            file=sys.stderr,
+        )
+        return 0
+    print(f"\nPASS B — allusion sweep across {len(pairs)} channel(s) ...")
+    stats_b = refs_embed_verify.find_cross_author_allusions(
+        conn,
+        pairs=pairs,
+        min_cosine=args.allusion_threshold,
+        top_k=args.allusion_top_k,
+        min_chunk_chars=args.min_chunk_chars,
+        verbose=args.verbose,
+    )
+    print(
+        f"  pairs={stats_b.pairs_examined}  "
+        f"emitted={stats_b.candidates_emitted}  "
+        f"inserted={stats_b.candidates_inserted}  "
+        f"skipped(dedup)={stats_b.candidates_skipped_dedup}"
+    )
+    return 0
+
+
 def _build_embed_verify(args: argparse.Namespace) -> int:
     """Phase 3 dispatch: cosine-verify quoted-phrase rows + the
     cross-author allusion sweep. Both passes share an ``Embedder``
@@ -322,78 +411,10 @@ def _build_embed_verify(args: argparse.Namespace) -> int:
     except embed_mod.EmbeddingsUnavailable as exc:
         print(str(exc), file=sys.stderr)
         return 2
-
-    # PASS A — quoted-phrase verifier. Cheap when there are few
-    # quoted rows (Phase 2's rule_weak surface forms don't have
-    # quoted_phrase set, so this is typically a small handful of
-    # manual / specially-curated rows today). Future quote-extraction
-    # rules will populate quoted_phrase more aggressively.
     if not args.skip_verify:
-        print("PASS A — verifying quoted-phrase rows ...")
-        stats_a = refs_embed_verify.verify_quoted_references(
-            conn,
-            embedder,
-            promote_threshold=args.promote_threshold,
-            reject_threshold=args.reject_threshold,
-            source_author=args.source_author,
-            target_author=args.target_author,
-        )
-        print(
-            f"  examined={stats_a.examined}  "
-            f"promoted={stats_a.promoted}  "
-            f"rejected={stats_a.rejected}  "
-            f"skipped(no_target)={stats_a.skipped_no_target}  "
-            f"skipped(no_embedding)={stats_a.skipped_no_embedding}"
-        )
-
-    # PASS B — cross-author allusion sweep. Pair list from the user's
-    # --pair flag or the default channel set in refs.embed_verify.
+        _verify_quoted(conn, embedder, args)
     if not args.skip_allusions:
-        pairs: list[tuple[str, str]] = []
-        if args.pair:
-            # Argparse stacks --pair into a list of [src, tgt] pairs.
-            for raw in args.pair:
-                if " " not in raw and "/" not in raw:
-                    print(
-                        f"--pair {raw!r}: use 'Source/Target' or 'Source Target' shape",
-                        file=sys.stderr,
-                    )
-                    return 2
-                sep = "/" if "/" in raw else " "
-                src, tgt = (p.strip() for p in raw.split(sep, 1))
-                pairs.append((src, tgt))
-        else:
-            pairs = list(refs_embed_verify.DEFAULT_ALLUSION_PAIRS)
-            # Apply the --source-author / --target-author filters to
-            # the default pair set so a `--source-author Aquinas`
-            # invocation only runs Aquinas pairs.
-            if args.source_author:
-                pairs = [(s, t) for (s, t) in pairs if s == args.source_author]
-            if args.target_author:
-                pairs = [(s, t) for (s, t) in pairs if t == args.target_author]
-
-        if not pairs:
-            print(
-                "no allusion pairs to sweep after filters — try --pair Author/Target",
-                file=sys.stderr,
-            )
-        else:
-            print(f"\nPASS B — allusion sweep across {len(pairs)} channel(s) ...")
-            stats_b = refs_embed_verify.find_cross_author_allusions(
-                conn,
-                pairs=pairs,
-                min_cosine=args.allusion_threshold,
-                top_k=args.allusion_top_k,
-                min_chunk_chars=args.min_chunk_chars,
-                verbose=args.verbose,
-            )
-            print(
-                f"  pairs={stats_b.pairs_examined}  "
-                f"emitted={stats_b.candidates_emitted}  "
-                f"inserted={stats_b.candidates_inserted}  "
-                f"skipped(dedup)={stats_b.candidates_skipped_dedup}"
-            )
-
+        return _sweep_allusions(conn, args)
     return 0
 
 

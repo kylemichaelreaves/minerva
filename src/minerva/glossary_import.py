@@ -24,7 +24,7 @@ import itertools
 import re
 import sqlite3
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import locations
@@ -52,6 +52,133 @@ class ImportReport:
 # ──────────────────────────────────────────────────────────────────
 
 
+@dataclass
+class _OccurrenceTally:
+    inserted: int = 0
+    skipped: int = 0
+    unparseable: int = 0
+    per_work: dict[str, dict[str, int]] = field(default_factory=dict)
+
+
+def _upsert_terms(
+    conn: sqlite3.Connection, spec: GlossarySpec, *, dry_run: bool
+) -> tuple[dict[str, int], int]:
+    """Upsert every term with its renderings. Returns the term ids and
+    the number of renderings."""
+
+    # Map source_form → term_id for cross-term references in
+    # `related` blocks (handled after all terms upserted).
+    term_ids: dict[str, int] = {}
+    renderings = 0
+    for term in spec.terms:
+        term_id = _ensure_term(conn, spec.language, term, dry_run=dry_run)
+        term_ids[term.source_form] = term_id
+        for apply in term.apply_to:
+            for tr in apply.translations:
+                _ensure_rendering(
+                    conn,
+                    term_id=term_id,
+                    translation_id=tr.translation_id,
+                    rendering=tr.rendering,
+                    note=tr.note,
+                    dry_run=dry_run,
+                )
+                renderings += 1
+    return term_ids, renderings
+
+
+def _upsert_relations(
+    conn: sqlite3.Connection, spec: GlossarySpec, term_ids: dict[str, int], *, dry_run: bool
+) -> int:
+    relations = 0
+    for term in spec.terms:
+        for rel in term.related:
+            target = _lookup_term_id(conn, rel.lemma, spec.language)
+            if target is None:
+                # Related lemma not in this spec and not in DB —
+                # skip silently rather than fail. The curator can
+                # author the related term later; the relation just
+                # won't be drawn until then.
+                continue
+            _ensure_relation(
+                conn,
+                term_id=term_ids[term.source_form],
+                related_term_id=target,
+                relation_kind=rel.relation_kind,
+                note=rel.note,
+                dry_run=dry_run,
+            )
+            relations += 1
+    return relations
+
+
+def _occurrence_exists(
+    conn: sqlite3.Connection, term_id: int, chunk_id: str, start: int, end: int, form: str
+) -> bool:
+    already = conn.execute(
+        "SELECT 1 FROM term_occurrences "
+        "WHERE term_id = ? AND source_chunk_id = ? "
+        "AND source_start = ? AND source_end = ? "
+        "AND source_form_snapshot = ?",
+        (term_id, chunk_id, start, end, form),
+    ).fetchone()
+    return already is not None
+
+
+def _sites_in_chunk(
+    conn: sqlite3.Connection, term: Term, chunk_id: str, norm: str, *, use_lemmas: bool
+) -> list[tuple[int, int, str]]:
+    if use_lemmas:
+        return _lemma_sites(conn, chunk_id, term.lemma)
+    return _surface_sites(norm, term.search_forms or (term.source_form,))
+
+
+def _import_occurrences(
+    conn: sqlite3.Connection,
+    term: Term,
+    term_id: int,
+    apply: WorkApply,
+    tally: _OccurrenceTally,
+    *,
+    use_lemmas: bool,
+    dry_run: bool,
+) -> None:
+    """Record every occurrence of ``term`` in one work's edition."""
+
+    stats = tally.per_work.setdefault(apply.work_title, {"ins": 0, "skip": 0})
+    chunk_id_set = _chunks_in_apply(conn, apply)
+    if not chunk_id_set:
+        return
+    citation_system = _citation_system_for(conn, apply.work_title)
+    for chunk_id, section, text in _chunk_rows(conn, chunk_id_set):
+        norm = unicodedata.normalize("NFC", text)
+        loc = _section_payload(citation_system, section)
+        if loc is None:
+            tally.unparseable += 1
+            continue
+        for start, end, form in _sites_in_chunk(conn, term, chunk_id, norm, use_lemmas=use_lemmas):
+            if _occurrence_exists(conn, term_id, chunk_id, start, end, form):
+                tally.skipped += 1
+                stats["skip"] += 1
+                continue
+            if not dry_run:
+                terms_mod.insert_occurrence(
+                    conn,
+                    term_id=term_id,
+                    edition_id=apply.edition_id,
+                    source_chunk_id=chunk_id,
+                    source_start=start,
+                    source_end=end,
+                    context_snippet=_context_snippet(norm, start, end),
+                    location_kind=loc["payload"]["kind"],
+                    location_payload=loc["payload"],
+                    location_sort_key=loc["sort_key"],
+                    source_form_snapshot=form,
+                )
+            tally.inserted += 1
+            stats["ins"] += 1
+
+
 def apply_spec(
     conn: sqlite3.Connection,
     spec: GlossarySpec,
@@ -74,57 +201,15 @@ def apply_spec(
     if not dry_run:
         conn.execute("BEGIN")
     try:
-        # Map source_form → term_id for cross-term references in
-        # `related` blocks (handled after all terms upserted).
-        term_ids: dict[str, int] = {}
-
-        terms_upserted = 0
-        renderings_upserted = 0
-        for term in spec.terms:
-            term_id = _ensure_term(conn, spec.language, term, dry_run=dry_run)
-            term_ids[term.source_form] = term_id
-            terms_upserted += 1
-            for apply in term.apply_to:
-                for tr in apply.translations:
-                    _ensure_rendering(
-                        conn,
-                        term_id=term_id,
-                        translation_id=tr.translation_id,
-                        rendering=tr.rendering,
-                        note=tr.note,
-                        dry_run=dry_run,
-                    )
-                    renderings_upserted += 1
+        term_ids, renderings_upserted = _upsert_terms(conn, spec, dry_run=dry_run)
 
         # term_relations after all terms exist so we can resolve the
         # related-lemma → term_id lookup correctly.
-        relations_upserted = 0
-        for term in spec.terms:
-            for rel in term.related:
-                target = _lookup_term_id(conn, rel.lemma, spec.language)
-                if target is None:
-                    # Related lemma not in this spec and not in DB —
-                    # skip silently rather than fail. The curator can
-                    # author the related term later; the relation just
-                    # won't be drawn until then.
-                    continue
-                _ensure_relation(
-                    conn,
-                    term_id=term_ids[term.source_form],
-                    related_term_id=target,
-                    relation_kind=rel.relation_kind,
-                    note=rel.note,
-                    dry_run=dry_run,
-                )
-                relations_upserted += 1
+        relations_upserted = _upsert_relations(conn, spec, term_ids, dry_run=dry_run)
 
         # Occurrences.
-        inserted = 0
-        skipped = 0
-        unparseable = 0
-        per_work: dict[str, dict[str, int]] = {}
+        tally = _OccurrenceTally()
         for term in spec.terms:
-            term_id = term_ids[term.source_form]
             # Decide once per term: lemma-cache join or surface-form scan.
             # search_forms takes precedence — that's the curator's
             # explicit way to say "skip the lemmatizer, use these
@@ -134,49 +219,15 @@ def apply_spec(
             for apply in term.apply_to:
                 if only_work is not None and apply.work_title != only_work:
                     continue
-                stats = per_work.setdefault(apply.work_title, {"ins": 0, "skip": 0})
-                chunk_id_set = _chunks_in_apply(conn, apply)
-                if not chunk_id_set:
-                    continue
-                citation_system = _citation_system_for(conn, apply.work_title)
-                for chunk_id, section, text in _chunk_rows(conn, chunk_id_set):
-                    norm = unicodedata.normalize("NFC", text)
-                    loc = _section_payload(citation_system, section)
-                    if loc is None:
-                        unparseable += 1
-                        continue
-                    if term_use_lemmas:
-                        sites = _lemma_sites(conn, chunk_id, term.lemma)
-                    else:
-                        sites = _surface_sites(norm, term.search_forms or (term.source_form,))
-                    for start, end, form in sites:
-                        already = conn.execute(
-                            "SELECT 1 FROM term_occurrences "
-                            "WHERE term_id = ? AND source_chunk_id = ? "
-                            "AND source_start = ? AND source_end = ? "
-                            "AND source_form_snapshot = ?",
-                            (term_id, chunk_id, start, end, form),
-                        ).fetchone()
-                        if already is not None:
-                            skipped += 1
-                            stats["skip"] += 1
-                            continue
-                        if not dry_run:
-                            terms_mod.insert_occurrence(
-                                conn,
-                                term_id=term_id,
-                                edition_id=apply.edition_id,
-                                source_chunk_id=chunk_id,
-                                source_start=start,
-                                source_end=end,
-                                context_snippet=_context_snippet(norm, start, end),
-                                location_kind=loc["payload"]["kind"],
-                                location_payload=loc["payload"],
-                                location_sort_key=loc["sort_key"],
-                                source_form_snapshot=form,
-                            )
-                        inserted += 1
-                        stats["ins"] += 1
+                _import_occurrences(
+                    conn,
+                    term,
+                    term_ids[term.source_form],
+                    apply,
+                    tally,
+                    use_lemmas=term_use_lemmas,
+                    dry_run=dry_run,
+                )
 
         # Commit only when we actually opened a transaction. Dry-run
         # mode skipped the BEGIN above, so there is nothing to commit
@@ -184,13 +235,13 @@ def apply_spec(
         if not dry_run:
             conn.execute("COMMIT")
         return ImportReport(
-            terms_upserted=terms_upserted,
+            terms_upserted=len(spec.terms),
             renderings_upserted=renderings_upserted,
             relations_upserted=relations_upserted,
-            occurrences_inserted=inserted,
-            occurrences_skipped_duplicate=skipped,
-            occurrences_unparseable_locator=unparseable,
-            per_work_counts=per_work,
+            occurrences_inserted=tally.inserted,
+            occurrences_skipped_duplicate=tally.skipped,
+            occurrences_unparseable_locator=tally.unparseable,
+            per_work_counts=tally.per_work,
         )
     except Exception:
         # Only roll back when we actually opened a transaction. In
@@ -382,6 +433,90 @@ _HEGEL_SECTION_RE = re.compile(r"^(?:(.+),\s*)?[¶§]\s*(\d+)(?:\.([A-Za-z0-9]+)
 _PARAGRAPH_LOCAL_RE = re.compile(r"^(\d+)\.[¶§](\d+)$")
 
 
+def _bekker_payload(section: str) -> dict[str, Any] | None:
+    try:
+        payload = locations.parse_section("bekker", section)
+        sort_key = locations.format_sort_key("bekker", payload)
+    except locations.LocationError:
+        return None
+    return {"payload": payload, "sort_key": sort_key}
+
+
+def _paragraph_local_payload(section: str) -> dict[str, Any] | None:
+    m = _PARAGRAPH_LOCAL_RE.match(section)
+    if not m:
+        return None
+    chapter = int(m.group(1))
+    paragraph = int(m.group(2))
+    return {
+        "payload": {
+            "kind": "paragraph",
+            "chapter": chapter,
+            "paragraph": paragraph,
+        },
+        "sort_key": f"v0:paragraph:{chapter:04d}.{paragraph:04d}",
+    }
+
+
+def _hegel_payload(section: str) -> dict[str, Any] | None:
+    # Hegel-style (optional prefix + paragraph marker). Catches both
+    # `¶1` and `Vorrede, ¶1` / `A. Bewusstsein, ¶100`.
+    m = _HEGEL_SECTION_RE.match(section)
+    if not m:
+        return None
+    prefix = (m.group(1) or "").strip()
+    paragraph = int(m.group(2))
+    piece = m.group(3) or ""
+    payload: dict[str, Any] = {"kind": "paragraph", "paragraph": paragraph}
+    if prefix:
+        payload["section"] = prefix
+    if piece:
+        payload["piece"] = piece
+    # Prefix string is sorted lexically and is roughly in document
+    # order for Hegel (Vorrede < Einleitung < A < B < C). Imperfect
+    # but the Q2 ordering query only needs reasonable monotonicity
+    # within a single work.
+    # A sibling sorts *inside* its own paragraph: the suffix is
+    # appended rather than folded into the number, so "00001" <
+    # "00001.note" < "00002" holds lexically and a plain ¶N keeps
+    # the exact key it had before #543. Numeric pieces are padded so
+    # ¶1.10 sorts after ¶1.2 rather than before it, and pieces sort
+    # ahead of notes because digits precede letters.
+    padded = f"{int(piece):03d}" if piece.isdigit() else piece
+    suffix = f".{padded}" if padded else ""
+    return {
+        "payload": payload,
+        "sort_key": f"v0:paragraph:{prefix}::{paragraph:05d}{suffix}",
+    }
+
+
+def _declared_payload(citation_system: str, section: str) -> dict[str, Any] | None:
+    try:
+        payload = locations.parse_section(citation_system, section)
+    except locations.LocationError:
+        # No parser matched. The ordinary, expected outcome for the
+        # 57,007 chunks whose citation_system has no locator grammar at
+        # all (`aquinas`, `augustine`, `diels_kranz`) -- silent by
+        # design, and counted by the caller.
+        return None
+    try:
+        # `format_sort_key` sat inside the block above until #556, where
+        # its failure was indistinguishable from "no parser matched".
+        # It is a different event: the section *did* parse, and the
+        # payload it produced is out of range -- a corpus defect, not an
+        # unsupported locator. It raises the same LocationError, from a
+        # function documented to return None, and the caller has no
+        # handler, so one malformed verse aborted the whole import.
+        sort_key = locations.format_sort_key(citation_system, payload)
+    except locations.LocationError as exc:
+        # Named, not merely counted: `occurrences_unparseable_locator`
+        # tells an operator how many, never which, and this class is
+        # rare enough to name every time (one chunk corpus-wide, #557).
+        print(f"glossary: skipping malformed locator {section!r}: {exc}")
+        return None
+    return {"payload": payload, "sort_key": sort_key}
+
+
 def _section_payload(citation_system: str, section: str) -> dict[str, Any] | None:
     """Map a chunk's `section` string into a (payload, sort_key) pair
     suitable for term_occurrences. Returns None when no parser
@@ -408,81 +543,16 @@ def _section_payload(citation_system: str, section: str) -> dict[str, Any] | Non
     """
 
     bekker_first = citation_system == "bekker"
-    candidates = ("bekker", "paragraph_local") if bekker_first else ("paragraph_local", "bekker")
-    for kind in candidates:
-        if kind == "bekker":
-            try:
-                payload = locations.parse_section("bekker", section)
-                sort_key = locations.format_sort_key("bekker", payload)
-            except locations.LocationError:
-                continue
-            return {"payload": payload, "sort_key": sort_key}
-        m = _PARAGRAPH_LOCAL_RE.match(section)
-        if m:
-            chapter = int(m.group(1))
-            paragraph = int(m.group(2))
-            return {
-                "payload": {
-                    "kind": "paragraph",
-                    "chapter": chapter,
-                    "paragraph": paragraph,
-                },
-                "sort_key": f"v0:paragraph:{chapter:04d}.{paragraph:04d}",
-            }
-
-    # Hegel-style (optional prefix + paragraph marker). Catches both
-    # `¶1` and `Vorrede, ¶1` / `A. Bewusstsein, ¶100`.
-    m = _HEGEL_SECTION_RE.match(section)
-    if m:
-        prefix = (m.group(1) or "").strip()
-        paragraph = int(m.group(2))
-        piece = m.group(3) or ""
-        payload = {"kind": "paragraph", "paragraph": paragraph}
-        if prefix:
-            payload["section"] = prefix
-        if piece:
-            payload["piece"] = piece
-        # Prefix string is sorted lexically and is roughly in document
-        # order for Hegel (Vorrede < Einleitung < A < B < C). Imperfect
-        # but the Q2 ordering query only needs reasonable monotonicity
-        # within a single work.
-        # A sibling sorts *inside* its own paragraph: the suffix is
-        # appended rather than folded into the number, so "00001" <
-        # "00001.note" < "00002" holds lexically and a plain ¶N keeps
-        # the exact key it had before #543. Numeric pieces are padded so
-        # ¶1.10 sorts after ¶1.2 rather than before it, and pieces sort
-        # ahead of notes because digits precede letters.
-        padded = f"{int(piece):03d}" if piece.isdigit() else piece
-        suffix = f".{padded}" if padded else ""
-        return {
-            "payload": payload,
-            "sort_key": f"v0:paragraph:{prefix}::{paragraph:05d}{suffix}",
-        }
-
-    try:
-        payload = locations.parse_section(citation_system, section)
-    except locations.LocationError:
-        # No parser matched. The ordinary, expected outcome for the
-        # 57,007 chunks whose citation_system has no locator grammar at
-        # all (`aquinas`, `augustine`, `diels_kranz`) -- silent by
-        # design, and counted by the caller.
-        return None
-    try:
-        # `format_sort_key` sat inside the block above until #556, where
-        # its failure was indistinguishable from "no parser matched".
-        # It is a different event: the section *did* parse, and the
-        # payload it produced is out of range -- a corpus defect, not an
-        # unsupported locator. It raises the same LocationError, from a
-        # function documented to return None, and the caller has no
-        # handler, so one malformed verse aborted the whole import.
-        sort_key = locations.format_sort_key(citation_system, payload)
-    except locations.LocationError as exc:
-        # Named, not merely counted: `occurrences_unparseable_locator`
-        # tells an operator how many, never which, and this class is
-        # rare enough to name every time (one chunk corpus-wide, #557).
-        print(f"glossary: skipping malformed locator {section!r}: {exc}")
-        return None
-    return {"payload": payload, "sort_key": sort_key}
+    local_parsers = (
+        (_bekker_payload, _paragraph_local_payload)
+        if bekker_first
+        else (_paragraph_local_payload, _bekker_payload)
+    )
+    for parse in (*local_parsers, _hegel_payload):
+        payload = parse(section)
+        if payload is not None:
+            return payload
+    return _declared_payload(citation_system, section)
 
 
 def _context_snippet(text: str, start: int, end: int, *, radius: int = 40) -> str:

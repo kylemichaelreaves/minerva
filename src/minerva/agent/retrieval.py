@@ -67,6 +67,35 @@ and the corpus passages are in {target_lang_name}.
 """
 
 
+def _json_object_text(raw: str) -> str | None:
+    # Sniff the JSON. LLM responses sometimes wrap JSON in ```json
+    # fences or include preamble despite the prompt; trim defensively.
+    raw = raw.strip()
+    if raw.startswith("```"):
+        raw = raw.strip("`")
+        if raw.lower().startswith("json"):
+            raw = raw[4:].lstrip()
+        raw = raw.rstrip("`").strip()
+    # Sometimes the model emits prose-then-JSON; grab the first {…}.
+    first_brace = raw.find("{")
+    last_brace = raw.rfind("}")
+    if first_brace == -1 or last_brace == -1 or last_brace < first_brace:
+        return None
+    return raw[first_brace : last_brace + 1]
+
+
+def _distinct_terms(terms: list, max_terms: int) -> list[str]:
+    out: list[str] = []
+    for t in terms:
+        if isinstance(t, str):
+            t = t.strip()
+            if t and t not in out:
+                out.append(t)
+        if len(out) >= max_terms:
+            break
+    return out
+
+
 def concept_expand(
     backend: llm.LLMBackend,
     query: str,
@@ -112,39 +141,20 @@ def concept_expand(
     except llm.LLMError:
         return []
 
-    # Sniff the JSON. LLM responses sometimes wrap JSON in ```json
-    # fences or include preamble despite the prompt; trim defensively.
-    raw = raw.strip()
-    if raw.startswith("```"):
-        raw = raw.strip("`")
-        if raw.lower().startswith("json"):
-            raw = raw[4:].lstrip()
-        raw = raw.rstrip("`").strip()
-    # Sometimes the model emits prose-then-JSON; grab the first {…}.
-    first_brace = raw.find("{")
-    last_brace = raw.rfind("}")
-    if first_brace == -1 or last_brace == -1 or last_brace < first_brace:
+    json_text = _json_object_text(raw)
+    if json_text is None:
         return []
-    raw = raw[first_brace : last_brace + 1]
 
     import json as _json
 
     try:
-        obj = _json.loads(raw)
+        obj = _json.loads(json_text)
     except _json.JSONDecodeError:
         return []
     terms = obj.get("terms") if isinstance(obj, dict) else None
     if not isinstance(terms, list):
         return []
-    out: list[str] = []
-    for t in terms:
-        if isinstance(t, str):
-            t = t.strip()
-            if t and t not in out:
-                out.append(t)
-        if len(out) >= max_terms:
-            break
-    return out
+    return _distinct_terms(terms, max_terms)
 
 
 def rewrite_query(

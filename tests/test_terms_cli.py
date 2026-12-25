@@ -296,6 +296,47 @@ def test_tag_match_miss_hints_at_transliteration(fresh_db, capsys):
     assert "beta-code" in err
 
 
+@pytest.mark.parametrize(
+    ("extra", "message"),
+    [
+        (["--locator", "nowhere"], "can't parse 'nowhere' as stephanus"),
+        (["--occurrence", "9"], "occurrence index 9 out of range (found 2 matches in chunk)"),
+        (["--chunk", "missing"], "no chunk with chunk_id='missing'"),
+        (["--term", "99"], "no term with id=99"),
+    ],
+)
+def test_tag_explains_what_it_could_not_resolve(fresh_db, capsys, extra, message):
+    add = ["terms", "add", "--db", str(fresh_db), "--form", "λόγος", "--lang", "grc"]
+    _run([*add, "--transliteration", "lo/gos", "--gloss", "x"], capsys)
+    tag = ["terms", "tag", "--db", str(fresh_db), "--term", "1", "--chunk", "chk-330a"]
+    rc, _, err = _run([*tag, *extra], capsys)
+    assert rc == 1
+    assert message in err
+
+
+@pytest.mark.parametrize(
+    ("section", "message"),
+    [
+        (None, "chunk has no `section` value"),
+        ("nowhere", "pass --locator <value> to override the chunk's section"),
+    ],
+)
+def test_tag_needs_a_locator_when_the_section_has_none(fresh_db, capsys, section, message):
+    conn = sqlite3.connect(fresh_db)
+    conn.execute("UPDATE chunks SET section = ?", (section,))
+    conn.commit()
+    add = ["terms", "add", "--db", str(fresh_db), "--form", "λόγος", "--lang", "grc"]
+    _run([*add, "--transliteration", "lo/gos", "--gloss", "x"], capsys)
+    tag = ["terms", "tag", "--db", str(fresh_db), "--term", "1", "--chunk", "chk-330a"]
+
+    rc, _, err = _run(tag, capsys)
+    assert rc == 1
+    assert message in err
+
+    rc, _, _ = _run([*tag, "--locator", "330b"], capsys)
+    assert rc == 0
+
+
 def test_tag_rejects_translation_chunk(fresh_db, capsys):
     """Occurrences anchor to source-language chunks. A chunk whose
     translation_id is set must be rejected at tag time."""
@@ -579,3 +620,15 @@ def test_suggest_locator_unknown_chunk_errors(fresh_db, capsys):
     )
     assert rc == 1
     assert "no chunk" in err
+
+
+def test_suggest_locator_aligns_from_a_translation_to_its_source(tmp_path, capsys):
+    db_path = tmp_path / "curator.sqlite"
+    _seed_db_with_sibling(db_path)
+    rc, out, _ = _run(
+        ["terms", "suggest-locator", "--db", str(db_path), "--chunk", "en-2"],
+        capsys,
+    )
+    assert rc == 0
+    assert "(source edition)" in out
+    assert "Einleitung, ¶2" in out

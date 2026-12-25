@@ -173,6 +173,37 @@ class LexicalMatch:
     coverage: float
 
 
+def _match_chunk(
+    chunk_id: str,
+    norm_text: str,
+    norm_phrase: str,
+    phrase_tokens: list[str],
+    *,
+    min_token_run: int,
+    min_coverage: float,
+) -> LexicalMatch | None:
+    """How strongly one chunk carries the phrase, or None below the bar."""
+
+    n = len(phrase_tokens)
+    # Containment counts only once the phrase is long enough to
+    # identify a verse. "in aeternum" is contained verbatim in every
+    # litany verse of Ps 135 and distinguishes none of them, so
+    # taking the first would reproduce the arbitrary binding this
+    # module exists to remove. FormulaicQuoteRule's own 15-char floor
+    # makes such phrases rare rather than impossible, and a wrong
+    # binding is the expensive failure here.
+    if n >= min_token_run and norm_phrase in norm_text:
+        return LexicalMatch(chunk_id=chunk_id, exact=True, run=n, coverage=1.0)
+    text_tokens = _tokens(norm_text)
+    run = _longest_common_run(phrase_tokens, text_tokens)
+    coverage = _subsequence_coverage(phrase_tokens, text_tokens) / n
+    anchored = run >= min_token_run and coverage >= min_coverage
+    near_total = coverage >= _NEAR_TOTAL_COVERAGE and run >= _NEAR_TOTAL_MIN_RUN
+    if not (anchored or near_total):
+        return None
+    return LexicalMatch(chunk_id=chunk_id, exact=False, run=run, coverage=coverage)
+
+
 def all_lexical_matches(
     phrase: str,
     candidates: Iterable[tuple[str, str]],
@@ -204,7 +235,6 @@ def all_lexical_matches(
     phrase_tokens = _tokens(norm_phrase)
     if not phrase_tokens:
         return []
-    n = len(phrase_tokens)
 
     best: LexicalMatch | None = None
     tied: list[LexicalMatch] = []
@@ -212,24 +242,16 @@ def all_lexical_matches(
         norm_text = normalize_latin(text)
         if not norm_text:
             continue
-        # Containment counts only once the phrase is long enough to
-        # identify a verse. "in aeternum" is contained verbatim in every
-        # litany verse of Ps 135 and distinguishes none of them, so
-        # taking the first would reproduce the arbitrary binding this
-        # module exists to remove. FormulaicQuoteRule's own 15-char floor
-        # makes such phrases rare rather than impossible, and a wrong
-        # binding is the expensive failure here.
-        if n >= min_token_run and norm_phrase in norm_text:
-            found = LexicalMatch(chunk_id=chunk_id, exact=True, run=n, coverage=1.0)
-        else:
-            text_tokens = _tokens(norm_text)
-            run = _longest_common_run(phrase_tokens, text_tokens)
-            coverage = _subsequence_coverage(phrase_tokens, text_tokens) / n
-            anchored = run >= min_token_run and coverage >= min_coverage
-            near_total = coverage >= _NEAR_TOTAL_COVERAGE and run >= _NEAR_TOTAL_MIN_RUN
-            if not (anchored or near_total):
-                continue
-            found = LexicalMatch(chunk_id=chunk_id, exact=False, run=run, coverage=coverage)
+        found = _match_chunk(
+            chunk_id,
+            norm_text,
+            norm_phrase,
+            phrase_tokens,
+            min_token_run=min_token_run,
+            min_coverage=min_coverage,
+        )
+        if found is None:
+            continue
         # Strongest wins. Equal strength is kept rather than discarded:
         # the string alone cannot choose between two verses that contain
         # the quotation identically, and pretending otherwise is what

@@ -3,10 +3,60 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 
 from ...refs import schema as refs_schema
 from ..terms._io import _open
+
+
+def _find_target_id(conn: sqlite3.Connection, target_id: int) -> int | None:
+    target = refs_schema.find_target_by_id(conn, target_id)
+    if target is None:
+        print(
+            f"error: no reference_targets row with id={target_id}; "
+            f"try `minerva refs targets` to find one",
+            file=sys.stderr,
+        )
+        return None
+    return target.id
+
+
+def _ensure_named_target(conn: sqlite3.Connection, raw: str) -> int | None:
+    # Parse "Author / Work".
+    if "/" not in raw:
+        print(
+            f"error: --target {raw!r} must be 'Author / Work'",
+            file=sys.stderr,
+        )
+        return None
+    author_part, _, work_part = raw.partition("/")
+    author = author_part.strip()
+    work = work_part.strip()
+    if not author or not work:
+        print(
+            f"error: --target {raw!r} must have non-empty author + work",
+            file=sys.stderr,
+        )
+        return None
+    target = refs_schema.ensure_target(
+        conn,
+        canonical_author=author,
+        canonical_work=work,
+    )
+    if target.in_corpus_work_id is not None:
+        print(
+            f"target: {target.canonical_author} / {target.canonical_work} "
+            f"(in-corpus, work_id={target.in_corpus_work_id})",
+            file=sys.stderr,
+        )
+    else:
+        print(
+            f"target: {target.canonical_author} / {target.canonical_work} "
+            f"(out-of-corpus)",
+            file=sys.stderr,
+        )
+    return target.id
 
 
 def cmd_refs_add(args: argparse.Namespace) -> int:
@@ -14,53 +64,12 @@ def cmd_refs_add(args: argparse.Namespace) -> int:
     conn.execute("PRAGMA foreign_keys = ON")
 
     # Resolve target — either by id or by "Author / Work" string.
-    target_id: int
     if args.target_id is not None:
-        target = refs_schema.find_target_by_id(conn, args.target_id)
-        if target is None:
-            print(
-                f"error: no reference_targets row with id={args.target_id}; "
-                f"try `minerva refs targets` to find one",
-                file=sys.stderr,
-            )
-            return 2
-        target_id = target.id
+        target_id = _find_target_id(conn, args.target_id)
     else:
-        # Parse "Author / Work".
-        raw = args.target
-        if "/" not in raw:
-            print(
-                f"error: --target {raw!r} must be 'Author / Work'",
-                file=sys.stderr,
-            )
-            return 2
-        author_part, _, work_part = raw.partition("/")
-        author = author_part.strip()
-        work = work_part.strip()
-        if not author or not work:
-            print(
-                f"error: --target {raw!r} must have non-empty author + work",
-                file=sys.stderr,
-            )
-            return 2
-        target = refs_schema.ensure_target(
-            conn,
-            canonical_author=author,
-            canonical_work=work,
-        )
-        target_id = target.id
-        if target.in_corpus_work_id is not None:
-            print(
-                f"target: {target.canonical_author} / {target.canonical_work} "
-                f"(in-corpus, work_id={target.in_corpus_work_id})",
-                file=sys.stderr,
-            )
-        else:
-            print(
-                f"target: {target.canonical_author} / {target.canonical_work} "
-                f"(out-of-corpus)",
-                file=sys.stderr,
-            )
+        target_id = _ensure_named_target(conn, args.target)
+    if target_id is None:
+        return 2
 
     # Parse the optional --source-span.
     span_start: int | None = None
