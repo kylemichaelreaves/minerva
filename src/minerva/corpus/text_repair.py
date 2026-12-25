@@ -39,7 +39,9 @@ def _repair_crossref_linebreaks(text: str) -> str:
     prev = None
     while prev != text:
         prev = text
-        text = _CROSSREF_OPENERS_RE.sub(lambda m: re.sub(r"\s*\n+\s*", " ", m.group(0)), text)
+        text = _CROSSREF_OPENERS_RE.sub(
+            lambda m: re.sub(r"(?<!\s)[^\S\n]*\n\s*", " ", m.group(0)), text
+        )
     return text
 
 
@@ -103,7 +105,7 @@ _CRAWL_CHROME_PREFIXES = (
 # paragraph in all 18 chunks carrying it (longest tail 162 chars), so this
 # cuts the note without cutting prose. Seventeen are nothing but the note and
 # so vanish; the eighteenth keeps its title line.
-_EDITION_NOTE_RE = re.compile(r"\s*Seitenzahlen verweisen auf:.*\Z", re.S)
+_EDITION_NOTE_RE = re.compile(r"Seitenzahlen verweisen auf:.*", re.S)
 
 
 def strip_source_chrome(text: str) -> str:

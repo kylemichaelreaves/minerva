@@ -74,7 +74,7 @@ _CARET_CEDILLA = [
     (re.compile(r"i\^"), "î"),
 ]
 
-_RE_CARET_TOKEN = re.compile(r"\S*\^\S*")
+_RE_CARET_TOKEN = re.compile(r"(?<!\S)[^\s^]*\^\S*")
 
 
 def clean_text(raw: str) -> tuple[str, int, int]:

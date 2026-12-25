@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 LABELS_RE = re.compile(
-    r"^\s*LITERAL\s*:\s*(.*?)\s*LITERARY\s*:\s*(.*?)\s*$",
+    r"^\s*LITERAL\s*:(.*?)LITERARY\s*:(.*)$",
     re.DOTALL | re.IGNORECASE,
 )
 

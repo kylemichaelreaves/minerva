@@ -238,7 +238,7 @@ def is_running_head(line: Line) -> bool:
     if len(tokens) <= 3 and all(_is_head_token(t) for t in tokens):
         # `ARB 19`, `24 ARC`, `PAG ITI`: the glossary's guide word and folio.
         return True
-    body = re.sub(r"(?:^\S*\d\S*\s+)|(?:\s+\S*\d\S*$)", "", line.text)
+    body = re.sub(r"^[^\s\d]*\d\S*\s+|(?<!\s)\s+[^\s\d]*\d\S*$", "", line.text)
     folded = _fold(body)
     return any(
         SequenceMatcher(None, folded, _fold(t)).ratio() >= _TITLE_MATCH for t in _HEAD_TITLES
@@ -351,7 +351,7 @@ def note_area_start(lines: list[Line]) -> int:
 _SHORT_LINE = 0.08
 #: A line this far in from the left margin starts one.
 _INDENT = 0.025
-_SENTENCE_END_RE = re.compile(r"[.?!:]\s*['\"’”»)]*\s*$")
+_SENTENCE_END_RE = re.compile(r"[.?!:]\s*['\"’”»)]*+\s*$")
 
 
 def page_items(lines: list[Line], notes_at: int) -> list[tuple[str, str]]:

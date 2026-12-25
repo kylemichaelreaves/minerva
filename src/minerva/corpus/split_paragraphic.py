@@ -415,7 +415,7 @@ def split_by_section(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
 # `perseus/download_babrius.py` at each Perry-index reference in the
 # Davies scan. The title is optional: 11 of the 131 fables have an
 # all-caps title the OCR mangled past recovery.
-_FABLE_RE = re.compile(r"(?m)^\s*\[Fable\s+(\d+)(?::\s*([^\]]*))?\]\s*$")
+_FABLE_RE = re.compile(r"(?m)^[^\S\n]*\[Fable\s+(\d+)(?::([^\]]*))?\][^\S\n]*$")
 
 
 def split_by_fable(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:

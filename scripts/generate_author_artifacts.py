@@ -118,7 +118,7 @@ def _dump_yaml(data: dict[str, Any], path: Path) -> None:
 def _parse_atlas_ts(path: Path) -> list[dict[str, Any]]:
     text = path.read_text(encoding="utf-8")
     m = re.search(
-        r"export const ATLAS_AUTHORS.*?=\s*\[(.*?)\];",
+        r"export const ATLAS_AUTHORS[^=]*=\s*\[(.*?)\];",
         text,
         re.DOTALL,
     )
@@ -246,7 +246,7 @@ def bootstrap_manifest() -> dict[str, Any]:
 def _comments_from_corpus_registry() -> dict[str, str]:
     text = CORPUS_REGISTRY.read_text(encoding="utf-8")
     out: dict[str, str] = {}
-    parts = re.split(r"CorpusEntry\(\s*\n\s*\"([^\"]+)\"", text)
+    parts = re.split(r"CorpusEntry\([^\S\n]*\n\s*\"([^\"]+)\"", text)
     for i in range(1, len(parts), 2):
         cid = parts[i]
         before = parts[i - 1]

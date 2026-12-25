@@ -62,14 +62,14 @@ _CHROME_LINE_PATTERNS = [
     #    Zurück zur Startseite Der 18. Brumaire des Louis Bonaparte"
     # The "Meistgelesen" suffix appears on some titles
     # (zur_kritik_pol_oekonomie.txt).
-    re.compile(r"^.+– Karl Marx ← Zurück zur Startseite .+$"),
+    re.compile(r"^.+?– Karl Marx ← Zurück zur Startseite ."),
     # Flattened TOC summary line. Every gutenberg.spiegel.de
     # chapter page repeats the full book TOC inline like:
     #   "Kapitel 1. Titelseite 2. Vorrede 3. I. Kapitel ..."
     # Pinned by the literal prefix "Kapitel 1. Titelseite ".
     re.compile(r"^Kapitel 1\. Titelseite .+$"),
     # Bibliographic banner: "Verlag: ... | Jahr: ... [| Übersetzer: ...]".
-    re.compile(r"^Verlag: .+\| Jahr: .+$"),
+    re.compile(r"^Verlag: .+?\| Jahr: ."),
     # Print/buy CTA banner.
     re.compile(
         r"^Wenn Sie das Buch lieber in der Hand halten möchten, "

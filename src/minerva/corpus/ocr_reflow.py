@@ -80,7 +80,7 @@ class OcrReflow:
 #: A line closes a sentence — and so may close a paragraph — when it ends
 #: in one of these. Same rule as `sources/hobbes_la`, plus the French
 #: closing guillemet.
-_SENTENCE_END_RE = re.compile(r"[.?!:]\s*['\"’”»)\]]*\s*$")
+_SENTENCE_END_RE = re.compile(r"[.?!:]\s*['\"’”»)\]]*+\s*$")
 
 #: A word divided at the right margin.
 _DIVIDED_RE = re.compile(r"\w-$")
@@ -159,7 +159,7 @@ _HEAD_MIN_LETTERS = 6
 #: capitals and numbers — `XXXIII, m (16); XXXVI, xv (24).`,
 #: `B. J., VI, VI, 2.` — and the first sweep dropped five such lines from
 #: *L'Antéchrist* as running heads. A roman numeral is not a word.
-_HEAD_WORD_RE = re.compile(r"(?![IVXLCDM]+\b)[^\W\d_]{4,}")
+_HEAD_WORD_RE = re.compile(r"(?<![^\W\d_])(?![IVXLCDM]+\b)[^\W\d_]{4,}")
 
 #: A chapter or book heading whose numeral the OCR read as digits —
 #: `CHAPITRE ÎI1` in *Histoire du peuple d'Israël* II — has the shape of
@@ -322,9 +322,9 @@ def opens_mangled_note(line: str) -> bool:
 #: `XII, / 84.`, `t. / 1. 1, p. 125`, `des inscr., / t. XXVI, 1re partie`,
 #: `Ann., 1. / 75. — La liberté`. A bare number after the marker, unless a
 #: word follows it (`5. 1 Sam., xiv`).
-_REFERENCE_TAIL_RE = re.compile(
-    r"^\S+(?: \.)?\s+(?:(?:\d+|[IVXLC]+)(?:er\b|re\b|\s*(?:[,.;§)]|$))|[—–-])"
-)
+_REFERENCE_TAIL_RE = re.compile(r"^\S+(?: \.)?\s+(?:\d+|[IVXLC]+)(?:er\b|re\b|\s*(?:[,.;§)]|$))")
+#: ...or a dash straight after it.
+_REFERENCE_DASH_RE = re.compile(r"^\S+(?: \.)?\s+[—–-]")
 
 
 def opens_next_note(line: str, previous: str, *, mangled: bool) -> bool:
@@ -338,7 +338,7 @@ def opens_next_note(line: str, previous: str, *, mangled: bool) -> bool:
     marked = bool(_NOTE_OPEN_RE.match(stripped))
     if not marked and not (mangled and opens_mangled_note(stripped)):
         return False
-    if _REFERENCE_TAIL_RE.match(stripped):
+    if _REFERENCE_TAIL_RE.match(stripped) or _REFERENCE_DASH_RE.match(stripped):
         return False
     if marked and stripped.startswith("("):
         return True
@@ -353,7 +353,7 @@ def is_signature(line: str) -> bool:
 # ── Carets ─────────────────────────────────────────────────────────
 
 #: A run of carets and the spaces around it.
-_CARET_RUN_RE = re.compile(r"[ \t]*\^+[ \t]*")
+_CARET_RUN_RE = re.compile(r"(?:(?<![ \t])[ \t]+)?\^+[ \t]*")
 
 
 def _caret_gap(match: re.Match[str]) -> str:
@@ -490,7 +490,7 @@ def _closes_sentence(line: str) -> bool:
 
 
 _WORD_RE = re.compile(r"[^\W\d_]+(?:-[^\W\d_]+)*")
-_LAST_PART_RE = re.compile(r"([^\W\d_]+)-$")
+_LAST_PART_RE = re.compile(r"(?<![^\W\d_])([^\W\d_]+)-$")
 _FIRST_PART_RE = re.compile(r"^([^\W\d_]+)")
 
 

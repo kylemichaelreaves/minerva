@@ -236,7 +236,7 @@ def _extract_english(raw: str) -> str:
         # canonical-line range; bare "[Page]" markers without a
         # range are useless noise downstream.
         if "MAXIMS OF THEOGNIS" in s:
-            m2 = re.search(r"(\d+)\s*[—\-]\s*(\d+)", s)
+            m2 = re.search(r"(?<!\d)(\d+)\s*[—\-]\s*(\d+)", s)
             if m2:
                 out_lines.append(f"\n[Lines {m2.group(1)}–{m2.group(2)}]\n")
             continue

@@ -86,7 +86,7 @@ _LIGATURE_SUBS: tuple[tuple[str, str], ...] = (
 _MAX_SUBSTITUTIONS = 2
 
 _WORD_RE = re.compile(r"[A-Za-zÀ-ÿ]{4,}")
-_CARET_TOKEN_RE = re.compile(r"\S*\^\S*")
+_CARET_TOKEN_RE = re.compile(r"(?<!\S)[^\s^]*\^\S*")
 
 
 def _load_vocab() -> set[str]:

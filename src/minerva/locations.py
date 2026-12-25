@@ -340,7 +340,7 @@ SORT_KEY_FORMATTERS: dict[str, Callable[[dict[str, Any]], str]] = {
 
 
 _STEPHANUS_SECTION_RE = re.compile(r"^\s*(\d+)\s*([a-e])\s*$")
-_BEKKER_SECTION_RE = re.compile(r"^\s*(\d+)\s*([ab])\s*(\d+)?\s*$")
+_BEKKER_SECTION_RE = re.compile(r"^\s*(\d+)\s*([ab])\s*(?:(\d+)\s*)?$")
 _KANT_AB_SECTION_RE = re.compile(r"^\s*([AB])\s*(\d+)\s*$")
 _SZ_MARGINAL_RE = re.compile(r"^\s*(?:SZ\s*)?(\d+)\s*$")
 _PARAGRAPH_RE = re.compile(r"^\s*([§¶])\s*(\d+)([a-z]?)\s*$")
@@ -354,7 +354,7 @@ _BCV_SECTION_RE = re.compile(r"^\s*([1-4]?[A-Za-z]+)\s+(\d+)\s*:\s*(\d+)([a-z]?)
 # parser tolerates both forms so the same regex works for chunk
 # metadata strings and inline rule matches.
 _SURAH_AYAH_SECTION_RE = re.compile(
-    r"^\s*(?:Q\s*|Quran\s*|Surah\s*)?(\d+)\s*:\s*(\d+)([a-z]?)\s*$",
+    r"^\s*(?:Q|Quran|Surah)?\s*+(\d+)\s*:\s*(\d+)([a-z]?)\s*$",
     re.IGNORECASE,
 )
 

@@ -41,7 +41,7 @@ _KANT_AB_COMBO_RE = re.compile(
 # Chapter heading with edition annotation: "Introduction <B>",
 # "Section II. On Time <B>", "Section III. ... <A>". The ``<a,b>``
 # variant (both editions) also exists.
-_KANT_AB_CHAPTER_RE = re.compile(r"^\s*(.{4,80})\s*<\s*([ABab])\s*(?:,\s*([ABab]))?\s*>\s*$")
+_KANT_AB_CHAPTER_RE = re.compile(r"^(.{4,80})<\s*([ABab])\s*(?:,\s*([ABab])\s*)?>\s*$")
 
 
 def _norm_ab_marker(letter: str, number: str) -> str:
