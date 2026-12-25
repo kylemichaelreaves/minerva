@@ -18,13 +18,74 @@ naming as ``list_cmd.py``.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 from contextlib import closing
+from dataclasses import dataclass
 from pathlib import Path
 
 from ...refs import schema as refs_schema
 from ...refs import spec as refs_spec
 from ..terms._io import _open
+
+
+@dataclass
+class _Tally:
+    parsed: int = 0
+    inserted: int = 0
+    skipped: int = 0
+    errors: int = 0
+
+
+def _expand_paths(raw_paths: list[str]) -> list[Path] | None:
+    """Every spec file named, or None after reporting why there are none."""
+
+    # Expand each input path: a directory becomes its *.yaml children.
+    spec_files: list[Path] = []
+    for raw in raw_paths:
+        p = Path(raw)
+        if not p.exists():
+            print(f"error: path does not exist: {p}", file=sys.stderr)
+            return None
+        if p.is_dir():
+            spec_files.extend(sorted(p.glob("*.yaml")))
+            spec_files.extend(sorted(p.glob("*.yml")))
+        else:
+            spec_files.append(p)
+
+    if not spec_files:
+        print("error: no YAML files found in the given paths", file=sys.stderr)
+        return None
+    return spec_files
+
+
+def _load_file(conn: sqlite3.Connection, path: Path, tally: _Tally, *, dry_run: bool) -> None:
+    try:
+        spec = refs_spec.load_spec(path)
+    except refs_spec.SpecError as exc:
+        print(f"parse error in {path}: {exc}", file=sys.stderr)
+        tally.errors += 1
+        return
+
+    print(f"\n{path} — {len(spec.references)} references")
+    for ref_idx, ref in enumerate(spec.references):
+        tally.parsed += 1
+        try:
+            inserted, row_id = _insert_one_reference(conn, ref, dry_run=dry_run)
+        except _LoadError as exc:
+            print(f"  references[{ref_idx}] error: {exc}", file=sys.stderr)
+            tally.errors += 1
+            continue
+
+        if not inserted:
+            tally.skipped += 1
+            continue
+        tally.inserted += 1
+        label = "would insert" if row_id is None else f"→ id={row_id}"
+        print(
+            f"  references[{ref_idx}] {label} "
+            f"({ref.target.author} / {ref.target.work}, type={ref.type})"
+        )
 
 
 def cmd_refs_load_spec(args: argparse.Namespace) -> int:
@@ -33,55 +94,13 @@ def cmd_refs_load_spec(args: argparse.Namespace) -> int:
     with closing(_open(args)) as conn:
         conn.execute("PRAGMA foreign_keys = ON")
 
-        # Expand each input path: a directory becomes its *.yaml children.
-        spec_files: list[Path] = []
-        for raw in args.paths:
-            p = Path(raw)
-            if not p.exists():
-                print(f"error: path does not exist: {p}", file=sys.stderr)
-                return 2
-            if p.is_dir():
-                spec_files.extend(sorted(p.glob("*.yaml")))
-                spec_files.extend(sorted(p.glob("*.yml")))
-            else:
-                spec_files.append(p)
-
-        if not spec_files:
-            print("error: no YAML files found in the given paths", file=sys.stderr)
+        spec_files = _expand_paths(args.paths)
+        if spec_files is None:
             return 2
 
-        total_parsed = 0
-        total_inserted = 0
-        total_skipped = 0
-        total_errors = 0
-
+        tally = _Tally()
         for path in spec_files:
-            try:
-                spec = refs_spec.load_spec(path)
-            except refs_spec.SpecError as exc:
-                print(f"parse error in {path}: {exc}", file=sys.stderr)
-                total_errors += 1
-                continue
-
-            print(f"\n{path} — {len(spec.references)} references")
-            for ref_idx, ref in enumerate(spec.references):
-                total_parsed += 1
-                try:
-                    inserted, row_id = _insert_one_reference(conn, ref, dry_run=args.dry_run)
-                except _LoadError as exc:
-                    print(f"  references[{ref_idx}] error: {exc}", file=sys.stderr)
-                    total_errors += 1
-                    continue
-
-                if not inserted:
-                    total_skipped += 1
-                    continue
-                total_inserted += 1
-                label = "would insert" if row_id is None else f"→ id={row_id}"
-                print(
-                    f"  references[{ref_idx}] {label} "
-                    f"({ref.target.author} / {ref.target.work}, type={ref.type})"
-                )
+            _load_file(conn, path, tally, dry_run=args.dry_run)
 
         if args.dry_run:
             # `ensure_target` may have created reference_targets rows while
@@ -89,16 +108,16 @@ def cmd_refs_load_spec(args: argparse.Namespace) -> int:
             # Roll back explicitly instead of relying on the connection
             # closing without a commit.
             conn.rollback()
-        elif total_inserted > 0:
+        elif tally.inserted > 0:
             conn.commit()
 
         mode = "dry-run" if args.dry_run else "committed"
         print(
-            f"\n{mode}: parsed={total_parsed}, inserted={total_inserted}, "
-            f"skipped={total_skipped}, errors={total_errors}",
+            f"\n{mode}: parsed={tally.parsed}, inserted={tally.inserted}, "
+            f"skipped={tally.skipped}, errors={tally.errors}",
             file=sys.stderr,
         )
-        return 0 if total_errors == 0 else 1
+        return 0 if tally.errors == 0 else 1
 
 
 class _LoadError(Exception):

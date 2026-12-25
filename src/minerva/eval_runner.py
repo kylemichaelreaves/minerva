@@ -108,6 +108,26 @@ def _hit_matches(
     return work_ok, sec_ok, book_ok
 
 
+def _score_hits(
+    hits: list[retrieve.Hit], expected_works: list[str], row: dict
+) -> tuple[bool, int | None, bool | None]:
+    """``(work_ok, rank, book_ok)`` for one gold row, ``rank`` being the
+    position of the first hit on an expected section, or None."""
+
+    expected_book = row.get("expected_book")
+    work_ok = False
+    book_ok: bool | None = None if expected_book is None else False
+    rank = None
+    for i, h in enumerate(hits, 1):
+        wk, sk, bk = _hit_matches(h, expected_works, row["expected_sections"], expected_book)
+        work_ok = work_ok or wk
+        if bk:
+            book_ok = True
+        if sk and rank is None:
+            rank = i
+    return work_ok, rank, book_ok
+
+
 def run(
     *,
     conn: sqlite3.Connection,
@@ -140,25 +160,12 @@ def run(
             embedder=embedder,
         )
         expected_book = row.get("expected_book")
-        work_ok = False
-        sec_ok = False
-        book_ok: bool | None = None if expected_book is None else False
-        rank = None
-        for i, h in enumerate(hits, 1):
-            wk, sk, bk = _hit_matches(h, aliases[idx], row["expected_sections"], expected_book)
-            work_ok = work_ok or wk
-            if bk:
-                book_ok = True
-            if sk and rank is None:
-                rank = i
-                sec_ok = True
-        if work_ok:
-            work_hits += 1
+        work_ok, rank, book_ok = _score_hits(hits, aliases[idx], row)
+        work_hits += work_ok
         if expected_book is not None:
             book_questions += 1
-            if book_ok:
-                book_hits += 1
-        if sec_ok:
+            book_hits += bool(book_ok)
+        if rank is not None:
             section_hits += 1
             mrr += 1.0 / rank
         per_question.append(
@@ -166,7 +173,7 @@ def run(
                 "id": row["id"],
                 "question": row["question"],
                 "work_ok": work_ok,
-                "section_ok": sec_ok,
+                "section_ok": rank is not None,
                 "book_ok": book_ok,
                 "rank": rank,
                 "top_hit": (retrieve.format_locator(hits[0].meta) if hits else None),

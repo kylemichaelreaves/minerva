@@ -109,3 +109,28 @@ def test_dry_run_after_real_run_reports_skips(populated_db, db_path: Path, tmp_p
     assert "inserted=0" in captured.err
     assert "skipped=2" in captured.err
     assert _counts(db_path) == (1, 2)
+
+
+def test_directories_are_expanded_and_a_bad_file_does_not_stop_the_rest(
+    populated_db, db_path: Path, tmp_path: Path, capsys
+):
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    (specs / "a.yaml").write_text("version: 2\nreferences: []\n", encoding="utf-8")
+    (specs / "b.yml").write_text(SPEC, encoding="utf-8")
+
+    assert cmd_refs_load_spec(_args(db_path, specs, dry_run=False)) == 1
+
+    err = capsys.readouterr().err
+    assert "parse error in" in err and "a.yaml" in err
+    assert "inserted=2" in err
+    assert _counts(db_path) == (1, 2)
+
+
+def test_paths_that_name_no_spec_file_exit_two(populated_db, db_path: Path, tmp_path: Path, capsys):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert cmd_refs_load_spec(_args(db_path, empty, dry_run=False)) == 2
+    assert "no YAML files found" in capsys.readouterr().err
+    assert cmd_refs_load_spec(_args(db_path, tmp_path / "gone", dry_run=False)) == 2
+    assert "path does not exist" in capsys.readouterr().err

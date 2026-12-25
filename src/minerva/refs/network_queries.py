@@ -119,6 +119,118 @@ _SOURCE_METHOD_BUCKETS: tuple[str, ...] = (
 )
 
 
+def _csv_values(query: dict[str, str], key: str) -> list[str]:
+    raw = (query.get(key) or "").strip()
+    return [s for s in (n.strip() for n in raw.split(",")) if s]
+
+
+def _slice_filters(query: dict[str, str]) -> tuple[str, list[Any]]:
+    from ..author_ordering import AUTHOR_ORDINAL
+
+    # Optional extra filters: comma-separated lists of source authors,
+    # corpus buckets, and source_methods. Every clause is opt-in — if
+    # the caller omits the param, the corresponding fragment is empty
+    # and the WHERE retains its existing shape.
+    extra_sql = ""
+    extra_params: list[Any] = []
+
+    names = _csv_values(query, "source_author")
+    if names:
+        extra_sql += (
+            f" AND {SOURCE_AUTHOR} IN ({','.join('?' * len(names))})"
+        )
+        extra_params.extend(names)
+
+    methods = _csv_values(query, "source_method")
+    if methods:
+        extra_sql += (
+            f" AND xr.source_method IN ({','.join('?' * len(methods))})"
+        )
+        extra_params.extend(methods)
+
+    buckets = set(_csv_values(query, "corpus"))
+    if buckets:
+        authors_in_buckets = [
+            a for a in AUTHOR_ORDINAL if _corpus_bucket(a) in buckets
+        ]
+        if not authors_in_buckets:
+            # Bucket name didn't match any author — return zero rows
+            # rather than dropping the filter silently.
+            authors_in_buckets = ["__no_such_author__"]
+        extra_sql += (
+            f" AND {SOURCE_AUTHOR} IN ({','.join('?' * len(authors_in_buckets))})"
+        )
+        extra_params.extend(authors_in_buckets)
+    return extra_sql, extra_params
+
+
+def _top_pairs_per_author(
+    pair_rows: list[tuple[str, str, int, bool]]
+) -> list[dict[str, Any]]:
+    # Top 5 per author (not 3) because some thinkers' canonical
+    # interlocutors don't crack their own top 3 by volume — Hegel's
+    # top 3 is Kant/Cicero/KJV, but Heraclitus (49) is #4 and is
+    # pedagogically central to the Logic. Top 5 catches the canonical
+    # lineage without exploding the arc.
+    _per_author_seen: dict[str, int] = {}
+    top_pairs_per_author: list[dict[str, Any]] = []
+    for s, t, n, isc in pair_rows:
+        if isc:
+            continue
+        if _per_author_seen.get(s, 0) >= 5:
+            continue
+        _per_author_seen[s] = _per_author_seen.get(s, 0) + 1
+        top_pairs_per_author.append(
+            {"src": s, "tgt": t, "n": n, "intra_scrip": isc}
+        )
+    return top_pairs_per_author
+
+
+def _heat_counts(scrip_rows: list[Any]) -> dict[tuple[str, str], int]:
+    """Citations per (source author, book label), over the tracked books."""
+
+    book_labels = {
+        alias: label
+        for _section, books in _BIBLE_SECTIONS
+        for label, aliases in books
+        for alias in aliases
+    }
+    heat_counts: dict[tuple[str, str], int] = {}
+    for src_a, book, n in scrip_rows:
+        label = book_labels.get(book)
+        if label is None:
+            continue
+        key = (src_a, label)
+        heat_counts[key] = heat_counts.get(key, 0) + int(n)
+    return heat_counts
+
+
+def _verification_payload(verif_rows: list[Any]) -> list[dict[str, Any]]:
+    verif_totals: dict[str, int] = {}
+    verif_breakdown: dict[str, dict[str, int]] = {}
+    for src_a, method, n in verif_rows:
+        bucket = method if method in _SOURCE_METHOD_BUCKETS else "other"
+        verif_totals[src_a] = verif_totals.get(src_a, 0) + int(n)
+        verif_breakdown.setdefault(src_a, {})
+        verif_breakdown[src_a][bucket] = (
+            verif_breakdown[src_a].get(bucket, 0) + int(n)
+        )
+    top_verif = sorted(
+        verif_totals.items(), key=lambda kv: kv[1], reverse=True
+    )[:10]
+    return [
+        {
+            "author": a,
+            "total": total,
+            "parts": {
+                m: verif_breakdown[a].get(m, 0) for m in _SOURCE_METHOD_BUCKETS
+            },
+            "other": verif_breakdown[a].get("other", 0),
+        }
+        for a, total in top_verif
+    ]
+
+
 def network_summary(
     conn: sqlite3.Connection,
     query: dict[str, str],
@@ -145,46 +257,7 @@ def network_summary(
     statuses, min_conf = parse_filters(query)
     status_sql, status_params = status_clause(statuses, min_conf)
 
-    # Optional extra filters: comma-separated lists of source authors,
-    # corpus buckets, and source_methods. Every clause is opt-in — if
-    # the caller omits the param, the corresponding fragment is empty
-    # and the WHERE retains its existing shape.
-    extra_sql = ""
-    extra_params: list[Any] = []
-
-    raw_source_authors = (query.get("source_author") or "").strip()
-    if raw_source_authors:
-        names = [s for s in (n.strip() for n in raw_source_authors.split(",")) if s]
-        if names:
-            extra_sql += (
-                f" AND {SOURCE_AUTHOR} IN ({','.join('?' * len(names))})"
-            )
-            extra_params.extend(names)
-
-    raw_methods = (query.get("source_method") or "").strip()
-    if raw_methods:
-        methods = [m for m in (s.strip() for s in raw_methods.split(",")) if m]
-        if methods:
-            extra_sql += (
-                f" AND xr.source_method IN ({','.join('?' * len(methods))})"
-            )
-            extra_params.extend(methods)
-
-    raw_corpora = (query.get("corpus") or "").strip()
-    if raw_corpora:
-        buckets = {b for b in (s.strip() for s in raw_corpora.split(",")) if b}
-        if buckets:
-            authors_in_buckets = [
-                a for a in AUTHOR_ORDINAL if _corpus_bucket(a) in buckets
-            ]
-            if not authors_in_buckets:
-                # Bucket name didn't match any author — return zero rows
-                # rather than dropping the filter silently.
-                authors_in_buckets = ["__no_such_author__"]
-            extra_sql += (
-                f" AND {SOURCE_AUTHOR} IN ({','.join('?' * len(authors_in_buckets))})"
-            )
-            extra_params.extend(authors_in_buckets)
+    extra_sql, extra_params = _slice_filters(query)
 
     # 1. Author × author counts (source → target).
     rows = conn.execute(
@@ -265,22 +338,7 @@ def network_summary(
         for s, t, n, isc in pair_rows
         if not isc
     ][:50]
-    # Top 5 per author (not 3) because some thinkers' canonical
-    # interlocutors don't crack their own top 3 by volume — Hegel's
-    # top 3 is Kant/Cicero/KJV, but Heraclitus (49) is #4 and is
-    # pedagogically central to the Logic. Top 5 catches the canonical
-    # lineage without exploding the arc.
-    _per_author_seen: dict[str, int] = {}
-    top_pairs_per_author: list[dict[str, Any]] = []
-    for s, t, n, isc in pair_rows:
-        if isc:
-            continue
-        if _per_author_seen.get(s, 0) >= 5:
-            continue
-        _per_author_seen[s] = _per_author_seen.get(s, 0) + 1
-        top_pairs_per_author.append(
-            {"src": s, "tgt": t, "n": n, "intra_scrip": isc}
-        )
+    top_pairs_per_author = _top_pairs_per_author(pair_rows)
 
     # 3. Scripture heatmap: per (source_author, target_work)
     # counts where target_work is a biblical book the heatmap
@@ -291,11 +349,6 @@ def network_summary(
         if _corpus_bucket(a) in ("med", "em", "mod")
         and AUTHOR_ORDINAL.get(a, 9999) >= 600
     ]
-    book_aliases: dict[str, tuple[str, str]] = {}  # canonical_work → (label, section)
-    for section_name, books in _BIBLE_SECTIONS:
-        for label, aliases in books:
-            for alias in aliases:
-                book_aliases[alias] = (label, section_name)
     heat_counts: dict[tuple[str, str], int] = {}
     if scrip_authors:
         # Two book sources, coalesced: ``rt.canonical_work`` (from rule-pass
@@ -327,13 +380,7 @@ def network_summary(
             """,
             (*status_params, *scrip_authors, *extra_params),
         ).fetchall()
-        for src_a, book, n in scrip_rows:
-            alias = book_aliases.get(book)
-            if alias is None:
-                continue
-            label, _section = alias
-            key = (src_a, label)
-            heat_counts[key] = heat_counts.get(key, 0) + int(n)
+        heat_counts = _heat_counts(scrip_rows)
 
     heatmap_payload = {
         "authors": scrip_authors,
@@ -367,29 +414,7 @@ def network_summary(
         """,
         (*status_params, *extra_params),
     ).fetchall()
-    verif_totals: dict[str, int] = {}
-    verif_breakdown: dict[str, dict[str, int]] = {}
-    for src_a, method, n in verif_rows:
-        bucket = method if method in _SOURCE_METHOD_BUCKETS else "other"
-        verif_totals[src_a] = verif_totals.get(src_a, 0) + int(n)
-        verif_breakdown.setdefault(src_a, {})
-        verif_breakdown[src_a][bucket] = (
-            verif_breakdown[src_a].get(bucket, 0) + int(n)
-        )
-    top_verif = sorted(
-        verif_totals.items(), key=lambda kv: kv[1], reverse=True
-    )[:10]
-    verification_payload = [
-        {
-            "author": a,
-            "total": total,
-            "parts": {
-                m: verif_breakdown[a].get(m, 0) for m in _SOURCE_METHOD_BUCKETS
-            },
-            "other": verif_breakdown[a].get("other", 0),
-        }
-        for a, total in top_verif
-    ]
+    verification_payload = _verification_payload(verif_rows)
 
     # 5. Top-cited works. Joins the source-side editions/works so the
     # corpus / source_method / source_author filters apply here too —

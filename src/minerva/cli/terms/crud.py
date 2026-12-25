@@ -37,19 +37,58 @@ def cmd_terms_list(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     return 0
 
 
-@_with_db
-def cmd_terms_show(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+def _find_term(conn: sqlite3.Connection, args: argparse.Namespace) -> sqlite3.Row | None:
     if args.term_id_or_form.isdigit():
-        term = conn.execute(
+        return conn.execute(
             "SELECT * FROM terms WHERE id = ?", (int(args.term_id_or_form),)
         ).fetchone()
-    else:
-        sql = "SELECT * FROM terms WHERE source_form = ?"
-        params: list[Any] = [args.term_id_or_form]
-        if args.lang:
-            sql += " AND source_language = ?"
-            params.append(args.lang)
-        term = conn.execute(sql, params).fetchone()
+    sql = "SELECT * FROM terms WHERE source_form = ?"
+    params: list[Any] = [args.term_id_or_form]
+    if args.lang:
+        sql += " AND source_language = ?"
+        params.append(args.lang)
+    return conn.execute(sql, params).fetchone()
+
+
+def _show_renderings(conn: sqlite3.Connection, term_id: int) -> None:
+    print("renderings:")
+    rends = conn.execute(
+        "SELECT r.default_rendering, r.translator_note, "
+        "       tr.translator_name, tr.year, tr.language "
+        "FROM term_renderings r "
+        "JOIN translations tr ON tr.id = r.translation_id "
+        "WHERE r.term_id = ? "
+        "ORDER BY tr.translator_name, tr.year",
+        (term_id,),
+    ).fetchall()
+    if not rends:
+        print("  (none)")
+    for r in rends:
+        label = f"{r['translator_name']} ({r['year']}) → {r['language']}"
+        print(f"  {label}: {r['default_rendering']}")
+
+
+def _show_occurrences(conn: sqlite3.Connection, term_id: int) -> None:
+    # Occurrence count by edition.
+    print("occurrences by edition:")
+    occ = conn.execute(
+        "SELECT e.name, e.language, COUNT(o.id) AS n "
+        "FROM term_occurrences o "
+        "JOIN editions e ON e.id = o.edition_id "
+        "WHERE o.term_id = ? "
+        "GROUP BY e.id "
+        "ORDER BY n DESC",
+        (term_id,),
+    ).fetchall()
+    if not occ:
+        print("  (none)")
+    for r in occ:
+        print(f"  {r['name']} ({r['language']}): {r['n']}")
+
+
+@_with_db
+def cmd_terms_show(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
+    term = _find_term(conn, args)
     if term is None:
         print(f"no term matches {args.term_id_or_form!r}", file=sys.stderr)
         return 1
@@ -65,41 +104,10 @@ def cmd_terms_show(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     print("description:")
     for line in (term["long_description"] or "").splitlines():
         print(f"  {line}")
-    # Renderings
     print()
-    print("renderings:")
-    rends = conn.execute(
-        "SELECT r.default_rendering, r.translator_note, "
-        "       tr.translator_name, tr.year, tr.language "
-        "FROM term_renderings r "
-        "JOIN translations tr ON tr.id = r.translation_id "
-        "WHERE r.term_id = ? "
-        "ORDER BY tr.translator_name, tr.year",
-        (term["id"],),
-    ).fetchall()
-    if not rends:
-        print("  (none)")
-    else:
-        for r in rends:
-            label = f"{r['translator_name']} ({r['year']}) → {r['language']}"
-            print(f"  {label}: {r['default_rendering']}")
-    # Occurrence count by edition.
+    _show_renderings(conn, term["id"])
     print()
-    print("occurrences by edition:")
-    occ = conn.execute(
-        "SELECT e.name, e.language, COUNT(o.id) AS n "
-        "FROM term_occurrences o "
-        "JOIN editions e ON e.id = o.edition_id "
-        "WHERE o.term_id = ? "
-        "GROUP BY e.id "
-        "ORDER BY n DESC",
-        (term["id"],),
-    ).fetchall()
-    if not occ:
-        print("  (none)")
-    else:
-        for r in occ:
-            print(f"  {r['name']} ({r['language']}): {r['n']}")
+    _show_occurrences(conn, term["id"])
     return 0
 
 

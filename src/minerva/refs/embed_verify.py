@@ -38,8 +38,9 @@ PASS B — :func:`find_cross_author_allusions`
 from __future__ import annotations
 
 import sqlite3
+from collections import Counter
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -278,6 +279,208 @@ def _load_embedding_for_chunk(conn: sqlite3.Connection, chunk_id: str) -> np.nda
 # ──────────────────────────────────────────────────────────────────
 
 
+def _quoted_rows(
+    conn: sqlite3.Connection, source_author: str | None, target_author: str | None
+) -> list[sqlite3.Row]:
+    # Pull the candidate rows. JOIN to chunks for the target text +
+    # to reference_targets for the in-corpus link. Filter to rows
+    # the rules wrote (rule_strong / rule_weak / rule+embed-pending);
+    # leave manual/approved/rejected alone.
+    clauses = [
+        "xr.quoted_phrase IS NOT NULL",
+        "xr.curator_status = 'auto'",
+        # Only rows the *rules* stamped. Must be an exact set, NOT
+        # ``LIKE 'rule_%'`` — the SQLite ``_`` wildcard matches a single
+        # char, so ``'rule_%'`` also matches ``'rule+embed'`` and
+        # ``'rule+embed+llm'`` and would re-process already-verified
+        # rows (overwriting the ``+llm`` provenance and re-billing
+        # llm-verify). See issue #43.
+        "xr.source_method IN ('rule_weak', 'rule_strong')",
+        NOT_HUMAN_CURATED,
+    ]
+    params: list[object] = []
+    if source_author is not None:
+        clauses.append("src_work.author = ?")
+        params.append(source_author)
+    if target_author is not None:
+        clauses.append("rt.canonical_author = ?")
+        params.append(target_author)
+    where = " AND ".join(clauses)
+
+    return conn.execute(
+        f"SELECT xr.id, xr.quoted_phrase, xr.target_id, xr.target_chunk_id, "
+        f"       xr.confidence, "
+        f"       rt.in_corpus_work_id, rt.canonical_author "
+        f"FROM cross_references xr "
+        f"JOIN reference_targets rt ON rt.id = xr.target_id "
+        f"JOIN chunks c ON c.chunk_id = xr.source_chunk_id "
+        f"LEFT JOIN editions e ON e.id = c.edition_id "
+        f"LEFT JOIN translations t ON t.id = c.translation_id "
+        f"LEFT JOIN works src_work "
+        f"       ON src_work.id = COALESCE(e.work_id, t.work_id) "
+        f"WHERE {where}",
+        params,
+    ).fetchall()
+
+
+@dataclass
+class _QuoteVerifier:
+    """Settles one quoted-phrase row at a time. Each method reports its
+    verdict as the :class:`VerifyStats` counters the row adds to."""
+
+    conn: sqlite3.Connection
+    promote_threshold: float
+    reject_threshold: float
+    # Cache target chunk-matrix per (target_author, work_id) so we
+    # don't reload the same matrix for sibling rows.
+    matrices: dict[int, np.ndarray] = field(default_factory=dict)
+    # Same idea for the work's chunk texts, which the lexical binder
+    # scans. Sibling rows share a work almost always (the whole
+    # quoted-Psalm population is one work), so this loads once.
+    work_texts: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
+
+    def verify(self, row: sqlite3.Row, phrase_vec: np.ndarray) -> tuple[str, ...]:
+        target_chunk_id = row[3]
+        in_corpus_work_id = row[5]
+
+        # Pick the comparison surface.
+        if target_chunk_id is not None:
+            # Specific chunk targeted — compare phrase to that chunk.
+            target_vec = _load_embedding_for_chunk(self.conn, target_chunk_id)
+            if target_vec is None:
+                return ("skipped_no_embedding",)
+            return self._apply_score(row, float(phrase_vec @ target_vec))
+        if in_corpus_work_id is None:
+            # Out-of-corpus target — nothing to compare against.
+            return ("skipped_no_target",)
+
+        # Work-level target. Try to LOCATE the quotation in the work
+        # before asking cosine to guess at it.
+        #
+        # These rows come from FormulaicQuoteRule, which fires on
+        # "in Psalmo: <verse text>." — an exact quotation with the
+        # chapter:verse omitted. Cosine over five words of liturgical
+        # Latin picks the wrong verse about a third of the time,
+        # because the litany Psalms act as an attractor for any short
+        # devotional phrase (issue #269): "omnia in sapientia
+        # fecisti" is Ps 103:24 and went to Ps 135:7. A quotation is
+        # a string, so match it as one; see refs/quote_match.py.
+        tied = quote_match.all_lexical_matches(
+            row[1], _work_texts(self.conn, in_corpus_work_id, self.work_texts)
+        )
+        if tied:
+            self._bind(row[0], phrase_vec, tied)
+            return ("promoted", "bound_lexically")
+
+        # Not locatable. Fall through to cosine for the promote /
+        # reject decision, but do NOT let it pin a verse — a NULL
+        # target is visibly unresolved, a wrong one reads as
+        # verified.
+        target_matrix = self._work_matrix(in_corpus_work_id)
+        if target_matrix.size == 0:
+            return ("skipped_no_embedding",)
+        scores = target_matrix @ phrase_vec
+        return self._apply_score(row, float(scores.max()))
+
+    def _bind(
+        self, xr_id: int, phrase_vec: np.ndarray, tied: list[quote_match.LexicalMatch]
+    ) -> None:
+        """Pin the row to the verse the quotation was located in."""
+
+        # More than one verse can carry the quotation word for
+        # word — Ps 113:12 and Ps 134:15 do. The string has
+        # nothing left to say at that point, so cosine settles it
+        # among those verses only (issue #276).
+        lex, runners_up, by_cosine = _adjudicate_tie(self.conn, phrase_vec, tied)
+        note = _lexical_note(lex)
+        if runners_up:
+            note += _tie_note(self.conn, runners_up, by_cosine=by_cosine)
+        # Locating the phrase in a specific verse is near
+        # definitional — much stronger evidence than any cosine
+        # score, so it does not go through the threshold ladder.
+        self.conn.execute(
+            "UPDATE cross_references "
+            "SET confidence = ?, "
+            "    source_method = 'rule+embed', "
+            "    target_chunk_id = ?, "
+            "    curator_note = ?, "
+            "    curated_by = 'embed', "
+            "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+            "WHERE id = ?",
+            (
+                0.98 if lex.exact else 0.90,
+                lex.chunk_id,
+                note,
+                xr_id,
+            ),
+        )
+
+    def _work_matrix(self, work_id: int) -> np.ndarray:
+        cached = self.matrices.get(work_id)
+        if cached is None:
+            w_rows = self.conn.execute(
+                "SELECT emb.chunk_id, emb.vector "
+                "FROM embeddings emb "
+                "JOIN chunks c ON c.chunk_id = emb.chunk_id "
+                "JOIN editions e ON e.id = c.edition_id "
+                "WHERE e.work_id = ?",
+                (work_id,),
+            ).fetchall()
+            if w_rows:
+                cached = np.stack([store.blob_to_vector(r[1]) for r in w_rows])
+            else:
+                cached = np.zeros((0, 0), dtype=np.float32)
+            self.matrices[work_id] = cached
+        return cached
+
+    def _apply_score(self, row: sqlite3.Row, score: float) -> tuple[str, ...]:
+        if score >= self.promote_threshold:
+            return self._promote(row, score)
+        if score < self.reject_threshold:
+            self.conn.execute(
+                "UPDATE cross_references "
+                "SET curator_status = 'rejected', "
+                "    source_method = 'rule+embed', "
+                "    curated_by = 'embed', "
+                "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+                "WHERE id = ?",
+                (row[0],),
+            )
+            return ("rejected",)
+        # else: mid-range — leave for LLM verifier in Phase 4.
+        return ()
+
+    def _promote(self, row: sqlite3.Row, score: float) -> tuple[str, ...]:
+        xr_id = row[0]
+        # Promote: bump confidence + tag with rule+embed. Clamp to
+        # [0, 1] — float32 matmul can produce 1.0000001 etc.
+        new_conf = max(row[4], 0.85, max(0.0, min(1.0, score)))
+        if row[3] is None:
+            # The quotation could not be located lexically, so cosine does
+            # not get to pin a chunk either (issue #269).
+            # Verified as a reference to the work; which chunk stays
+            # unresolved on purpose.
+            self.conn.execute(
+                "UPDATE cross_references "
+                "SET confidence = ?, source_method = 'rule+embed', "
+                "    curator_note = ?, "
+                "    curated_by = 'embed', "
+                "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+                "WHERE id = ?",
+                (new_conf, _UNLOCATED_NOTE, xr_id),
+            )
+            return ("promoted", "promoted_unbound")
+        self.conn.execute(
+            "UPDATE cross_references "
+            "SET confidence = ?, source_method = 'rule+embed', "
+            "    curated_by = 'embed', "
+            "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
+            "WHERE id = ?",
+            (new_conf, xr_id),
+        )
+        return ("promoted",)
+
+
 def verify_quoted_references(
     conn: sqlite3.Connection,
     embedder: embed_mod.Embedder,
@@ -304,53 +507,7 @@ def verify_quoted_references(
     skipped — embedding can't override a curator decision.
     """
 
-    # Pull the candidate rows. JOIN to chunks for the target text +
-    # to reference_targets for the in-corpus link. Filter to rows
-    # the rules wrote (rule_strong / rule_weak / rule+embed-pending);
-    # leave manual/approved/rejected alone.
-    clauses = [
-        "xr.quoted_phrase IS NOT NULL",
-        "xr.curator_status = 'auto'",
-        # Only rows the *rules* stamped. Must be an exact set, NOT
-        # ``LIKE 'rule_%'`` — the SQLite ``_`` wildcard matches a single
-        # char, so ``'rule_%'`` also matches ``'rule+embed'`` and
-        # ``'rule+embed+llm'`` and would re-process already-verified
-        # rows (overwriting the ``+llm`` provenance and re-billing
-        # llm-verify). See issue #43.
-        "xr.source_method IN ('rule_weak', 'rule_strong')",
-        NOT_HUMAN_CURATED,
-    ]
-    params: list[object] = []
-    if source_author is not None:
-        clauses.append("src_work.author = ?")
-        params.append(source_author)
-    if target_author is not None:
-        clauses.append("rt.canonical_author = ?")
-        params.append(target_author)
-    where = " AND ".join(clauses)
-
-    rows = conn.execute(
-        f"SELECT xr.id, xr.quoted_phrase, xr.target_id, xr.target_chunk_id, "
-        f"       xr.confidence, "
-        f"       rt.in_corpus_work_id, rt.canonical_author "
-        f"FROM cross_references xr "
-        f"JOIN reference_targets rt ON rt.id = xr.target_id "
-        f"JOIN chunks c ON c.chunk_id = xr.source_chunk_id "
-        f"LEFT JOIN editions e ON e.id = c.edition_id "
-        f"LEFT JOIN translations t ON t.id = c.translation_id "
-        f"LEFT JOIN works src_work "
-        f"       ON src_work.id = COALESCE(e.work_id, t.work_id) "
-        f"WHERE {where}",
-        params,
-    ).fetchall()
-
-    n_examined = 0
-    n_promoted = 0
-    n_rejected = 0
-    n_skipped_no_target = 0
-    n_skipped_no_embedding = 0
-    n_bound_lexically = 0
-    n_promoted_unbound = 0
+    rows = _quoted_rows(conn, source_author, target_author)
 
     # Encode all phrases at once for batched-throughput. Bookkeeping
     # arrays line up by index with `rows`.
@@ -359,182 +516,14 @@ def verify_quoted_references(
     phrases = [r[1] for r in rows]
     phrase_vecs = embedder.encode(phrases)
 
-    # Cache target chunk-matrix per (target_author, work_id) so we
-    # don't reload the same matrix for sibling rows.
-    target_matrix_cache: dict[int, tuple[list[str], np.ndarray]] = {}
-    # Same idea for the work's chunk texts, which the lexical binder
-    # scans. Sibling rows share a work almost always (the whole
-    # quoted-Psalm population is one work), so this loads once.
-    work_text_cache: dict[int, list[tuple[str, str]]] = {}
-
+    verifier = _QuoteVerifier(conn, promote_threshold, reject_threshold)
+    tally: Counter[str] = Counter()
     for i, row in enumerate(rows):
-        xr_id = row[0]
-        target_chunk_id = row[3]
-        in_corpus_work_id = row[5]
-        n_examined += 1
-        # Cosine may pin a chunk only when it is the sole signal we have.
-        # The work-level branch clears this when the quotation could not
-        # be located lexically (issue #269).
-        may_bind_chunk = True
-
-        # Pick the comparison surface.
-        if target_chunk_id is not None:
-            # Specific chunk targeted — compare phrase to that chunk.
-            target_vec = _load_embedding_for_chunk(conn, target_chunk_id)
-            if target_vec is None:
-                n_skipped_no_embedding += 1
-                continue
-            score = float(phrase_vecs[i] @ target_vec)
-            best_chunk_id = target_chunk_id
-        elif in_corpus_work_id is not None:
-            # Work-level target. Try to LOCATE the quotation in the work
-            # before asking cosine to guess at it.
-            #
-            # These rows come from FormulaicQuoteRule, which fires on
-            # "in Psalmo: <verse text>." — an exact quotation with the
-            # chapter:verse omitted. Cosine over five words of liturgical
-            # Latin picks the wrong verse about a third of the time,
-            # because the litany Psalms act as an attractor for any short
-            # devotional phrase (issue #269): "omnia in sapientia
-            # fecisti" is Ps 103:24 and went to Ps 135:7. A quotation is
-            # a string, so match it as one; see refs/quote_match.py.
-            tied = quote_match.all_lexical_matches(
-                phrases[i], _work_texts(conn, in_corpus_work_id, work_text_cache)
-            )
-            if tied:
-                # More than one verse can carry the quotation word for
-                # word — Ps 113:12 and Ps 134:15 do. The string has
-                # nothing left to say at that point, so cosine settles it
-                # among those verses only (issue #276).
-                lex, runners_up, by_cosine = _adjudicate_tie(conn, phrase_vecs[i], tied)
-                note = _lexical_note(lex)
-                if runners_up:
-                    note += _tie_note(conn, runners_up, by_cosine=by_cosine)
-                # Locating the phrase in a specific verse is near
-                # definitional — much stronger evidence than any cosine
-                # score, so it does not go through the threshold ladder.
-                conn.execute(
-                    "UPDATE cross_references "
-                    "SET confidence = ?, "
-                    "    source_method = 'rule+embed', "
-                    "    target_chunk_id = ?, "
-                    "    curator_note = ?, "
-                    "    curated_by = 'embed', "
-                    "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                    "WHERE id = ?",
-                    (
-                        0.98 if lex.exact else 0.90,
-                        lex.chunk_id,
-                        note,
-                        xr_id,
-                    ),
-                )
-                n_promoted += 1
-                n_bound_lexically += 1
-                continue
-
-            # Not locatable. Fall through to cosine for the promote /
-            # reject decision, but do NOT let it pin a verse — a NULL
-            # target is visibly unresolved, a wrong one reads as
-            # verified.
-            may_bind_chunk = False
-            cached = target_matrix_cache.get(in_corpus_work_id)
-            if cached is None:
-                w_rows = conn.execute(
-                    "SELECT emb.chunk_id, emb.vector "
-                    "FROM embeddings emb "
-                    "JOIN chunks c ON c.chunk_id = emb.chunk_id "
-                    "JOIN editions e ON e.id = c.edition_id "
-                    "WHERE e.work_id = ?",
-                    (in_corpus_work_id,),
-                ).fetchall()
-                if not w_rows:
-                    target_matrix_cache[in_corpus_work_id] = (
-                        [],
-                        np.zeros((0, 0), dtype=np.float32),
-                    )
-                else:
-                    cids = [r[0] for r in w_rows]
-                    mat = np.stack([store.blob_to_vector(r[1]) for r in w_rows])
-                    target_matrix_cache[in_corpus_work_id] = (cids, mat)
-                cached = target_matrix_cache[in_corpus_work_id]
-            target_ids, target_matrix = cached
-            if target_matrix.size == 0:
-                n_skipped_no_embedding += 1
-                continue
-            scores = target_matrix @ phrase_vecs[i]
-            best_idx = int(np.argmax(scores))
-            score = float(scores[best_idx])
-            best_chunk_id = target_ids[best_idx]
-        else:
-            # Out-of-corpus target — nothing to compare against.
-            n_skipped_no_target += 1
-            continue
-
-        if score >= promote_threshold:
-            # Promote: bump confidence + tag with rule+embed; pin to the
-            # best-matching chunk if not already attached. Clamp to
-            # [0, 1] — float32 matmul can produce 1.0000001 etc.
-            new_conf = max(row[4], 0.85, max(0.0, min(1.0, score)))
-            if target_chunk_id is None and not may_bind_chunk:
-                # Verified as a reference to the work; which chunk stays
-                # unresolved on purpose.
-                conn.execute(
-                    "UPDATE cross_references "
-                    "SET confidence = ?, source_method = 'rule+embed', "
-                    "    curator_note = ?, "
-                    "    curated_by = 'embed', "
-                    "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                    "WHERE id = ?",
-                    (new_conf, _UNLOCATED_NOTE, xr_id),
-                )
-                # n_promoted is incremented once for the whole block below.
-                n_promoted_unbound += 1
-            elif target_chunk_id is None:
-                conn.execute(
-                    "UPDATE cross_references "
-                    "SET confidence = ?, "
-                    "    source_method = 'rule+embed', "
-                    "    target_chunk_id = ?, "
-                    "    curated_by = 'embed', "
-                    "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                    "WHERE id = ?",
-                    (new_conf, best_chunk_id, xr_id),
-                )
-            else:
-                conn.execute(
-                    "UPDATE cross_references "
-                    "SET confidence = ?, source_method = 'rule+embed', "
-                    "    curated_by = 'embed', "
-                    "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                    "WHERE id = ?",
-                    (new_conf, xr_id),
-                )
-            n_promoted += 1
-        elif score < reject_threshold:
-            conn.execute(
-                "UPDATE cross_references "
-                "SET curator_status = 'rejected', "
-                "    source_method = 'rule+embed', "
-                "    curated_by = 'embed', "
-                "    curated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') "
-                "WHERE id = ?",
-                (xr_id,),
-            )
-            n_rejected += 1
-        # else: mid-range — leave for LLM verifier in Phase 4.
+        tally.update(verifier.verify(row, phrase_vecs[i]))
 
     conn.commit()
 
-    return VerifyStats(
-        examined=n_examined,
-        promoted=n_promoted,
-        rejected=n_rejected,
-        skipped_no_target=n_skipped_no_target,
-        skipped_no_embedding=n_skipped_no_embedding,
-        bound_lexically=n_bound_lexically,
-        promoted_unbound=n_promoted_unbound,
-    )
+    return VerifyStats(examined=len(rows), **tally)
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -627,6 +616,88 @@ DEFAULT_ALLUSION_PAIRS: tuple[tuple[str, str], ...] = (
 DEFAULT_MIN_CHUNK_CHARS = 80
 
 
+def _targets_above(row_scores: np.ndarray, k: int, min_cosine: float) -> np.ndarray:
+    # The slice [:k] from argpartition is unsorted; that's fine —
+    # we only care about the rows that clear the threshold.
+    top_idx = np.argpartition(-row_scores, k - 1)[:k]
+    # Filter to those that clear the threshold.
+    top_idx = top_idx[row_scores[top_idx] >= min_cosine]
+    # Sort the survivors for nicer report ordering.
+    return top_idx[np.argsort(-row_scores[top_idx])]
+
+
+def _allusion_candidate(
+    src_id: str, target_author: str, tgt_chunk_id: str, raw_score: float
+) -> refs_rules.Candidate:
+    # Clamp to [0, 1]. Cosine of two L2-normalized
+    # vectors is in [-1, 1] mathematically, but float32
+    # matmul can produce 1.0000001 etc.; without the
+    # clamp the cross_references.confidence CHECK fires.
+    # Negative scores can't reach this branch (we filtered
+    # by min_cosine >= 0.85 above), but clamp the lower
+    # bound too for safety.
+    score = float(max(0.0, min(1.0, raw_score)))
+    # Build a Candidate and let `insert_candidate` handle
+    # target resolution + dedup. The target_work is left
+    # as the catch-all "*" so the auto row attaches to the
+    # author-level reference_targets row; a future locator-
+    # extracting rule can refine the work later.
+    # Pin ``target_chunk_id`` on the Candidate itself so the
+    # dedup key in ``insert_candidate`` treats each of the
+    # top-k target chunks as distinct — otherwise every match
+    # for one source chunk collapses to a single row (#44).
+    # It also lets the reader's "Open in reader →" resolve.
+    return refs_rules.Candidate(
+        source_chunk_id=src_id,
+        source_span_start=None,
+        source_span_end=None,
+        source_form_snapshot=None,
+        target_author=target_author,
+        target_work="",
+        target_locator=None,
+        reference_type="alludes",
+        confidence=score,
+        source_method="embed_only",
+        quoted_phrase=None,
+        target_chunk_id=tgt_chunk_id,
+        note=(f"embedding cosine {score:.3f} against {target_author} chunk {tgt_chunk_id[:10]}…"),
+    )
+
+
+def _sweep_pair(
+    conn: sqlite3.Connection,
+    target_author: str,
+    source: tuple[list[str], np.ndarray],
+    target: tuple[list[str], np.ndarray],
+    *,
+    min_cosine: float,
+    top_k: int,
+) -> tuple[int, int]:
+    """Emit one pair's candidates. Returns ``(emitted, inserted)``."""
+
+    src_ids, src_mat = source
+    tgt_ids, tgt_mat = target
+    # Full cosine matrix. Both src and tgt are L2-normalized so
+    # the dot product is cosine. Memory: src*tgt floats — for the
+    # largest pair (Hegel 11k × Plato 17k) that's ~700 MB float32.
+    # Use float32 explicitly to keep peak under 1 GB.
+    scores = src_mat.astype(np.float32) @ tgt_mat.astype(np.float32).T
+
+    # Find target chunk ids by source. For each source row, take
+    # the top-k columns by score; emit those that clear
+    # min_cosine. Using argpartition for O(N log K) per row.
+    k = min(top_k, scores.shape[1])
+    n_emitted = 0
+    n_inserted = 0
+    for i, src_id in enumerate(src_ids):
+        for j in _targets_above(scores[i], k, min_cosine):
+            cand = _allusion_candidate(src_id, target_author, tgt_ids[j], scores[i][j])
+            n_emitted += 1
+            if refs_rules.insert_candidate(conn, cand) is not None:
+                n_inserted += 1
+    return n_emitted, n_inserted
+
+
 def find_cross_author_allusions(
     conn: sqlite3.Connection,
     *,
@@ -677,71 +748,17 @@ def find_cross_author_allusions(
                 f"  [pair] {source_author} ({len(src_ids)}) → {target_author} ({len(tgt_ids)}) ..."
             )
 
-        # Full cosine matrix. Both src and tgt are L2-normalized so
-        # the dot product is cosine. Memory: src*tgt floats — for the
-        # largest pair (Hegel 11k × Plato 17k) that's ~700 MB float32.
-        # Use float32 explicitly to keep peak under 1 GB.
-        scores = src_mat.astype(np.float32) @ tgt_mat.astype(np.float32).T
-
-        # Find target chunk ids by source. For each source row, take
-        # the top-k columns by score; emit those that clear
-        # min_cosine. Using argpartition for O(N log K) per row.
-        k = min(top_k, scores.shape[1])
-        # The slice [:k] from argpartition is unsorted; that's fine —
-        # we only care about the rows that clear the threshold.
-        for i, src_id in enumerate(src_ids):
-            row_scores = scores[i]
-            top_idx = np.argpartition(-row_scores, k - 1)[:k]
-            # Filter to those that clear the threshold.
-            top_idx = top_idx[row_scores[top_idx] >= min_cosine]
-            if top_idx.size == 0:
-                continue
-            # Sort the survivors for nicer report ordering.
-            top_idx = top_idx[np.argsort(-row_scores[top_idx])]
-            for j in top_idx:
-                tgt_chunk_id = tgt_ids[j]
-                # Clamp to [0, 1]. Cosine of two L2-normalized
-                # vectors is in [-1, 1] mathematically, but float32
-                # matmul can produce 1.0000001 etc.; without the
-                # clamp the cross_references.confidence CHECK fires.
-                # Negative scores can't reach this branch (we filtered
-                # by min_cosine >= 0.85 above), but clamp the lower
-                # bound too for safety.
-                score = float(max(0.0, min(1.0, row_scores[j])))
-                n_emitted += 1
-                # Build a Candidate and let `insert_candidate` handle
-                # target resolution + dedup. The target_work is left
-                # as the catch-all "*" so the auto row attaches to the
-                # author-level reference_targets row; a future locator-
-                # extracting rule can refine the work later.
-                # Pin ``target_chunk_id`` on the Candidate itself so the
-                # dedup key in ``insert_candidate`` treats each of the
-                # top-k target chunks as distinct — otherwise every match
-                # for one source chunk collapses to a single row (#44).
-                # It also lets the reader's "Open in reader →" resolve.
-                cand = refs_rules.Candidate(
-                    source_chunk_id=src_id,
-                    source_span_start=None,
-                    source_span_end=None,
-                    source_form_snapshot=None,
-                    target_author=target_author,
-                    target_work="",
-                    target_locator=None,
-                    reference_type="alludes",
-                    confidence=score,
-                    source_method="embed_only",
-                    quoted_phrase=None,
-                    target_chunk_id=tgt_chunk_id,
-                    note=(
-                        f"embedding cosine {score:.3f} against "
-                        f"{target_author} chunk {tgt_chunk_id[:10]}…"
-                    ),
-                )
-                new_id = refs_rules.insert_candidate(conn, cand)
-                if new_id is None:
-                    n_skipped += 1
-                    continue
-                n_inserted += 1
+        emitted, inserted = _sweep_pair(
+            conn,
+            target_author,
+            (src_ids, src_mat),
+            (tgt_ids, tgt_mat),
+            min_cosine=min_cosine,
+            top_k=top_k,
+        )
+        n_emitted += emitted
+        n_inserted += inserted
+        n_skipped += emitted - inserted
 
         # Commit per-pair so a long run doesn't hold a huge implicit
         # transaction. Each pair adds at most ~top_k × #source rows.

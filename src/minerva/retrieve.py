@@ -490,6 +490,46 @@ def _cap_apparatus(
     return selected[:top_k]
 
 
+def _fuse(
+    bm25_n: dict[str, float],
+    vec_n: dict[str, float],
+    *,
+    bm25_weight: float,
+    vector_weight: float,
+) -> dict[str, float]:
+    if not vec_n:
+        return bm25_n
+    ids = set(bm25_n) | set(vec_n)
+    return {
+        cid: bm25_weight * bm25_n.get(cid, 0.0) + vector_weight * vec_n.get(cid, 0.0) for cid in ids
+    }
+
+
+def _apparatus_last(conn: sqlite3.Connection, forced: list[str]) -> list[str]:
+    # Represent the rare term with the author's own words where any
+    # exist. A term is often rare *because* only a footnote uses it,
+    # and those still get one seat — but three notes about a variant
+    # reading are not worth three of six slots.
+    forced_apparatus = _apparatus_ids(conn, forced)
+    return [c for c in forced if c not in forced_apparatus] + [
+        c for c in forced if c in forced_apparatus
+    ][:1]
+
+
+def _with_neighbor_text(meta: dict, neighbor_ids: list[str], metas: dict[str, sqlite3.Row]) -> dict:
+    """``meta`` with its text widened to its neighbors', when any has text."""
+
+    parts: list[str] = []
+    for nid in neighbor_ids:
+        row = metas.get(nid)
+        if row is not None and row["text"]:
+            parts.append(row["text"])
+    if parts:
+        meta = dict(meta)
+        meta["text"] = "\n\n".join(parts)
+    return meta
+
+
 def search(
     conn: sqlite3.Connection,
     query: str,
@@ -566,14 +606,7 @@ def search(
     bm25_n = _normalize_scores(bm25_raw)
     vec_n = _normalize_scores(vec_raw)
 
-    if vec_n:
-        ids = set(bm25_n) | set(vec_n)
-        fused = {
-            cid: bm25_weight * bm25_n.get(cid, 0.0) + vector_weight * vec_n.get(cid, 0.0)
-            for cid in ids
-        }
-    else:
-        fused = bm25_n
+    fused = _fuse(bm25_n, vec_n, bm25_weight=bm25_weight, vector_weight=vector_weight)
 
     ordered = _rank_ids(fused, fused)
     if not ordered:
@@ -594,14 +627,7 @@ def search(
     )
     forced = [cid for cid in reserved if cid not in selected]
     if forced:
-        # Represent the rare term with the author's own words where any
-        # exist. A term is often rare *because* only a footnote uses it,
-        # and those still get one seat — but three notes about a variant
-        # reading are not worth three of six slots.
-        forced_apparatus = _apparatus_ids(conn, forced)
-        forced = [c for c in forced if c not in forced_apparatus] + [
-            c for c in forced if c in forced_apparatus
-        ][:1]
+        forced = _apparatus_last(conn, forced)
         keep = selected[: max(0, top_k - len(forced))]
         selected = _rank_ids({*keep, *forced}, fused)[:top_k]
     # The apparatus share is the last word. Applied before the reserved
@@ -619,13 +645,7 @@ def search(
     # One neighbor query per hit, reused for the text assembly below
     # (this used to hit `neighbor_ids` a second time per hit).
     neighbors = {cid: store.neighbor_ids(conn, cid, window=expand_neighbors) for cid in base_ids}
-    expanded_ids: list[str] = []
-    seen: set[str] = set()
-    for cid in base_ids:
-        for nid in neighbors[cid]:
-            if nid not in seen:
-                seen.add(nid)
-                expanded_ids.append(nid)
+    expanded_ids = list(dict.fromkeys(nid for cid in base_ids for nid in neighbors[cid]))
 
     metas = store.fetch_chunks(conn, expanded_ids)
     out: list[Hit] = []
@@ -635,14 +655,7 @@ def search(
             continue
         meta = store.to_meta_dict(meta_row)
         if expand_neighbors > 0:
-            parts: list[str] = []
-            for nid in neighbors[cid]:
-                row = metas.get(nid)
-                if row is not None and row["text"]:
-                    parts.append(row["text"])
-            if parts:
-                meta = dict(meta)
-                meta["text"] = "\n\n".join(parts)
+            meta = _with_neighbor_text(meta, neighbors[cid], metas)
         out.append(
             Hit(
                 chunk_id=cid,
@@ -669,6 +682,17 @@ def _apparatus_author(meta: dict) -> str | None:
     return None if credit == UNIDENTIFIED_EDITOR else credit
 
 
+def _work_and_section(meta: dict) -> str:
+    work = meta.get("work") or ""
+    section = meta.get("section")
+    loc_bits = [b for b in (work, section) if b]
+    return " ".join(loc_bits) if loc_bits else "(unknown)"
+
+
+def _credited(citation: str, who: str | None) -> str:
+    return citation + (f" ({who})" if who else "")
+
+
 def format_locator(meta: dict) -> str:
     """Compose a human citation like `Plato, Republic 514a (Bk 7)`.
 
@@ -679,13 +703,8 @@ def format_locator(meta: dict) -> str:
 
     block_type = meta.get("block_type")
     if block_type in _APPARATUS_TYPES:
-        work = meta.get("work") or ""
-        section = meta.get("section")
-        loc_bits = [b for b in (work, section) if b]
-        loc = " ".join(loc_bits) if loc_bits else "(unknown)"
         label = _APPARATUS_LABEL.get(block_type, "editorial")
-        who = _apparatus_author(meta)
-        return f"{loc} — {label}" + (f" ({who})" if who else "")
+        return _credited(f"{_work_and_section(meta)} — {label}", _apparatus_author(meta))
 
     if block_type == "objection":
         # A dialectical voice by ANOTHER author hosted in the work —
@@ -694,12 +713,7 @@ def format_locator(meta: dict) -> str:
         # author: "Objections et Réponses Obj. III, ¶ 3 — objection
         # (Hobbes)". Unlike note/cast, these stay fully retrievable —
         # they're substantive philosophy, not editorial apparatus.
-        work = meta.get("work") or ""
-        section = meta.get("section")
-        loc_bits = [b for b in (work, section) if b]
-        loc = " ".join(loc_bits) if loc_bits else "(unknown)"
-        who = meta.get("speaker")
-        return f"{loc} — objection" + (f" ({who})" if who else "")
+        return _credited(f"{_work_and_section(meta)} — objection", meta.get("speaker"))
 
     bits: list[str] = []
     author = meta.get("author") or ""

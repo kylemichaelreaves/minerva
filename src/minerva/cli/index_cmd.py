@@ -30,6 +30,35 @@ from ._shared import (
 )
 
 
+def _incremental_misuse(
+    args: argparse.Namespace, incremental: bool, scope: frozenset[str]
+) -> str | None:
+    """Why this flag combination can't run, or None when it can."""
+
+    if not incremental:
+        return None
+    if not scope:
+        return (
+            "index --incremental needs a scope: pass --corpora a,b OR "
+            "--from-ingest-only after a prior `minerva ingest --only X`."
+        )
+    if args.reset:
+        return (
+            "index --incremental is incompatible with --reset (the whole "
+            "point of incremental is to NOT wipe the DB)."
+        )
+    return None
+
+
+def _timing_mode(args: argparse.Namespace, incremental: bool) -> str:
+    # Three shapes that differ by an order of magnitude (#658): a full
+    # rebuild, a corpus-scoped rebuild, and an insert into the existing
+    # DB with neither flag.
+    if args.reset:
+        return "reset"
+    return "incremental" if incremental else "append"
+
+
 def cmd_index(args: argparse.Namespace) -> int:
     # Resolve the corpus scope for incremental mode. --from-ingest-only
     # reads the most recent `minerva ingest --only X` invocation from
@@ -45,19 +74,9 @@ def cmd_index(args: argparse.Namespace) -> int:
         or getattr(args, "corpora", "")
         or getattr(args, "from_ingest_only", False)
     )
-    if incremental and not scope:
-        print(
-            "index --incremental needs a scope: pass --corpora a,b OR "
-            "--from-ingest-only after a prior `minerva ingest --only X`.",
-            file=sys.stderr,
-        )
-        return 2
-    if incremental and args.reset:
-        print(
-            "index --incremental is incompatible with --reset (the whole "
-            "point of incremental is to NOT wipe the DB).",
-            file=sys.stderr,
-        )
+    misuse = _incremental_misuse(args, incremental, scope)
+    if misuse:
+        print(misuse, file=sys.stderr)
         return 2
 
     # Pre-index safeguard: re-ingest rebuilds chunks/editions/works/
@@ -163,14 +182,7 @@ def cmd_index(args: argparse.Namespace) -> int:
                 file=sys.stderr,
             )
             print(f"timing: index  {fmt_elapsed(overall.elapsed)}", file=sys.stderr)
-        # Three shapes that differ by an order of magnitude (#658): a full
-        # rebuild, a corpus-scoped rebuild, and an insert into the existing
-        # DB with neither flag.
-        if args.reset:
-            mode = "reset"
-        else:
-            mode = "incremental" if incremental else "append"
-        record_timing(args.db, "index", overall.elapsed, mode=mode)
+        record_timing(args.db, "index", overall.elapsed, mode=_timing_mode(args, incremental))
         return 0
 
 

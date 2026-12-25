@@ -698,6 +698,162 @@ def _select_rows(
     return rows, checkpoint_key
 
 
+def _cap_rows(rows: list[sqlite3.Row], max_rows: int | None, *, verbose: bool) -> list[sqlite3.Row]:
+    if max_rows is None or len(rows) <= max_rows:
+        return rows
+    if verbose:
+        print(f"  {len(rows)} eligible, capped to {max_rows} by --max-rows", flush=True)
+    return rows[:max_rows]
+
+
+def _budget_note(max_llm_calls: int, unprocessed: int) -> str:
+    return (
+        f"[budget] reached --max-llm-calls={max_llm_calls}; "
+        f"{unprocessed} rows unprocessed "
+        f"(re-run will resume from id > last_seen)"
+    )
+
+
+@dataclass
+class _Judging:
+    """One run's judge calls: what they may cost, how failures are retried,
+    and the running totals."""
+
+    conn: sqlite3.Connection
+    backend: llm_mod.LLMBackend
+    max_llm_calls: int
+    max_backend_retries: int
+    backend_retry_backoff: float
+    sleep_between_calls: float
+    verbose: bool
+
+    examined: int = 0
+    promoted: int = 0
+    rejected: int = 0
+    calls: int = 0
+    parse_errors: int = 0
+    backend_errors: int = 0
+    missing: int = 0
+    lost: int = 0
+    # Earliest row id in a batch that failed LLM/parse. Checkpoint must
+    # never advance to or past this id — otherwise a later successful
+    # batch would make --resume skip the failed rows forever.
+    first_failed_id: int | None = None
+
+    def judge_batch(self, batch: list[dict[str, Any]], batch_no: int) -> int:
+        """Judge ``batch``, retrying as needed. Returns how many of its rows
+        were deferred because the budget ran out, 0 when it did not."""
+
+        # Work list for this batch, processed depth-first: a unit whose
+        # response won't parse is replaced at the front of the queue by
+        # its two halves, so [a,b,c,d] retries as [a,b] then [c,d] and
+        # a failing [a,b] retries as [a] then [b] (#270). The int is the
+        # count of *backend* retries already spent on that unit, which is
+        # a separate budget from the halving above (#272) — halves start
+        # a fresh one because they are a different payload.
+        pending: list[tuple[list[dict[str, Any]], int]] = [(batch, 0)]
+        while pending:
+            if self.calls >= self.max_llm_calls:
+                # Budget ran out mid-retry. Hold this unit and whatever
+                # is queued behind it: the checkpoint guard below keeps
+                # them reachable by a `--resume` run, so they are
+                # deferred rather than lost.
+                for held, _ in pending:
+                    self.first_failed_id = _hold_back(self.first_failed_id, held)
+                return sum(len(held) for held, _ in pending)
+            unit, attempt = pending.pop(0)
+            pending[:0] = self._judge_unit(unit, attempt, batch_no)
+        return 0
+
+    def _judge_unit(
+        self, unit: list[dict[str, Any]], attempt: int, batch_no: int
+    ) -> list[tuple[list[dict[str, Any]], int]]:
+        """Spend one call on ``unit``. Returns the units to try next."""
+
+        retries: list[tuple[list[dict[str, Any]], int]] = []
+        try:
+            verdicts, failure = _ask_judge(self.backend, unit)
+        except llm_mod.LLMError as exc:
+            # A backend error says nothing about the payload, so
+            # halving it would not change the outcome — unlike a
+            # parse failure, the same unit is re-sent unchanged after
+            # a widening pause (#272).
+            self.calls += 1
+            self.backend_errors += 1
+            if attempt < self.max_backend_retries:
+                self._pause_before_resend(unit, attempt, batch_no, exc)
+                return [(unit, attempt + 1)]
+            # Out of retries: give the unit up, exactly as before.
+            self._give_up(unit, f"batch {batch_no}: {exc}")
+        else:
+            self.calls += 1
+            if verdicts is None:
+                retries = self._split_unparsed(unit, batch_no, failure)
+            else:
+                self._record(unit, verdicts)
+        if self.sleep_between_calls:
+            time.sleep(self.sleep_between_calls)
+        return retries
+
+    def _pause_before_resend(
+        self, unit: list[dict[str, Any]], attempt: int, batch_no: int, exc: llm_mod.LLMError
+    ) -> None:
+        if self.verbose:
+            print(
+                f"\n  [backend_error] batch {batch_no} "
+                f"({len(unit)} row(s)), attempt {attempt + 1} of "
+                f"{self.max_backend_retries + 1}: {exc}",
+                flush=True,
+            )
+        if self.backend_retry_backoff:
+            time.sleep(self.backend_retry_backoff * (2**attempt))
+
+    def _split_unparsed(
+        self, unit: list[dict[str, Any]], batch_no: int, failure: str
+    ) -> list[tuple[list[dict[str, Any]], int]]:
+        """The two halves of a unit whose reply won't parse; none for a
+        single row, which is given up on."""
+
+        self.parse_errors += 1
+        if self.verbose:
+            print(
+                f"\n  [parse_error] batch {batch_no} ({len(unit)} row(s)): {failure}",
+                flush=True,
+            )
+        if len(unit) > 1:
+            mid = len(unit) // 2
+            return [(unit[:mid], 0), (unit[mid:], 0)]
+        self._give_up(unit, f"batch {batch_no}: unparseable response")
+        return []
+
+    def _give_up(self, unit: list[dict[str, Any]], reason: str) -> None:
+        self.lost += len(unit)
+        self.first_failed_id = _hold_back(self.first_failed_id, unit)
+        _report_lost(reason, unit)
+
+    def _record(self, unit: list[dict[str, Any]], verdicts: list[dict[str, Any]]) -> None:
+        promoted, rejected, missing = _apply_verdicts(self.conn, unit, verdicts, self.backend.model)
+        self.examined += len(unit)
+        self.promoted += promoted
+        self.rejected += rejected
+        self.missing += missing
+
+    def persist(self, batch: list[dict[str, Any]], checkpoint_key: str) -> None:
+        # Persist this batch's verdicts. The commit is unconditional:
+        # how durable the verdicts are and how far `--resume` may skip
+        # are separate questions, and tying them together meant one
+        # failed batch left every *later* batch uncommitted — the CLI
+        # never commits after the run, so the tail was rolled back at
+        # process exit.
+        #
+        # Only the checkpoint is held back. It records the last row id
+        # a follow-up `--resume` may skip past, so it must never reach
+        # a row an earlier failure left unexamined.
+        if self.first_failed_id is None or batch[-1]["id"] < self.first_failed_id:
+            _write_checkpoint(self.conn, batch[-1]["id"], checkpoint_key)
+        self.conn.commit()
+
+
 def verify_rows_with_llm(
     conn: sqlite3.Connection,
     backend: llm_mod.LLMBackend,
@@ -792,10 +948,7 @@ def verify_rows_with_llm(
     if not rows:
         return LLMVerifyStats()
 
-    if max_rows is not None and len(rows) > max_rows:
-        if verbose:
-            print(f"  {len(rows)} eligible, capped to {max_rows} by --max-rows", flush=True)
-        rows = rows[:max_rows]
+    rows = _cap_rows(rows, max_rows, verbose=verbose)
 
     if verbose:
         print(
@@ -805,16 +958,15 @@ def verify_rows_with_llm(
             flush=True,
         )
 
-    n_examined = 0
-    n_promoted = 0
-    n_rejected = 0
-    n_unchanged = 0
-    n_calls = 0
-    n_parse_errors = 0
-    n_backend_errors = 0
-    n_missing = 0
-    n_lost = 0
-
+    run = _Judging(
+        conn=conn,
+        backend=backend,
+        max_llm_calls=max_llm_calls,
+        max_backend_retries=max_backend_retries,
+        backend_retry_backoff=backend_retry_backoff,
+        sleep_between_calls=sleep_between_calls,
+        verbose=verbose,
+    )
     # Materialize rows into a list-of-dicts so we can slice into
     # batches without holding the sqlite cursor open across calls.
     row_dicts = [dict(r) for r in rows]
@@ -825,150 +977,38 @@ def verify_rows_with_llm(
     n_calls_target = min(max_llm_calls, n_batches_total)
     progress = _ProgressBar(total=n_calls_target, label="llm-verify")
 
-    # Earliest row id in a batch that failed LLM/parse. Checkpoint must
-    # never advance to or past this id — otherwise a later successful
-    # batch would make --resume skip the failed rows forever.
-    first_failed_id: int | None = None
-
     for batch_start in range(0, len(row_dicts), batch_size):
-        if n_calls >= max_llm_calls:
-            progress.close(
-                final_note=(
-                    f"[budget] reached --max-llm-calls={max_llm_calls}; "
-                    f"{len(row_dicts) - batch_start} rows unprocessed "
-                    f"(re-run will resume from id > last_seen)"
-                )
-            )
+        if run.calls >= max_llm_calls:
+            progress.close(final_note=_budget_note(max_llm_calls, len(row_dicts) - batch_start))
             break
 
         batch = row_dicts[batch_start : batch_start + batch_size]
-        batch_no = batch_start // batch_size
-
-        # Work list for this batch, processed depth-first: a unit whose
-        # response won't parse is replaced at the front of the queue by
-        # its two halves, so [a,b,c,d] retries as [a,b] then [c,d] and
-        # a failing [a,b] retries as [a] then [b] (#270). The int is the
-        # count of *backend* retries already spent on that unit, which is
-        # a separate budget from the halving above (#272) — halves start
-        # a fresh one because they are a different payload.
-        pending: list[tuple[list[dict[str, Any]], int]] = [(batch, 0)]
-        out_of_budget = False
-        n_deferred = 0
-
-        while pending:
-            unit, attempt = pending.pop(0)
-
-            if n_calls >= max_llm_calls:
-                # Budget ran out mid-retry. Hold this unit and whatever
-                # is queued behind it: the checkpoint guard below keeps
-                # them reachable by a `--resume` run, so they are
-                # deferred rather than lost.
-                for held in (unit, *(queued for queued, _ in pending)):
-                    first_failed_id = _hold_back(first_failed_id, held)
-                    n_deferred += len(held)
-                out_of_budget = True
-                break
-
-            try:
-                verdicts, failure = _ask_judge(backend, unit)
-            except llm_mod.LLMError as exc:
-                # A backend error says nothing about the payload, so
-                # halving it would not change the outcome — unlike a
-                # parse failure, the same unit is re-sent unchanged after
-                # a widening pause (#272).
-                n_calls += 1
-                n_backend_errors += 1
-                if attempt < max_backend_retries:
-                    if verbose:
-                        print(
-                            f"\n  [backend_error] batch {batch_no} "
-                            f"({len(unit)} row(s)), attempt {attempt + 1} of "
-                            f"{max_backend_retries + 1}: {exc}",
-                            flush=True,
-                        )
-                    pending.insert(0, (unit, attempt + 1))
-                    if backend_retry_backoff:
-                        time.sleep(backend_retry_backoff * (2**attempt))
-                    continue
-                # Out of retries: give the unit up, exactly as before.
-                n_lost += len(unit)
-                first_failed_id = _hold_back(first_failed_id, unit)
-                _report_lost(f"batch {batch_no}: {exc}", unit)
-                if sleep_between_calls:
-                    time.sleep(sleep_between_calls)
-                continue
-
-            n_calls += 1
-            if verdicts is None:
-                n_parse_errors += 1
-                if verbose:
-                    print(
-                        f"\n  [parse_error] batch {batch_no} ({len(unit)} row(s)): {failure}",
-                        flush=True,
-                    )
-                if len(unit) > 1:
-                    mid = len(unit) // 2
-                    pending[:0] = [(unit[:mid], 0), (unit[mid:], 0)]
-                else:
-                    n_lost += 1
-                    first_failed_id = _hold_back(first_failed_id, unit)
-                    _report_lost(f"batch {batch_no}: unparseable response", unit)
-                if sleep_between_calls:
-                    time.sleep(sleep_between_calls)
-                continue
-
-            promoted, rejected, missing = _apply_verdicts(conn, unit, verdicts, backend.model)
-            n_examined += len(unit)
-            n_promoted += promoted
-            n_rejected += rejected
-            n_missing += missing
-
-            if sleep_between_calls:
-                time.sleep(sleep_between_calls)
-
-        # Persist this batch's verdicts. The commit is unconditional:
-        # how durable the verdicts are and how far `--resume` may skip
-        # are separate questions, and tying them together meant one
-        # failed batch left every *later* batch uncommitted — the CLI
-        # never commits after the run, so the tail was rolled back at
-        # process exit.
-        #
-        # Only the checkpoint is held back. It records the last row id
-        # a follow-up `--resume` may skip past, so it must never reach
-        # a row an earlier failure left unexamined.
-        if first_failed_id is None or batch[-1]["id"] < first_failed_id:
-            _write_checkpoint(conn, batch[-1]["id"], checkpoint_key)
-        conn.commit()
+        deferred = run.judge_batch(batch, batch_start // batch_size)
+        run.persist(batch, checkpoint_key)
 
         # Tick the progress bar once per batch, however many calls the
         # batch cost — the bar's total is a batch count.
         progress.set_stats(
-            promoted=n_promoted,
-            rejected=n_rejected,
-            errors=n_parse_errors + n_backend_errors,
+            promoted=run.promoted,
+            rejected=run.rejected,
+            errors=run.parse_errors + run.backend_errors,
         )
         progress.update()
 
-        if verbose and n_calls % 50 == 0 and not progress.is_tty:
+        if verbose and run.calls % 50 == 0 and not progress.is_tty:
             # Inline detailed-stats snapshot every 50 calls on piped
             # output. On tty, the bar's per-call render already shows
             # this. Skipped silently otherwise.
             print(
-                f"  ... {n_calls}/{max_llm_calls} calls, "
-                f"{n_examined} examined, {n_promoted} promoted, "
-                f"{n_rejected} rejected",
+                f"  ... {run.calls}/{max_llm_calls} calls, "
+                f"{run.examined} examined, {run.promoted} promoted, "
+                f"{run.rejected} rejected",
                 flush=True,
             )
 
-        if out_of_budget:
-            progress.close(
-                final_note=(
-                    f"[budget] reached --max-llm-calls={max_llm_calls}; "
-                    f"{n_deferred + len(row_dicts) - batch_start - len(batch)} "
-                    f"rows unprocessed "
-                    f"(re-run will resume from id > last_seen)"
-                )
-            )
+        if deferred:
+            unprocessed = deferred + len(row_dicts) - batch_start - len(batch)
+            progress.close(final_note=_budget_note(max_llm_calls, unprocessed))
             break
     else:
         # The `else` clause on `for` runs when the loop exits without
@@ -976,18 +1016,16 @@ def verify_rows_with_llm(
         # the bar with no special note.
         progress.close()
 
-    n_unchanged = n_examined - n_promoted - n_rejected
-
     return LLMVerifyStats(
-        examined=n_examined,
-        promoted=n_promoted,
-        rejected=n_rejected,
-        unchanged=n_unchanged,
-        llm_calls=n_calls,
-        parse_errors=n_parse_errors,
-        backend_errors=n_backend_errors,
-        missing_verdicts=n_missing,
-        lost_rows=n_lost,
+        examined=run.examined,
+        promoted=run.promoted,
+        rejected=run.rejected,
+        unchanged=run.examined - run.promoted - run.rejected,
+        llm_calls=run.calls,
+        parse_errors=run.parse_errors,
+        backend_errors=run.backend_errors,
+        missing_verdicts=run.missing,
+        lost_rows=run.lost,
     )
 
 

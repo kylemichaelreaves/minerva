@@ -9,9 +9,11 @@ a single ``while True`` loop.
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
+from dataclasses import dataclass, field
 
-from .. import agent, llm, retrieve, store
+from .. import agent, embed, llm, retrieve, store
 from ._shared import (
     add_common_db_arg,
     add_llm_args,
@@ -20,6 +22,148 @@ from ._shared import (
     make_backend,
     maybe_embedder,
 )
+
+
+@dataclass
+class _Session:
+    """What the REPL remembers between turns."""
+
+    history: list[llm.Message] = field(default_factory=list)
+    # Mirrors all user queries (including ones where backend is `none`
+    # or the answer abstained — neither populates `history`, but those
+    # turns still inform the retrieval context).
+    recent_user: list[str] = field(default_factory=list)
+    pinned: list[retrieve.Hit] = field(default_factory=list)
+    last_hits: list[retrieve.Hit] = field(default_factory=list)
+
+
+def _reset(session: _Session) -> None:
+    session.history.clear()
+    session.recent_user.clear()
+    session.pinned.clear()
+    session.last_hits = []
+    print("(history and pins cleared)")
+
+
+def _show_pins(session: _Session) -> None:
+    if not session.pinned:
+        print("(no pins)")
+        return
+    for i, h in enumerate(session.pinned, 1):
+        print(f"  [P{i}] {retrieve.format_locator(h.meta)}")
+
+
+def _pin(session: _Session, arg: str) -> None:
+    last_hits, pinned = session.last_hits, session.pinned
+    if not last_hits:
+        print("(nothing to pin yet — ask a question first)")
+        return
+    try:
+        idx = int(arg)
+    except ValueError:
+        print(f"(usage: /pin <index 1..{len(last_hits)}>)")
+        return
+    if not 1 <= idx <= len(last_hits):
+        print(f"(index out of range; have {len(last_hits)} hits)")
+        return
+    hit = last_hits[idx - 1]
+    if any(p.chunk_id == hit.chunk_id for p in pinned):
+        print(f"(already pinned: {retrieve.format_locator(hit.meta)})")
+    else:
+        pinned.append(hit)
+        print(f"(pinned [P{len(pinned)}] {retrieve.format_locator(hit.meta)})")
+
+
+def _unpin(session: _Session, arg: str) -> None:
+    pinned = session.pinned
+    if arg in {"", "all"}:
+        pinned.clear()
+        print("(all pins cleared)")
+        return
+    try:
+        idx = int(arg)
+    except ValueError:
+        print("(usage: /unpin <index> | /unpin all)")
+        return
+    if not 1 <= idx <= len(pinned):
+        print(f"(index out of range; have {len(pinned)} pins)")
+        return
+    removed = pinned.pop(idx - 1)
+    print(f"(unpinned {retrieve.format_locator(removed.meta)})")
+
+
+def _run_command(session: _Session, q: str) -> bool:
+    """Run ``q`` if it is a REPL command; False means it is a question."""
+
+    ql = q.lower()
+    if ql in {"/reset", ":reset"}:
+        _reset(session)
+    elif ql == "/pinned":
+        _show_pins(session)
+    elif ql.startswith("/pin "):
+        _pin(session, q[len("/pin ") :].strip())
+    elif ql.startswith("/unpin"):
+        _unpin(session, q[len("/unpin") :].strip())
+    else:
+        return False
+    return True
+
+
+def _retrieval_query(
+    args: argparse.Namespace, backend: llm.LLMBackend, session: _Session, q: str
+) -> str:
+    if not (getattr(args, "rewrite", False) and session.history and backend.name != "none"):
+        return agent.build_retrieval_query(q, session.recent_user)
+    rewritten = agent.rewrite_query(backend, session.history, q)
+    if rewritten:
+        print(f"  (rewrote → {rewritten!r})", file=sys.stderr)
+        return rewritten
+    retrieval_query = agent.build_retrieval_query(q, session.recent_user)
+    print(
+        "  (rewrite failed; falling back to naive concatenation)",
+        file=sys.stderr,
+    )
+    return retrieval_query
+
+
+def _ask(
+    args: argparse.Namespace,
+    conn: sqlite3.Connection,
+    embedder: embed.Embedder | None,
+    backend: llm.LLMBackend,
+    session: _Session,
+    q: str,
+) -> None:
+    """Answer one question, print it, and thread it into the session."""
+
+    retrieval_query = _retrieval_query(args, backend, session, q)
+    reply_lang = None if args.reply_lang == "auto" else args.reply_lang
+    try:
+        ans = agent.answer(
+            conn=conn,
+            query=q,
+            backend=backend,
+            top_k=args.top_k,
+            lang=None if args.lang == "any" else args.lang,
+            corpus=None if args.corpus == "any" else args.corpus,
+            speaker=args.speaker,
+            embedder=embedder,
+            history=session.history,
+            retrieval_query=retrieval_query,
+            pinned=session.pinned,
+            reply_lang=reply_lang,
+        )
+    except llm.LLMError as exc:
+        print(str(exc), file=sys.stderr)
+        return
+    print(agent.render_answer(ans))
+    print()
+    if not ans.abstained:
+        session.last_hits = ans.hits
+    if not ans.abstained and backend.name != "none":
+        session.history.append(llm.Message(role="user", content=q))
+        session.history.append(llm.Message(role="assistant", content=ans.response))
+    session.recent_user.append(q)
 
 
 def cmd_chat(args: argparse.Namespace) -> int:
@@ -35,13 +179,7 @@ def cmd_chat(args: argparse.Namespace) -> int:
         "  exit | /reset | /pin <i> | /unpin <i|all> | /pinned"
         + ("  [rewrite ON]" if getattr(args, "rewrite", False) else "")
     )
-    history: list[llm.Message] = []
-    # Mirrors all user queries (including ones where backend is `none`
-    # or the answer abstained — neither populates `history`, but those
-    # turns still inform the retrieval context).
-    recent_user: list[str] = []
-    pinned: list[retrieve.Hit] = []
-    last_hits: list[retrieve.Hit] = []
+    session = _Session()
     while True:
         try:
             q = input("> ").strip()
@@ -50,101 +188,10 @@ def cmd_chat(args: argparse.Namespace) -> int:
             return 0
         if not q:
             continue
-        ql = q.lower()
-        if ql in {"exit", "quit", ":q"}:
+        if q.lower() in {"exit", "quit", ":q"}:
             return 0
-        if ql in {"/reset", ":reset"}:
-            history.clear()
-            recent_user.clear()
-            pinned.clear()
-            last_hits = []
-            print("(history and pins cleared)")
-            continue
-        if ql == "/pinned":
-            if not pinned:
-                print("(no pins)")
-            else:
-                for i, h in enumerate(pinned, 1):
-                    print(f"  [P{i}] {retrieve.format_locator(h.meta)}")
-            continue
-        if ql.startswith("/pin "):
-            arg = q[len("/pin ") :].strip()
-            if not last_hits:
-                print("(nothing to pin yet — ask a question first)")
-                continue
-            try:
-                idx = int(arg)
-            except ValueError:
-                print(f"(usage: /pin <index 1..{len(last_hits)}>)")
-                continue
-            if not 1 <= idx <= len(last_hits):
-                print(f"(index out of range; have {len(last_hits)} hits)")
-                continue
-            hit = last_hits[idx - 1]
-            if any(p.chunk_id == hit.chunk_id for p in pinned):
-                print(f"(already pinned: {retrieve.format_locator(hit.meta)})")
-            else:
-                pinned.append(hit)
-                print(f"(pinned [P{len(pinned)}] {retrieve.format_locator(hit.meta)})")
-            continue
-        if ql.startswith("/unpin"):
-            arg = q[len("/unpin") :].strip()
-            if arg in {"", "all"}:
-                pinned.clear()
-                print("(all pins cleared)")
-                continue
-            try:
-                idx = int(arg)
-            except ValueError:
-                print("(usage: /unpin <index> | /unpin all)")
-                continue
-            if not 1 <= idx <= len(pinned):
-                print(f"(index out of range; have {len(pinned)} pins)")
-                continue
-            removed = pinned.pop(idx - 1)
-            print(f"(unpinned {retrieve.format_locator(removed.meta)})")
-            continue
-
-        if getattr(args, "rewrite", False) and history and backend.name != "none":
-            rewritten = agent.rewrite_query(backend, history, q)
-            if rewritten:
-                retrieval_query = rewritten
-                print(f"  (rewrote → {rewritten!r})", file=sys.stderr)
-            else:
-                retrieval_query = agent.build_retrieval_query(q, recent_user)
-                print(
-                    "  (rewrite failed; falling back to naive concatenation)",
-                    file=sys.stderr,
-                )
-        else:
-            retrieval_query = agent.build_retrieval_query(q, recent_user)
-        reply_lang = None if args.reply_lang == "auto" else args.reply_lang
-        try:
-            ans = agent.answer(
-                conn=conn,
-                query=q,
-                backend=backend,
-                top_k=args.top_k,
-                lang=None if args.lang == "any" else args.lang,
-                corpus=None if args.corpus == "any" else args.corpus,
-                speaker=args.speaker,
-                embedder=embedder,
-                history=history,
-                retrieval_query=retrieval_query,
-                pinned=pinned,
-                reply_lang=reply_lang,
-            )
-        except llm.LLMError as exc:
-            print(str(exc), file=sys.stderr)
-            continue
-        print(agent.render_answer(ans))
-        print()
-        if not ans.abstained:
-            last_hits = ans.hits
-        if not ans.abstained and backend.name != "none":
-            history.append(llm.Message(role="user", content=q))
-            history.append(llm.Message(role="assistant", content=ans.response))
-        recent_user.append(q)
+        if not _run_command(session, q):
+            _ask(args, conn, embedder, backend, session, q)
 
 
 def register(parent_subparsers: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]

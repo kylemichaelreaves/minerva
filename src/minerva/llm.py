@@ -86,6 +86,45 @@ _RETRYABLE_STATUS = frozenset({408, 425, 429, 500, 502, 503, 504, 529})
 _MAX_RETRY_ATTEMPTS = 5
 
 
+def _is_transient(
+    exc: BaseException, fatal_errors: tuple[type[BaseException], ...]
+) -> bool:
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code in _RETRYABLE_STATUS
+    # URLError wraps a variety of socket-layer issues; treat the
+    # ones that look transient (reset / refused / DNS blip) as
+    # retryable, the rest as fatal.
+    cause = _connection_cause(exc)
+    return isinstance(
+        cause,
+        (ConnectionError, socket.timeout, TimeoutError),
+    ) and not isinstance(cause, fatal_errors)
+
+
+def _connection_cause(exc: BaseException) -> object:
+    if isinstance(exc, urllib.error.URLError):
+        return getattr(exc, "reason", None)
+    return exc
+
+
+def _failure_message(
+    exc: BaseException,
+    *,
+    provider: str,
+    api_key: str | None,
+    fatal_errors: tuple[type[BaseException], ...],
+    fatal_hint: str,
+) -> str:
+    if isinstance(exc, urllib.error.HTTPError):
+        detail = _redact(exc.read().decode("utf-8", errors="replace"), api_key)
+        return f"{provider} HTTP {exc.code}: {detail}"
+    if isinstance(_connection_cause(exc), fatal_errors):
+        return f"{provider} connection error{fatal_hint}: {exc}"
+    if isinstance(exc, urllib.error.URLError):
+        return f"{provider} connection error: {exc}"
+    return f"{provider} connection reset after retries: {exc}"
+
+
 def _urlopen_with_retry(
     req: urllib.request.Request,
     *,
@@ -125,41 +164,19 @@ def _urlopen_with_retry(
             # now reports ONE entry spanning every attempt rather than
             # one per attempt.
             return urllib.request.urlopen(req, timeout=timeout)
-        except urllib.error.HTTPError as exc:
-            if exc.code in _RETRYABLE_STATUS and attempt + 1 < _MAX_RETRY_ATTEMPTS:
+        except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
+            if attempt + 1 < _MAX_RETRY_ATTEMPTS and _is_transient(exc, fatal_errors):
                 last_exc = exc
                 time.sleep(min(32.0, 2.0 * (2**attempt)))
                 continue
-            detail = _redact(exc.read().decode("utf-8", errors="replace"), api_key)
-            raise LLMError(f"{provider} HTTP {exc.code}: {detail}") from exc
-        except (ConnectionError, TimeoutError) as exc:
-            if fatal_errors and isinstance(exc, fatal_errors):
-                raise LLMError(
-                    f"{provider} connection error{fatal_hint}: {exc}"
-                ) from exc
-            if attempt + 1 < _MAX_RETRY_ATTEMPTS:
-                last_exc = exc
-                time.sleep(min(32.0, 2.0 * (2**attempt)))
-                continue
-            raise LLMError(f"{provider} connection reset after retries: {exc}") from exc
-        except urllib.error.URLError as exc:
-            # URLError wraps a variety of socket-layer issues; treat the
-            # ones that look transient (reset / refused / DNS blip) as
-            # retryable, the rest as fatal.
-            reason = getattr(exc, "reason", None)
-            if fatal_errors and isinstance(reason, fatal_errors):
-                raise LLMError(
-                    f"{provider} connection error{fatal_hint}: {exc}"
-                ) from exc
-            transient = isinstance(
-                reason,
-                (ConnectionError, socket.timeout, TimeoutError),
+            message = _failure_message(
+                exc,
+                provider=provider,
+                api_key=api_key,
+                fatal_errors=fatal_errors,
+                fatal_hint=fatal_hint,
             )
-            if transient and attempt + 1 < _MAX_RETRY_ATTEMPTS:
-                last_exc = exc
-                time.sleep(min(32.0, 2.0 * (2**attempt)))
-                continue
-            raise LLMError(f"{provider} connection error: {exc}") from exc
+            raise LLMError(message) from exc
     raise LLMError(f"{provider} call failed after retries: {last_exc!r}")
 
 

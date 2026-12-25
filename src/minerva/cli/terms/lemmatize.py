@@ -21,6 +21,8 @@ import argparse
 import sqlite3
 import sys
 import time
+from collections.abc import Iterable, Iterator
+from dataclasses import dataclass, field
 
 from ...block_types import APPARATUS_TYPES
 from ...corpus_registry import CORPORA, corpus_authors
@@ -48,6 +50,243 @@ from ._io import _open
 # work in the worst case — acceptable for the SQLite-throughput
 # headroom we get back. See lemmatize-perf-plan memory.
 _COMMIT_BATCH = 2000
+
+# Tuple shape matches the INSERT in ``_flush`` — the lemma_fold
+# slot was added with migration 0018 so KWIC lookups can seek an
+# index led by it (``chunk_lemmas_by_locator`` / ``_by_facet``
+# since migration 0036) instead of forcing a scan via
+# ``LOWER(lemma) = LOWER(?)``. ``lang`` (migration 0032) is NULL
+# for an ordinary same-script token — meaning "this row's
+# language is its chunk's language", still true for every row
+# this pass writes under ``lang`` itself — and is only ever the
+# OTHER language for a cross-script run (#430).
+_LemmaRow = tuple[str, int, str, int, int, str, str, str | None, str | None, str | None]
+
+
+@dataclass
+class _InPipe:
+    """What the pass holds about chunks the lemmatizer has read but not
+    yet returned."""
+
+    lang: str
+    # Hashed on the way in and popped on the way out, so this holds
+    # only the chunks currently inside the spaCy pipe — keeping the
+    # text itself would restore the ~200 MB the streaming cursor was
+    # introduced to avoid. ``alt_runs`` is the same shape but
+    # holds only the (small) substrings of chunks that actually carry
+    # a cross-script run — the vast majority of chunks never appear
+    # in it at all.
+    hashes: dict[str, str] = field(default_factory=dict)
+    alt_runs: dict[str, list[tuple[str, int, int, str]]] = field(default_factory=dict)
+    # Lazily constructed — a model load per language, paid only if a
+    # cross-script run is actually found, and only once for the
+    # whole pass, not once per chunk.
+    secondary_lemmatizers: dict[str, Lemmatizer] = field(default_factory=dict)
+
+    def feed(self, rows: Iterable[sqlite3.Row]) -> Iterator[tuple[str, str]]:
+        """``(text, chunk_id)`` for the primary model, one row at a time."""
+
+        for row in rows:
+            raw = row["text"]
+            self.hashes[row["chunk_id"]] = text_hash(raw)
+            # #446: repair a glued ASCII prefix (numeral marker or
+            # misencoded initial letter) before #430's alt-script
+            # detection runs — the words this fixes contain a Greek
+            # letter, so they classify as 'greek' and would reach
+            # the primary model untouched otherwise.
+            if self.lang == "grc":
+                raw = fix_grc_ascii_prefix_confusables(raw)
+            # #430: find spans whose script doesn't match `lang`
+            # BEFORE this chunk's text reaches the primary model —
+            # blanking them out is what stops e.g. embedded Latin
+            # prose from being tokenized (and mislemmatized) as Greek
+            # in the first place, rather than merely fixing up the
+            # rows afterward.
+            alt_runs = find_alt_script_runs(raw, self.lang)
+            if alt_runs:
+                self.alt_runs[row["chunk_id"]] = [
+                    (alt_lang, start, end, raw[start:end])
+                    for alt_lang, start, end in alt_runs
+                ]
+                text = mask_runs(raw, alt_runs)
+            else:
+                text = raw
+            # The stored text, verbatim (modulo the masking above).
+            # This used to yield `unicodedata.normalize("NFC", ...)`,
+            # and the offsets that came back indexed *that* string
+            # while every consumer slices `chunks.text` — 1,866 rows
+            # wrong across 16,032 non-NFC chunks (#311). The
+            # normalization is still done, and still has to be, but
+            # it belongs to `Lemmatizer`, which maps the offsets
+            # back; see `lemmatize._pipeline_text`.
+            yield text, row["chunk_id"]
+
+    def secondary_tokens(self, chunk_id: str) -> list[tuple[Token, str]]:
+        """Cross-script runs for `chunk_id`, each lemmatized under
+        its own alternate-language model and shifted back to the
+        chunk's own offsets. Empty for the overwhelming majority of
+        chunks, which never entered `alt_runs` at all."""
+
+        out: list[tuple[Token, str]] = []
+        for alt_lang, start, _end, substring in self.alt_runs.pop(chunk_id, []):
+            secondary = self._secondary_lemmatizer(alt_lang)
+            if secondary is None:
+                continue
+            for tok in secondary.tokens(substring):
+                out.append(
+                    (
+                        Token(
+                            surface=tok.surface,
+                            start=tok.start + start,
+                            end=tok.end + start,
+                            lemma=tok.lemma,
+                            pos=tok.pos,
+                            feats=tok.feats,
+                        ),
+                        alt_lang,
+                    )
+                )
+        return out
+
+    def _secondary_lemmatizer(self, alt_lang: str) -> Lemmatizer | None:
+        secondary = self.secondary_lemmatizers.get(alt_lang)
+        if secondary is None:
+            try:
+                secondary = Lemmatizer(alt_lang)
+            except UnsupportedLanguageError:
+                # No lemmatizer registered for the alternate
+                # language — leave the run unlemmatized rather
+                # than fail the whole pass over it.
+                return None
+            self.secondary_lemmatizers[alt_lang] = secondary
+        return secondary
+
+
+def _lemma_rows(
+    chunk_id: str, tokens: Iterable[Token], secondary: list[tuple[Token, str]]
+) -> list[_LemmaRow]:
+    # Primary tokens carry no explicit lang (NULL — "this
+    # chunk's own language"); secondary tokens carry the
+    # alternate language they were actually lemmatized under.
+    # Merged and sorted by surface offset so token_index still
+    # reflects left-to-right reading order across both passes.
+    combined = [(tok, None) for tok in tokens] + secondary
+    combined.sort(key=lambda pair: pair[0].start)
+
+    # token_index is 0-based within the chunk and survives
+    # filtering — we number only valid lemmas so the
+    # stored indices stay dense. Original positions in the
+    # source text still recover via (surface_start, surface_end).
+    valid = [(tok, lang) for tok, lang in combined if is_valid_lemma(tok.lemma)]
+    return [
+        (
+            chunk_id, index,
+            tok.surface, tok.start, tok.end,
+            tok.lemma, tok.lemma.lower(),
+            tok.pos, tok.feats, tok_lang,
+        )
+        for index, (tok, tok_lang) in enumerate(valid)
+    ]
+
+
+def _load_lemmatizer(lang: str, *, suffix: str = "") -> Lemmatizer | None:
+    """Load and announce the model, or report why it can't be loaded."""
+
+    try:
+        lm = Lemmatizer(lang)
+    except UnsupportedLanguageError as exc:
+        print(f"lemmatize: {exc}")
+        return None
+    print(
+        f"lemmatize: backend={getattr(lm, 'backend', '?')} "
+        f"model={getattr(lm, 'model', '?')}{suffix}"
+    )
+    return lm
+
+
+def _preview(conn: sqlite3.Connection, lang: str, select_sql: str, params: list[object]) -> int:
+    # Tokenise the first few chunks just to confirm the model
+    # is loadable and produces plausible output — useful when
+    # the curator wants to sanity-check before committing to a
+    # full pass.
+    lm = _load_lemmatizer(lang, suffix=" (dry-run)")
+    if lm is None:
+        return 1
+    sample = conn.execute(select_sql + " LIMIT 3", params).fetchall()
+    for ch in sample:
+        tokens = list(lm.tokens(ch["text"]))
+        preview = ", ".join(
+            f"{t.surface}→{t.lemma}" for t in tokens[:8]
+        )
+        print(f"  {ch['chunk_id']}: {len(tokens)} tokens · {preview}")
+    return 0
+
+
+def _lemmatize_chunks(
+    conn: sqlite3.Connection,
+    args: argparse.Namespace,
+    lm: Lemmatizer,
+    cursor: sqlite3.Cursor,
+    progress,
+) -> PipelineStats:
+    """Run every candidate chunk through the model, writing as it goes."""
+
+    inserts: list[_LemmaRow] = []
+    # One row per chunk the lemmatizer was run over, written in the
+    # same transaction as that chunk's lemmas so an interrupt can
+    # never record an attempt whose output was rolled back (#263).
+    attempts: list[tuple[str, str, int]] = []
+    tokens_total = 0
+    chunks_done = 0
+    chunks_productive = 0
+    in_pipe = _InPipe(args.lang)
+
+    # Durations are recorded per WINDOW of chunks, not per chunk, because
+    # `batch_pipe` delegates to spaCy's `nlp.pipe` and the time between
+    # two yields is queue drain rather than work. Measured on 400 `lat`
+    # chunks: 7 iterations carried 96% of the cost, so a per-chunk p50
+    # read 0.115 ms against a true mean of 2.598 ms. Windows partition the
+    # stream, so the durations sum to the run and throughput is exact.
+    stats = PipelineStats()
+    observed = observe_windows(
+        lm.batch_pipe(
+            in_pipe.feed(cursor), batch_size=args.batch_size, n_process=args.n_process
+        ),
+        stats,
+        lang=args.lang,
+        backend=lm.backend,
+        model=lm.model,
+        window=args.batch_size,
+    )
+    for tokens, chunk_id in observed:
+        rows = _lemma_rows(chunk_id, tokens, in_pipe.secondary_tokens(chunk_id))
+        inserts.extend(rows)
+        kept = len(rows)
+        tokens_total += kept
+        # Token counts ARE per chunk and exact — `len` does not care how
+        # the work was batched.
+        stats.record_tokens(
+            lang=args.lang, backend=lm.backend, model=lm.model, tokens=kept
+        )
+        attempts.append((chunk_id, in_pipe.hashes.pop(chunk_id), kept))
+        chunks_done += 1
+        chunks_productive += bool(kept)
+        progress.update(1)
+        progress.set_postfix_str(f"{tokens_total} tokens", refresh=False)
+        if chunks_done % _COMMIT_BATCH == 0:
+            _flush(conn, inserts, attempts)
+            inserts.clear()
+            attempts.clear()
+    _flush(conn, inserts, attempts)
+    progress.close()
+    # Attempted and productive reported separately: "done · 679
+    # chunks" read as 679 chunks lemmatized when it meant 679 tried,
+    # 260 of which produced anything (#263).
+    print(
+        f"lemmatize: done · {chunks_done} chunks "
+        f"({chunks_productive} productive) · {tokens_total} tokens"
+    )
+    return stats
 
 
 def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
@@ -90,37 +329,11 @@ def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
             return _finish_without_candidates(args, conn)
 
         if args.dry_run:
-            # Tokenise the first few chunks just to confirm the model
-            # is loadable and produces plausible output — useful when
-            # the curator wants to sanity-check before committing to a
-            # full pass.
-            try:
-                lm = Lemmatizer(lang)
-            except UnsupportedLanguageError as exc:
-                print(f"lemmatize: {exc}")
-                return 1
-            print(
-                f"lemmatize: backend={getattr(lm, 'backend', '?')} "
-                f"model={getattr(lm, 'model', '?')} (dry-run)"
-            )
-            sample = conn.execute(select_sql + " LIMIT 3", params).fetchall()
-            for ch in sample:
-                tokens = list(lm.tokens(ch["text"]))
-                preview = ", ".join(
-                    f"{t.surface}→{t.lemma}" for t in tokens[:8]
-                )
-                print(f"  {ch['chunk_id']}: {len(tokens)} tokens · {preview}")
-            return 0
+            return _preview(conn, lang, select_sql, params)
 
-        try:
-            lm = Lemmatizer(lang)
-        except UnsupportedLanguageError as exc:
-            print(f"lemmatize: {exc}")
+        lm = _load_lemmatizer(lang)
+        if lm is None:
             return 1
-        print(
-            f"lemmatize: backend={getattr(lm, 'backend', '?')} "
-            f"model={getattr(lm, 'model', '?')}"
-        )
 
         # Stream the candidate chunks through `Lemmatizer.batch_pipe`
         # instead of materializing them all up front. On the full
@@ -134,178 +347,9 @@ def cmd_terms_lemmatize(args: argparse.Namespace) -> int:
         # finishes. (A second connection would deadlock here because
         # the read cursor's SHARED lock blocks the writer's EXCLUSIVE
         # lock acquisition at commit time.)
-        # Tuple shape matches the INSERT in ``_flush`` — the lemma_fold
-        # slot was added with migration 0018 so KWIC lookups can seek an
-        # index led by it (``chunk_lemmas_by_locator`` / ``_by_facet``
-        # since migration 0036) instead of forcing a scan via
-        # ``LOWER(lemma) = LOWER(?)``. ``lang`` (migration 0032) is NULL
-        # for an ordinary same-script token — meaning "this row's
-        # language is its chunk's language", still true for every row
-        # this pass writes under ``lang`` itself — and is only ever the
-        # OTHER language for a cross-script run (#430).
-        inserts: list[
-            tuple[str, int, str, int, int, str, str, str | None, str | None, str | None]
-        ] = []
-        # One row per chunk the lemmatizer was run over, written in the
-        # same transaction as that chunk's lemmas so an interrupt can
-        # never record an attempt whose output was rolled back (#263).
-        attempts: list[tuple[str, str, int]] = []
-        tokens_total = 0
-        chunks_done = 0
-        chunks_productive = 0
         progress = _progress_bar(total=total, lang=lang)
         cursor = conn.execute(select_sql, params)
-        # Hashed on the way in and popped on the way out, so this holds
-        # only the chunks currently inside the spaCy pipe — keeping the
-        # text itself would restore the ~200 MB the streaming cursor was
-        # introduced to avoid. ``pending_alt_runs`` is the same shape but
-        # holds only the (small) substrings of chunks that actually carry
-        # a cross-script run — the vast majority of chunks never appear
-        # in it at all.
-        pending_hash: dict[str, str] = {}
-        pending_alt_runs: dict[str, list[tuple[str, int, int, str]]] = {}
-        # Lazily constructed — a model load per language, paid only if a
-        # cross-script run is actually found, and only once for the
-        # whole pass, not once per chunk.
-        secondary_lemmatizers: dict[str, Lemmatizer] = {}
-
-        def _items():
-            for row in cursor:
-                raw = row["text"]
-                pending_hash[row["chunk_id"]] = text_hash(raw)
-                # #446: repair a glued ASCII prefix (numeral marker or
-                # misencoded initial letter) before #430's alt-script
-                # detection runs — the words this fixes contain a Greek
-                # letter, so they classify as 'greek' and would reach
-                # the primary model untouched otherwise.
-                if lang == "grc":
-                    raw = fix_grc_ascii_prefix_confusables(raw)
-                # #430: find spans whose script doesn't match `lang`
-                # BEFORE this chunk's text reaches the primary model —
-                # blanking them out is what stops e.g. embedded Latin
-                # prose from being tokenized (and mislemmatized) as Greek
-                # in the first place, rather than merely fixing up the
-                # rows afterward.
-                alt_runs = find_alt_script_runs(raw, lang)
-                if alt_runs:
-                    pending_alt_runs[row["chunk_id"]] = [
-                        (alt_lang, start, end, raw[start:end])
-                        for alt_lang, start, end in alt_runs
-                    ]
-                    text = mask_runs(raw, alt_runs)
-                else:
-                    text = raw
-                # The stored text, verbatim (modulo the masking above).
-                # This used to yield `unicodedata.normalize("NFC", ...)`,
-                # and the offsets that came back indexed *that* string
-                # while every consumer slices `chunks.text` — 1,866 rows
-                # wrong across 16,032 non-NFC chunks (#311). The
-                # normalization is still done, and still has to be, but
-                # it belongs to `Lemmatizer`, which maps the offsets
-                # back; see `lemmatize._pipeline_text`.
-                yield text, row["chunk_id"]
-
-        def _secondary_tokens(chunk_id: str) -> list[tuple[Token, str]]:
-            """Cross-script runs for `chunk_id`, each lemmatized under
-            its own alternate-language model and shifted back to the
-            chunk's own offsets. Empty for the overwhelming majority of
-            chunks, which never entered `pending_alt_runs` at all."""
-
-            out: list[tuple[Token, str]] = []
-            for alt_lang, start, _end, substring in pending_alt_runs.pop(chunk_id, []):
-                secondary = secondary_lemmatizers.get(alt_lang)
-                if secondary is None:
-                    try:
-                        secondary = Lemmatizer(alt_lang)
-                    except UnsupportedLanguageError:
-                        # No lemmatizer registered for the alternate
-                        # language — leave the run unlemmatized rather
-                        # than fail the whole pass over it.
-                        continue
-                    secondary_lemmatizers[alt_lang] = secondary
-                for tok in secondary.tokens(substring):
-                    out.append(
-                        (
-                            Token(
-                                surface=tok.surface,
-                                start=tok.start + start,
-                                end=tok.end + start,
-                                lemma=tok.lemma,
-                                pos=tok.pos,
-                                feats=tok.feats,
-                            ),
-                            alt_lang,
-                        )
-                    )
-            return out
-
-        # Durations are recorded per WINDOW of chunks, not per chunk, because
-        # `batch_pipe` delegates to spaCy's `nlp.pipe` and the time between
-        # two yields is queue drain rather than work. Measured on 400 `lat`
-        # chunks: 7 iterations carried 96% of the cost, so a per-chunk p50
-        # read 0.115 ms against a true mean of 2.598 ms. Windows partition the
-        # stream, so the durations sum to the run and throughput is exact.
-        stats = PipelineStats()
-        observed = observe_windows(
-            lm.batch_pipe(
-                _items(), batch_size=args.batch_size, n_process=args.n_process
-            ),
-            stats,
-            lang=args.lang,
-            backend=lm.backend,
-            model=lm.model,
-            window=args.batch_size,
-        )
-        for tokens, chunk_id in observed:
-            # Primary tokens carry no explicit lang (NULL — "this
-            # chunk's own language"); secondary tokens carry the
-            # alternate language they were actually lemmatized under.
-            # Merged and sorted by surface offset so token_index still
-            # reflects left-to-right reading order across both passes.
-            combined = [(tok, None) for tok in tokens] + _secondary_tokens(chunk_id)
-            combined.sort(key=lambda pair: pair[0].start)
-
-            # token_index is 0-based within the chunk and survives
-            # filtering — we increment only on valid lemmas so the
-            # stored indices stay dense. Original positions in the
-            # source text still recover via (surface_start, surface_end).
-            kept = 0
-            for tok, tok_lang in combined:
-                if not is_valid_lemma(tok.lemma):
-                    continue
-                inserts.append(
-                    (
-                        chunk_id, kept,
-                        tok.surface, tok.start, tok.end,
-                        tok.lemma, tok.lemma.lower(),
-                        tok.pos, tok.feats, tok_lang,
-                    )
-                )
-                kept += 1
-                tokens_total += 1
-            # Token counts ARE per chunk and exact — `len` does not care how
-            # the work was batched.
-            stats.record_tokens(
-                lang=args.lang, backend=lm.backend, model=lm.model, tokens=kept
-            )
-            attempts.append((chunk_id, pending_hash.pop(chunk_id), kept))
-            chunks_done += 1
-            chunks_productive += bool(kept)
-            progress.update(1)
-            progress.set_postfix_str(f"{tokens_total} tokens", refresh=False)
-            if chunks_done % _COMMIT_BATCH == 0:
-                _flush(conn, inserts, attempts)
-                inserts.clear()
-                attempts.clear()
-        _flush(conn, inserts, attempts)
-        progress.close()
-        # Attempted and productive reported separately: "done · 679
-        # chunks" read as 679 chunks lemmatized when it meant 679 tried,
-        # 260 of which produced anything (#263).
-        print(
-            f"lemmatize: done · {chunks_done} chunks "
-            f"({chunks_productive} productive) · {tokens_total} tokens"
-        )
+        stats = _lemmatize_chunks(conn, args, lm, cursor, progress)
         _record_pipeline_stats(stats)
 
         _rebuild_aggregate(args, conn)

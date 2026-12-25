@@ -542,6 +542,64 @@ def validate_against_db(spec: GlossarySpec, conn: sqlite3.Connection) -> list[st
     return resolve_and_validate(spec, conn)[1]
 
 
+def _edition_errors(
+    spec: GlossarySpec, term: Term, apply: WorkApply, conn: sqlite3.Connection
+) -> list[str]:
+    ed = conn.execute(
+        "SELECT e.id, e.language, w.title FROM editions e "
+        "JOIN works w ON w.id = e.work_id WHERE e.id = ?",
+        (apply.edition_id,),
+    ).fetchone()
+    if ed is None:
+        return [f"{term.lemma}: edition_id {apply.edition_id} does not exist"]
+    errors: list[str] = []
+    if ed["language"] != spec.language:
+        errors.append(
+            f"{term.lemma}: edition {apply.edition_id} is "
+            f"{ed['language']!r}, spec language is {spec.language!r}"
+        )
+    if ed["title"] != apply.work_title:
+        errors.append(
+            f"{term.lemma}: edition {apply.edition_id} belongs to "
+            f"{ed['title']!r}, spec says {apply.work_title!r}"
+        )
+    errors.extend(_translation_errors(term, apply, conn))
+    return errors
+
+
+def _translation_errors(
+    term: Term, apply: WorkApply, conn: sqlite3.Connection
+) -> list[str]:
+    errors: list[str] = []
+    for tr in apply.translations:
+        if tr.translation_id is None:
+            continue
+        trow = conn.execute(
+            "SELECT t.id, t.work_id, w.title FROM translations t "
+            "JOIN works w ON w.id = t.work_id WHERE t.id = ?",
+            (tr.translation_id,),
+        ).fetchone()
+        if trow is None:
+            errors.append(
+                f"{term.lemma}: translation_id {tr.translation_id} does not exist"
+            )
+        # Existence-only — we deliberately do NOT require
+        # `translation.work_id == apply.work_id`. The corpus
+        # ingest predating this importer often creates a
+        # separate `works` row per translation (e.g. work 127
+        # "Phenomenology of Spirit (Pinkard)" sibling to work
+        # 130 "Phänomenologie des Geistes"). Rejecting that
+        # would make rendering grids unbuildable for affected
+        # German Hegel works. The curator's explicit
+        # `translation.id` carries enough intent.
+        #
+        # Note this is why a rotted `translation_id` is worse
+        # than a rotted `edition_id`: no cross-check catches it,
+        # so it imports silently as a wrong rendering. Anchoring
+        # on `translator:` is the fix — the name cannot rot.
+    return errors
+
+
 def _validate_resolved(spec: GlossarySpec, conn: sqlite3.Connection) -> list[str]:
     """Cross-check a RESOLVED spec against ``works``/``editions``/
     ``translations`` rows. Returns a list of human-readable errors; empty
@@ -554,52 +612,7 @@ def _validate_resolved(spec: GlossarySpec, conn: sqlite3.Connection) -> list[str
             if apply.edition_id is None:
                 # Resolution already reported why, with candidates.
                 continue
-            ed = conn.execute(
-                "SELECT e.id, e.language, w.title FROM editions e "
-                "JOIN works w ON w.id = e.work_id WHERE e.id = ?",
-                (apply.edition_id,),
-            ).fetchone()
-            if ed is None:
-                errors.append(
-                    f"{term.lemma}: edition_id {apply.edition_id} does not exist"
-                )
-                continue
-            if ed["language"] != spec.language:
-                errors.append(
-                    f"{term.lemma}: edition {apply.edition_id} is "
-                    f"{ed['language']!r}, spec language is {spec.language!r}"
-                )
-            if ed["title"] != apply.work_title:
-                errors.append(
-                    f"{term.lemma}: edition {apply.edition_id} belongs to "
-                    f"{ed['title']!r}, spec says {apply.work_title!r}"
-                )
-            for tr in apply.translations:
-                if tr.translation_id is None:
-                    continue
-                trow = conn.execute(
-                    "SELECT t.id, t.work_id, w.title FROM translations t "
-                    "JOIN works w ON w.id = t.work_id WHERE t.id = ?",
-                    (tr.translation_id,),
-                ).fetchone()
-                if trow is None:
-                    errors.append(
-                        f"{term.lemma}: translation_id {tr.translation_id} does not exist"
-                    )
-                # Existence-only — we deliberately do NOT require
-                # `translation.work_id == apply.work_id`. The corpus
-                # ingest predating this importer often creates a
-                # separate `works` row per translation (e.g. work 127
-                # "Phenomenology of Spirit (Pinkard)" sibling to work
-                # 130 "Phänomenologie des Geistes"). Rejecting that
-                # would make rendering grids unbuildable for affected
-                # German Hegel works. The curator's explicit
-                # `translation.id` carries enough intent.
-                #
-                # Note this is why a rotted `translation_id` is worse
-                # than a rotted `edition_id`: no cross-check catches it,
-                # so it imports silently as a wrong rendering. Anchoring
-                # on `translator:` is the fix — the name cannot rot.
+            errors.extend(_edition_errors(spec, term, apply, conn))
     return errors
 
 

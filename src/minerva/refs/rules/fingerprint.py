@@ -138,24 +138,13 @@ def fingerprint_rules(rules: tuple[Any, ...]) -> str:
     return h.hexdigest()
 
 
-def _rule_parts(rule: Any) -> list[str]:
-    """Every string that should feed the digest for one rule, in a
-    deterministic order."""
-
-    cls = type(rule)
-    parts = [f"class={cls.__module__}.{cls.__qualname__}"]
-
-    field_names = set()
-    if dataclasses.is_dataclass(rule):
-        for field in sorted(dataclasses.fields(rule), key=lambda f: f.name):
-            field_names.add(field.name)
-            parts.append(f"field:{field.name}={_canon(getattr(rule, field.name, None))}")
-
+def _class_attr_parts(cls: type, field_names: set[str]) -> list[str]:
     # Class-level configuration. `ClassVar`-annotated attributes never
     # appear in `dataclasses.fields`, so a scripture rule's whole lexicon
     # and cite regex would otherwise be invisible. Walk the MRO so a
     # subclass that leaves `non_disambiguating_prefixes` at the base
     # default still hashes the default it inherited.
+    parts: list[str] = []
     seen_attrs: set[str] = set()
     for klass in cls.__mro__:
         if klass is object:
@@ -169,6 +158,23 @@ def _rule_parts(rule: Any) -> list[str]:
                 continue
             seen_attrs.add(name)
             parts.append(f"classattr:{name}={canon}")
+    return parts
+
+
+def _rule_parts(rule: Any) -> list[str]:
+    """Every string that should feed the digest for one rule, in a
+    deterministic order."""
+
+    cls = type(rule)
+    parts = [f"class={cls.__module__}.{cls.__qualname__}"]
+
+    field_names: set[str] = set()
+    if dataclasses.is_dataclass(rule):
+        for field in sorted(dataclasses.fields(rule), key=lambda f: f.name):
+            field_names.add(field.name)
+            parts.append(f"field:{field.name}={_canon(getattr(rule, field.name, None))}")
+
+    parts.extend(_class_attr_parts(cls, field_names))
 
     referenced, reachable = _walk_methods(cls)
     for key, canon in sorted(referenced.items()):
@@ -177,6 +183,50 @@ def _rule_parts(rule: Any) -> list[str]:
         parts.append(f"logic:{key}={digest}")
 
     return parts
+
+
+def _own_methods(cls: type) -> list[FunctionType]:
+    methods: list[FunctionType] = []
+    for klass in cls.__mro__:
+        if klass is object:
+            continue
+        for name, value in vars(klass).items():
+            # Dunders are compiler-generated plumbing here — no rules
+            # class defines one by hand, and the `__init__`/`__eq__` a
+            # frozen dataclass generates are derived from the fields the
+            # digest already covers. Following them reached CPython's own
+            # `dataclasses.__replace__`, which put four stdlib internals
+            # (`MISSING`, `_FIELDS`, …) into every author's digest and
+            # made an interpreter upgrade a full-corpus rescan.
+            if name.startswith("__"):
+                continue
+            func = _as_function(value)
+            if func is not None:
+                methods.append(func)
+    return methods
+
+
+def _read_globals(func: FunctionType) -> tuple[dict[str, str], list[FunctionType]]:
+    """The configuration ``func`` reads from its module, and the project
+    helpers it calls."""
+
+    config: dict[str, str] = {}
+    helpers: list[FunctionType] = []
+    globs = func.__globals__
+    module = globs.get("__name__", "?")
+    for name in func.__code__.co_names:
+        if name in _UNSTABLE_GLOBALS or name not in globs:
+            continue
+        value = globs[name]
+        helper = _as_function(value)
+        if helper is not None:
+            if getattr(helper, "__module__", "").startswith(_WALKABLE_PREFIX):
+                helpers.append(helper)
+            continue
+        canon = _canon_or_none(value)
+        if canon is not None:
+            config[f"{module}.{name}"] = canon
+    return config, helpers
 
 
 def _walk_methods(cls: type) -> tuple[dict[str, str], dict[str, str]]:
@@ -198,23 +248,7 @@ def _walk_methods(cls: type) -> tuple[dict[str, str], dict[str, str]]:
 
     globals_read: dict[str, str] = {}
     logic: dict[str, str] = {}
-    pending: list[FunctionType] = []
-    for klass in cls.__mro__:
-        if klass is object:
-            continue
-        for name, value in vars(klass).items():
-            # Dunders are compiler-generated plumbing here — no rules
-            # class defines one by hand, and the `__init__`/`__eq__` a
-            # frozen dataclass generates are derived from the fields the
-            # digest already covers. Following them reached CPython's own
-            # `dataclasses.__replace__`, which put four stdlib internals
-            # (`MISSING`, `_FIELDS`, …) into every author's digest and
-            # made an interpreter upgrade a full-corpus rescan.
-            if name.startswith("__"):
-                continue
-            func = _as_function(value)
-            if func is not None:
-                pending.append(func)
+    pending = _own_methods(cls)
 
     visited: set[int] = set()
     while pending:
@@ -222,21 +256,11 @@ def _walk_methods(cls: type) -> tuple[dict[str, str], dict[str, str]]:
         if id(func) in visited:
             continue
         visited.add(id(func))
-        globs = func.__globals__
-        module = globs.get("__name__", "?")
+        module = func.__globals__.get("__name__", "?")
         logic[f"{module}.{func.__qualname__}"] = _logic_digest(func)
-        for name in func.__code__.co_names:
-            if name in _UNSTABLE_GLOBALS or name not in globs:
-                continue
-            value = globs[name]
-            helper = _as_function(value)
-            if helper is not None:
-                if getattr(helper, "__module__", "").startswith(_WALKABLE_PREFIX):
-                    pending.append(helper)
-                continue
-            canon = _canon_or_none(value)
-            if canon is not None:
-                globals_read[f"{module}.{name}"] = canon
+        config, helpers = _read_globals(func)
+        globals_read.update(config)
+        pending.extend(helpers)
     return globals_read, logic
 
 
