@@ -30,7 +30,7 @@ describe("apiError + useToasts", () => {
   it("pushes a toast that useToasts() sees", () => {
     apiError("Couldn't load works.");
     const s = stack();
-    expect(s.length).toBe(1);
+    expect(s).toHaveLength(1);
     expect(must(s[0]).message).toBe("Couldn't load works.");
   });
 
@@ -42,19 +42,19 @@ describe("apiError + useToasts", () => {
 
   it("auto-dismisses after the TTL", () => {
     apiError("transient failure");
-    expect(stack().length).toBe(1);
+    expect(stack()).toHaveLength(1);
     // The TTL is 6000ms; advance past it.
     vi.advanceTimersByTime(6000);
-    expect(stack().length).toBe(0);
+    expect(stack()).toHaveLength(0);
   });
 
   it("dismissToast removes a specific toast by id", () => {
     const id1 = apiError("first");
     apiError("second");
-    expect(stack().length).toBe(2);
+    expect(stack()).toHaveLength(2);
     dismissToast(id1);
     const s = stack();
-    expect(s.length).toBe(1);
+    expect(s).toHaveLength(1);
     expect(must(s[0]).message).toBe("second");
   });
 

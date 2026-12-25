@@ -85,7 +85,7 @@ describe("TimeSeriesChart", () => {
       render(() => <TimeSeriesChart points={points} />),
     );
     const polylines = container.querySelectorAll("polyline");
-    expect(polylines.length).toBe(2);
+    expect(polylines).toHaveLength(2);
     const p50Pairs = parsePolylinePoints(polylines[0]?.getAttribute("points") ?? "");
     const distinctXs = new Set(p50Pairs.map(([x]) => x));
     expect(distinctXs.size).toBeGreaterThan(1);
@@ -115,7 +115,7 @@ describe("TimeSeriesChart", () => {
     const d = container.querySelector("polyline")?.getAttribute("points") ?? "";
     expect(d).not.toContain("NaN");
     const pairs = parsePolylinePoints(d);
-    expect(pairs.length).toBe(1);
+    expect(pairs).toHaveLength(1);
     const pair = pairs[0];
     expect(pair).toBeDefined();
     const [x, y] = must(pair);
@@ -135,7 +135,7 @@ describe("TimeSeriesChart", () => {
     const d = container.querySelector("polyline")?.getAttribute("points") ?? "";
     expect(d).not.toContain("NaN");
     const pairs = parsePolylinePoints(d);
-    expect(pairs.length).toBe(2);
+    expect(pairs).toHaveLength(2);
     const [first, second] = pairs;
     expect(first).toBeDefined();
     expect(second).toBeDefined();
@@ -153,7 +153,7 @@ describe("TimeSeriesChart", () => {
     const ys = Array.from(container.querySelectorAll("line.mchart-grid")).map((el) =>
       Number(el.getAttribute("y1")),
     );
-    expect(ys.length).toBe(4);
+    expect(ys).toHaveLength(4);
     expect(new Set(ys).size).toBeGreaterThan(1);
   });
 

@@ -74,9 +74,7 @@ const CELLS: HeatmapCell[] = [
 ];
 
 function renderPanel() {
-  return render(() => (
-    <HeatmapPanel authors={AUTHORS} sections={SECTIONS} cells={CELLS} />
-  ));
+  return render(() => <HeatmapPanel authors={AUTHORS} sections={SECTIONS} cells={CELLS} />);
 }
 
 describe("HeatmapPanel grid", () => {
@@ -127,7 +125,7 @@ describe("HeatmapPanel grid", () => {
     flush();
 
     const after = [...container.querySelectorAll("rect")];
-    expect(after.length).toBe(before.length);
+    expect(after).toHaveLength(before.length);
     // Node IDENTITY preserved — the grid was reconciled, not rebuilt.
     // This is what the imperative IIFE could not do. Compared with `===`
     // rather than `toEqual`, which would pass on two structurally equal
@@ -141,9 +139,7 @@ describe("HeatmapPanel grid", () => {
   it("positions columns left-to-right in section order", () => {
     const { container } = renderPanel();
     const xOf = (book: string) => {
-      const label = [...container.querySelectorAll("text")].find(
-        (t) => t.textContent === book,
-      );
+      const label = [...container.querySelectorAll("text")].find((t) => t.textContent === book);
       return Number(label?.getAttribute("x"));
     };
     const xs = ["Gen", "Exod", "Matt", "Mark", "Luke"].map(xOf);
@@ -153,9 +149,7 @@ describe("HeatmapPanel grid", () => {
   });
 
   it("survives an empty corpus without dividing by zero", () => {
-    const { container } = render(() => (
-      <HeatmapPanel authors={[]} sections={[]} cells={[]} />
-    ));
+    const { container } = render(() => <HeatmapPanel authors={[]} sections={[]} cells={[]} />);
     const svg = container.querySelector("svg");
     expect(svg).toBeTruthy();
     expect(Number(svg?.getAttribute("width"))).toBeGreaterThan(0);

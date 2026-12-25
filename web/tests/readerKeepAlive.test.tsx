@@ -125,7 +125,7 @@ describe("the concordance as a step-out that keeps the Reader mounted", () => {
     window.history.replaceState(null, "", READER_HASH);
     render(() => <App />);
     await waitFor(() => {
-      expect(document.querySelectorAll(".line").length).toBe(2);
+      expect(document.querySelectorAll(".line")).toHaveLength(2);
     });
   }
 
@@ -255,7 +255,7 @@ describe("the network and refs routes as full-page destinations", () => {
     window.history.replaceState(null, "", READER_HASH);
     render(() => <App />);
     await waitFor(() => {
-      expect(document.querySelectorAll(".line").length).toBe(2);
+      expect(document.querySelectorAll(".line")).toHaveLength(2);
     });
   }
 

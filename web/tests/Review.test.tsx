@@ -273,7 +273,7 @@ describe("<Review />", () => {
     await waitFor(() => {
       expect(props.onNavigateToReference).toHaveBeenLastCalledWith(11);
     });
-    expect(queueCalls.length).toBe(1);
+    expect(queueCalls).toHaveLength(1);
     // The approve button is disabled while the first decision is in flight,
     // and comes back a flush after the advance (Solid 2 commits the
     // `acting` reset at the next microtask) — a click before then is a
@@ -288,7 +288,7 @@ describe("<Review />", () => {
     await waitFor(() => {
       expect(props.onNavigateToReference).toHaveBeenLastCalledWith(12);
     });
-    expect(queueCalls.length).toBe(2);
+    expect(queueCalls).toHaveLength(2);
     expect(queueCalls[1]).toContain("offset=0");
     expect(container.textContent).toContain("1 pending");
   });

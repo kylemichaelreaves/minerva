@@ -15,11 +15,18 @@ async function holdChat(page: Page) {
   });
 }
 
+/** Resolves once the element's running transitions have ended. */
+async function transitionsEnded(page: Page, selector: string) {
+  await page.locator(selector).evaluate(async (el) => {
+    await Promise.allSettled(el.getAnimations().map((a) => a.finished));
+  });
+}
+
 /** Read at rest: the focus ring recolours the border (and transitions), so
  *  blur first and wait out the transition. */
 async function cardLook(page: Page, selector: string) {
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.waitForTimeout(250);
+  await transitionsEnded(page, selector);
   return page.locator(selector).evaluate((el) => {
     const cs = getComputedStyle(el);
     return {
@@ -141,7 +148,7 @@ async function focusRingOf(page: Page, placeholder: string | RegExp, card: strin
     await page.keyboard.press("Tab");
   }
   await expect(box).toBeFocused();
-  await page.waitForTimeout(250);
+  await transitionsEnded(page, card);
   const input = await box.evaluate((el) => getComputedStyle(el).outlineStyle);
   const ring = await page.locator(card).evaluate((el) => {
     const cs = getComputedStyle(el);

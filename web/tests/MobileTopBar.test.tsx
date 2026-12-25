@@ -20,9 +20,7 @@ describe("<MobileTopBar />", () => {
   });
 
   it("renders a plain string title", () => {
-    render(() => (
-      <MobileTopBar onOpenDrawer={vi.fn()} title="Cross-references" />
-    ));
+    render(() => <MobileTopBar onOpenDrawer={vi.fn()} title="Cross-references" />);
     expect(screen.getByText("Cross-references")).toBeInTheDocument();
     cleanup();
   });
@@ -48,16 +46,11 @@ describe("<MobileTopBar />", () => {
   it("renders the action as a button when onAction is provided", () => {
     const onAction = vi.fn();
     render(() => (
-      <MobileTopBar
-        onOpenDrawer={vi.fn()}
-        title="Chat"
-        action="Theme"
-        onAction={onAction}
-      />
+      <MobileTopBar onOpenDrawer={vi.fn()} title="Chat" action="Theme" onAction={onAction} />
     ));
     // There should be two buttons: hamburger + action.
     const buttons = screen.getAllByRole("button");
-    expect(buttons.length).toBe(2);
+    expect(buttons).toHaveLength(2);
     fireEvent.click(screen.getByText("Theme"));
     expect(onAction).toHaveBeenCalledTimes(1);
     cleanup();
@@ -67,14 +60,8 @@ describe("<MobileTopBar />", () => {
     // Refs/Network pass `action=\"Filters\"` without an onAction —
     // the chip strip below carries the real affordance. Render it as
     // a span so screen readers don't announce a phantom button.
-    render(() => (
-      <MobileTopBar
-        onOpenDrawer={vi.fn()}
-        title="Refs"
-        action="Filters"
-      />
-    ));
-    expect(screen.queryAllByRole("button").length).toBe(1); // just the ham
+    render(() => <MobileTopBar onOpenDrawer={vi.fn()} title="Refs" action="Filters" />);
+    expect(screen.queryAllByRole("button")).toHaveLength(1); // just the ham
     const el = screen.getByText("Filters");
     expect(el.tagName).toBe("SPAN");
     cleanup();

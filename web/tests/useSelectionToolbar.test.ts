@@ -205,11 +205,11 @@ describe("useSelectionToolbar persistence", () => {
     );
     api.markAllPinnedSaved();
     flush();
-    expect(api.pinnedHighlights().length).toBe(1);
+    expect(api.pinnedHighlights()).toHaveLength(1);
 
     api.removeSavedHighlight("rep-509d", 5, 17);
     flush();
-    expect(api.pinnedHighlights().length).toBe(0);
+    expect(api.pinnedHighlights()).toHaveLength(0);
     // Empty list deletes the key entirely (see highlightStorage).
     expect(localStorage.getItem("minerva:highlights:Republic")).toBeNull();
     dispose();
@@ -381,7 +381,7 @@ describe("useSelectionToolbar persistence", () => {
     const raw = localStorage.getItem("minerva:highlights:Republic");
     expect(raw).not.toBeNull();
     const stored = JSON.parse(raw ?? "") as { chunkId: string }[];
-    expect(stored.length).toBe(2);
+    expect(stored).toHaveLength(2);
     const ids = stored.map((h) => h.chunkId).sort();
     expect(ids).toEqual(["rep-509d", "rep-514a"]);
     dispose();

@@ -150,7 +150,7 @@ describe("Escape in the Reader", () => {
     window.history.replaceState(null, "", hash);
     render(() => <App />);
     await waitFor(() => {
-      expect(document.querySelectorAll(".line").length).toBe(1);
+      expect(document.querySelectorAll(".line")).toHaveLength(1);
     });
   }
 

@@ -180,7 +180,7 @@ describe("<Reader />", () => {
     fetchMock.mockResolvedValueOnce(okResponse(SAMPLE_RANGE));
     const { container } = renderReader(() => <Reader workSlug="republic" sourceLang="grc" />);
     await waitFor(() => {
-      expect(container.querySelectorAll(".line").length).toBe(2);
+      expect(container.querySelectorAll(".line")).toHaveLength(2);
     });
     expect(must(container.querySelectorAll(".line .num")[0]).textContent).toBe("509d");
     expect(must(container.querySelectorAll(".line .num")[1]).textContent).toBe("510a");
@@ -202,7 +202,7 @@ describe("<Reader />", () => {
     fetchMock.mockResolvedValueOnce(okResponse(SAMPLE_RANGE));
     const { container } = renderReader(() => <Reader workSlug="republic" sourceLang="grc" />);
     await waitFor(() => {
-      expect(container.querySelectorAll(".line").length).toBe(2);
+      expect(container.querySelectorAll(".line")).toHaveLength(2);
     });
     const buttons = container.querySelectorAll(".lang button");
     expect(must(buttons[0]).classList.contains("on")).toBe(true);
@@ -216,7 +216,7 @@ describe("<Reader />", () => {
     fetchMock.mockResolvedValueOnce(okResponse(SAMPLE_RANGE));
     const { container } = renderReader(() => <Reader workSlug="republic" sourceLang="grc" />);
     await waitFor(() => {
-      expect(container.querySelectorAll(".line").length).toBe(2);
+      expect(container.querySelectorAll(".line")).toHaveLength(2);
     });
     // The .rail element is always mounted now (so the close
     // transition can play); `.open` is the user-visible signal.
@@ -413,7 +413,7 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     // Click the second word (Geist).
     const words = container.querySelectorAll(".gw");
@@ -519,13 +519,13 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     const geist = container.querySelectorAll(".gw")[1];
     fireEvent.click(must(geist));
     // First page: 10 samples + a Show-more button.
     await waitFor(() => {
-      expect(container.querySelectorAll(".wordinfo-samples li").length).toBe(10);
+      expect(container.querySelectorAll(".wordinfo-samples li")).toHaveLength(10);
     });
     const more = container.querySelector(".wordinfo-more");
     if (more === null) throw new Error(".wordinfo-more not found");
@@ -542,7 +542,7 @@ describe("<Reader />", () => {
       expect(lookups.length).toBeGreaterThanOrEqual(2);
     });
     await waitFor(() => {
-      expect(container.querySelectorAll(".wordinfo-samples li").length).toBe(15);
+      expect(container.querySelectorAll(".wordinfo-samples li")).toHaveLength(15);
     });
     expect(container.querySelector(".wordinfo-more")).toBeNull();
   });
@@ -634,13 +634,13 @@ describe("<Reader />", () => {
       <Reader workSlug="nicomachean-ethics" sourceLang="grc" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     fireEvent.click(must(container.querySelectorAll(".gw")[0]));
     // Rail opens and in-text highlights paint.
     await waitFor(() => {
       expect(container.querySelector(".rail.open")).not.toBeNull();
-      expect(container.querySelectorAll(".gw.lemma-hl").length).toBe(2);
+      expect(container.querySelectorAll(".gw.lemma-hl")).toHaveLength(2);
     });
     // The X button is always visible while the rail is open.
     const close = container.querySelector(".rail-close");
@@ -651,7 +651,7 @@ describe("<Reader />", () => {
     await waitFor(() => {
       expect(container.querySelector(".rail.open")).toBeNull();
     });
-    expect(container.querySelectorAll(".gw.lemma-hl").length).toBe(0);
+    expect(container.querySelectorAll(".gw.lemma-hl")).toHaveLength(0);
   });
 
   it("closes the rail when Esc is pressed", async () => {
@@ -724,7 +724,7 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     fireEvent.click(must(container.querySelectorAll(".gw")[1]));
     await waitFor(() => {
@@ -835,12 +835,12 @@ describe("<Reader />", () => {
       <Reader workSlug="nicomachean-ethics" sourceLang="grc" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     fireEvent.click(must(container.querySelectorAll(".gw")[0]));
     // In-text: both λόγος sites get .lemma-hl after the fetch lands.
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw.lemma-hl").length).toBe(2);
+      expect(container.querySelectorAll(".gw.lemma-hl")).toHaveLength(2);
     });
     // Snippet inside the rail wraps the match in .lemma-hl too.
     expect(container.querySelector(".wordinfo-snippet .lemma-hl")?.textContent).toBe("λόγος");
@@ -916,7 +916,7 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     // Click "Geist" (second word).
     fireEvent.click(must(container.querySelectorAll(".gw")[1]));
@@ -996,7 +996,7 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     fireEvent.click(must(container.querySelectorAll(".gw")[1]));
     await waitFor(() => {
@@ -1054,7 +1054,7 @@ describe("<Reader />", () => {
     // grc-only until the user clicks a word. Inspect the line's
     // hovertip-text count.
     const tips = container.querySelectorAll(".line .hovertip-text");
-    expect(tips.length).toBe(0);
+    expect(tips).toHaveLength(0);
   });
 
   it("shows a cached translation on hover after a word click and rail dismiss", async () => {
@@ -1127,7 +1127,7 @@ describe("<Reader />", () => {
       <Reader workSlug="phanomenologie-des-geistes" sourceLang="deu" />
     ));
     await waitFor(() => {
-      expect(container.querySelectorAll(".gw").length).toBe(3);
+      expect(container.querySelectorAll(".gw")).toHaveLength(3);
     });
     fireEvent.click(must(container.querySelectorAll(".gw")[1]));
     await waitFor(() => {
@@ -1224,7 +1224,7 @@ describe("<Reader />", () => {
         <Reader workSlug="das-kapital-band-i" sourceLang="deu" />
       ));
       await waitFor(() => {
-        expect(container.querySelectorAll(".gw").length).toBe(3);
+        expect(container.querySelectorAll(".gw")).toHaveLength(3);
       });
       fireEvent.click(must(container.querySelectorAll(".gw")[1]));
       await waitFor(() => {
