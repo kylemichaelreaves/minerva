@@ -190,11 +190,11 @@ _LEADING_TITLE_RE = re.compile(r"^\s*(?:[A-ZÄÖÜ]{2,}\s+)+[A-ZÄÖÜ]{2,}\.\s+
 # letter itself comes through as `°`, `%` or `a` (#681). OCR also reads
 # the full stop as a comma, and a comma opener's number is only trusted
 # when it fits the sequence (`_resolve_key`).
-_FRAG_OPENER_RE = re.compile(r"^\s*(\d{1,4})([°%ab]?)([.,])\s+(.*)$")
+_FRAG_OPENER_RE = re.compile(r"^\s*(\d{1,4})([°%ab]?)([.,])\s++(.*)$")
 _LEADING_CROSSREF_RE = re.compile(r"^\[[^\]]*\]\s*")
 # Fragments Diels prints under one opener, `77. 78. [366. 367 K. …]` and
 # `148. 149. 150. [`, Greek or German: the numbers after the first.
-_JOINT_NUMBERS_RE = re.compile(r"^(\s*\d{1,3}\.)\s+((?:\d{1,3}\.\s+)+)(?=\[|[A-ZÄÖÜ])")
+_JOINT_NUMBERS_RE = re.compile(r"^(\s*\d{1,3}\.)\s+((?:\d{1,3}\.\s+)+)(?=[\[A-ZÄÖÜ])")
 _MAX_FRAG = 999
 _SUFFIX_MARKS = {"°": "a", "%": "a", "?": "a", "a": "a", "b": "b"}
 # How far past the last fragment a comma opener's number may run and
@@ -215,7 +215,7 @@ _CAPS_SOURCE_RE = re.compile(r"[A-ZÄÖÜ][A-ZÄÖÜ-]{3,}\b")
 # A German translation opener starts with a capital, sometimes behind an
 # opening quote (`152. “Der Abend …`); a cross-reference with `=` (`138,
 # = Poseidippos …`); or mid-sentence, on an ellipsis (`3. ... zu wahren`).
-_GERMAN_START_RE = re.compile(r"=\s+[A-ZÄÖÜ]|\.{2,}[\s.]*[a-zäöüß]|[“„\"‘]?[A-ZÄÖÜ]")
+_GERMAN_START_RE = re.compile(r"=\s+[A-ZÄÖÜ]|\.{2}[\s.]*[a-zäöüß]|[“„\"‘]?[A-ZÄÖÜ]")
 # `9... . während`: the opener's full stop runs into the ellipsis.
 _STOP_INTO_ELLIPSIS_RE = re.compile(r"^(\s*\d{1,3})\.(?=\.\.)")
 # A German word, not an abbreviated source (`Ausust. de …`), to open with.
@@ -234,7 +234,7 @@ _STRAY_GREEK_MAX = 10
 # cross-references like `[A 31, 9` (A-fragment refs that have a Latin
 # letter, not digits, before the comma). An "a"/"b" fragment may take a
 # comma (`154b, [0]`); a plain number needs its full stop.
-_CRAMMED_FRAG_SPLIT_RE = re.compile(r"\s+(\d{1,3})(?:\.|([°%ab])[.,])\s+\[")
+_CRAMMED_FRAG_SPLIT_RE = re.compile(r"(?<!\s)\s+(\d{1,3})(?:\.|([°%ab])[.,])\s+\[")
 
 # Crammed-line split (German): the German translation block packs
 # fragments back-to-back on long OCR lines too, e.g.
@@ -485,7 +485,7 @@ _APPARATUS_RE = re.compile(r"^\s*\d+\s+\S")
 # Greek text, a numbered Greek line is verse unless it carries one of
 # the apparatus signatures below. The number itself is no guide: OCR
 # garbles it (`16` for 15, `0`, `80` for 30).
-_LEADING_LINE_NUMBER_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
+_LEADING_LINE_NUMBER_RE = re.compile(r"^\s*(\d+)\s++(.*)$")
 # What an apparatus note has and a verse line does not: a lemma bracket,
 # Diels's `*` for his own conjecture, a siglum or scholar's name before
 # the `:` separating variant readings, and the commonest abbreviations.
@@ -618,7 +618,8 @@ _GREEK_CHAR_RE = re.compile(r"[Ͱ-Ͽἀ-῿]")
 # `(Vgl. Α 4. 16. B51)`. Punctuation stripping is conservative —
 # we strip a closed set of common punctuation and brackets, NOT
 # anything that could overlap Latin letters.
-_GREEK_CORE_RE = re.compile(r"^[Ͱ-Ͽἀ-῿̀-ͯ᾽'’]+$")
+_GREEK_CORE_RE = re.compile(r"^[Ͱ-Ͽἀ-῿̀-ͯ'’]+$")
+_TRAILING_BRACKET_RE = re.compile(r"\[[^\]]*\]\s*$")
 _GREEK_TOKEN_PUNCT = "().,;:·!?\"'’«»"
 
 
@@ -692,19 +693,19 @@ def _strip_source_citation(raw: str) -> tuple[str | None, str]:
             return None, _norm_text(raw)
         head = raw[: m.start()].rstrip().rstrip(",;:")
         body = raw[m.start() :]
-        body = re.sub(r"\s*\[[^\]]*\]\s*$", "", body)
+        body = _TRAILING_BRACKET_RE.sub("", body)
         return (head or None), _norm_text(body)
 
     if real_start == 0:
         # No source citation prefix at all — the line opened with
         # Greek text directly.
-        body = re.sub(r"\s*\[[^\]]*\]\s*$", "", raw)
+        body = _TRAILING_BRACKET_RE.sub("", raw)
         return None, _norm_text(body)
 
     _, body_start = tokens_with_pos[real_start]
     head = raw[:body_start].rstrip().rstrip(",;:")
     body = raw[body_start:]
-    body = re.sub(r"\s*\[[^\]]*\]\s*$", "", body)
+    body = _TRAILING_BRACKET_RE.sub("", body)
     return (head or None), _norm_text(body)
 
 

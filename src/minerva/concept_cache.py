@@ -61,7 +61,8 @@ CREATE INDEX IF NOT EXISTS concept_expansions_by_lookup
 """
 
 _WHITESPACE_RE = re.compile(r"\s+")
-_LEAD_TRAIL_PUNCT_RE = re.compile(r"^[\s\W_]+|[\s\W_]+$", re.UNICODE)
+#: From the first letter or digit to the last.
+_WORD_SPAN_RE = re.compile(r"[^\W_](?:.*[^\W_])?")
 
 
 def normalize_query(query: str) -> str:
@@ -72,8 +73,8 @@ def normalize_query(query: str) -> str:
     """
 
     out = _WHITESPACE_RE.sub(" ", query.lower()).strip()
-    out = _LEAD_TRAIL_PUNCT_RE.sub("", out)
-    return out
+    span = _WORD_SPAN_RE.search(out)
+    return span.group() if span else ""
 
 
 def open_db(path: Path, *, check_same_thread: bool = True) -> sqlite3.Connection:

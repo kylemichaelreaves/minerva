@@ -49,7 +49,7 @@ def strip_pg_boilerplate(raw: str) -> str:
 def verify_language(raw: str, expected: str) -> None:
     """Raise if Gutenberg's ``Language:`` header doesn't match *expected*."""
 
-    m = re.search(r"^Language:\s*(.+)$", raw[:4000], re.MULTILINE)
+    m = re.search(r"^Language:\s*(\S.*)$", raw[:4000], re.MULTILINE)
     # A missing header fails too: a wrong PG ID is likeliest to show up as an
     # artefact that is not the shape we expected at all (#499). Every PG id
     # this repo fetches carries the header within its first ~760 bytes.

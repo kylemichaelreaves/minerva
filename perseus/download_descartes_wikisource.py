@@ -61,7 +61,7 @@ def _extract_paragraphs(html: bytes) -> list[str]:
 # at the very start of a paragraph, followed by the article's title
 # (or sometimes only the marker on a line). Match-anchored so we
 # don't trip on the marker appearing inside body prose.
-_LATIN_ARTICLE_RE = re.compile(r"^\[(\d+)\.(\d{3})\]\s*(.*)$")
+_LATIN_ARTICLE_RE = re.compile(r"^\[(\d+)\.(\d{3})\]\s*+(.*)$")
 
 # French Desrez article-marker shape: ordinal at the start of the
 # paragraph, optionally followed by a period, then space, then a

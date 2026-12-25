@@ -112,7 +112,7 @@ def _collect_sections(zf: zipfile.ZipFile) -> list[tuple[str, list[tuple[int, st
                 # New note. Pull the note number from the leading
                 # "1 " / "12 " prefix the EPUB renders before the
                 # actual note text.
-                m = re.match(r"^(\d+)\s*(.*)$", text)
+                m = re.match(r"^(\d+)\s*+(.*)$", text)
                 if m:
                     note_num = int(m.group(1))
                     note_text = m.group(2).strip()

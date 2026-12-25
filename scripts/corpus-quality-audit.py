@@ -113,7 +113,7 @@ _RE_LONG_S_MISREAD = re.compile(
     r"\w*\b"
 )
 _RE_RUN_ON = re.compile(r"\b[A-Za-zÀ-ÿ]{30,}\b")
-_RE_MOJIBAKE = re.compile(r"Ã[©®¨ª¯´·»¼½¾¿-¿]|â€[™˜œšž]")
+_RE_MOJIBAKE = re.compile(r"Ã[\x80-\xbf]|â€[™˜œšž]")
 _RE_CARET = re.compile(r"\b\w*\^\w+\b|\b\w+\^\w*\b")
 _RE_DIGITS_DOMINANT = re.compile(r"[\d\s\.,:;\-—()]")
 

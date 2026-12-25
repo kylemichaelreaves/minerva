@@ -24,7 +24,7 @@ from .split_paragraphic import _split_chapter_block, _type_signature_lines
 # concatenations of subpages, each preceded by a marker comment like
 #     <!-- ZENO_PAGE: /Philosophie/M/Hegel,...../A.+Bewu%C3%9Ftsein/I.+... -->
 # We use those markers as the chunk-boundary signal directly.
-_ZENO_MARKER = re.compile(r"<!--\s*ZENO_PAGE:\s*([^\s][^\n]*?)\s*-->")
+_ZENO_MARKER = re.compile(r"<!--\s*ZENO_PAGE:\s*(\S+)\s+-->")
 
 
 def _derive_zeno_heading(page_path: str, root_path: str) -> str:
@@ -51,9 +51,8 @@ def _derive_zeno_heading(page_path: str, root_path: str) -> str:
 # text is untouched, so chunk_ids (and embeddings) stay stable.
 # "Anmerkung" / "Anmerkung I" / "Anmerkung 2", plus MAN's long-form
 # "Allgemeine Anmerkung zur Dynamik/Mechanik/Phänomenologie" heads.
-_REMARK_HEAD_RE = re.compile(
-    r"^Anmerkung(\s+(?:[IVX]+|\d+))?\s*\.?$|^Allgemeine Anmerkung\b[^.]{0,60}\.?$"
-)
+_REMARK_HEAD_RE = re.compile(r"^Anmerkung(?:\s+(?:[IVX]+|\d+))?\s*\.?$")
+_GENERAL_REMARK_HEAD_RE = re.compile(r"^Allgemeine Anmerkung\b[^.]{0,60}\.?$")
 
 # Structural heads that close a remark. Kant's section-internal heads
 # are short standalone lines built from a small vocabulary — plus
@@ -75,7 +74,7 @@ def _type_kant_remarks(chunks: Iterable[Chunk]) -> Iterator[Chunk]:
     in_remark = False
     for chunk in chunks:
         text = chunk.text.strip()
-        if _REMARK_HEAD_RE.match(text):
+        if _REMARK_HEAD_RE.match(text) or _GENERAL_REMARK_HEAD_RE.match(text):
             in_remark = True
         elif in_remark and len(text) <= _STRUCT_HEAD_MAX_CHARS and _STRUCT_HEAD_RE.match(text):
             in_remark = False

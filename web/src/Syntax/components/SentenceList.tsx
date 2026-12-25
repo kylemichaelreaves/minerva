@@ -16,7 +16,7 @@ function opening(sent: SyntaxSentence, max = 90): string {
   const text = sent.tokens
     .map((t) => t.form)
     .join(" ")
-    .replace(/\s+([.,;:!?])/g, "$1");
+    .replace(/(?<!\s)\s+([.,;:!?])/g, "$1");
   return text.length > max ? `${text.slice(0, max).trimEnd()}…` : text;
 }
 

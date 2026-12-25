@@ -51,15 +51,9 @@ RUNNING_HEADS_LWH: tuple[str, ...] = (
 _NOTE_OPEN_RE = re.compile(r"(?:(?<=\.)|(?<=^)|(?<=\s))(\d{1,3})\s*[.·•]\s+(?=[A-Za-z(\[\"'])")
 
 #: A bare page number at the very end: whitespace, then a 2-3 digit run that
-#: is not the tail of a longer number. The `(?<!\d)` guard sits on the DIGITS,
-#: not before the whitespace — putting it before the whitespace inspects the
-#: preceding sentence's full stop and rejects "…the age. 135", which is the
-#: commonest case there is.
-#: The leading run is atomic: whitespace can never be a digit, so
-#: backtracking into it can never make the rest of the pattern match, and
-#: allowing it gives the engine super-linear work on a long whitespace run
-#: for nothing. Same language, bounded cost.
-_TRAILING_PAGE_RE = re.compile(r"(?>\s+)(?<!\d)(\d{2,3})\s*$")
+#: is not the tail of a longer number (the whitespace before it sees to that).
+#: Matched against right-stripped text; the caller strips what precedes it.
+_TRAILING_PAGE_RE = re.compile(r"\s\d{2,3}$")
 
 
 #: A page number (or two — recto/verso running heads sometimes carry both)
@@ -155,4 +149,4 @@ def split_trailing_notes(text: str) -> tuple[str, str | None]:
 def strip_trailing_page_number(text: str) -> str:
     """Remove a bare page number at the end of *text*."""
 
-    return _TRAILING_PAGE_RE.sub("", text).rstrip()
+    return _TRAILING_PAGE_RE.sub("", text.rstrip()).rstrip()
