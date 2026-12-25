@@ -168,10 +168,6 @@ def test_declared_system_parser_resolves_when_no_fallback_matches():
     """`A47` matches neither paragraph-local, bekker, nor the Hegel
     shape, so it is the declared-system parser at the end of the chain
     that resolves it — the branch #556 split in two.
-
-    Note `stephanus`/`514a` does *not* work as an example here: the
-    bekker fallback claims it first and returns a bekker payload, which
-    is worth knowing before writing a test against this chain.
     """
 
     from minerva.glossary_import import _section_payload
@@ -335,6 +331,8 @@ def test_a_failure_part_way_rolls_the_whole_spec_back(curated_db) -> None:
         ("bekker", "1094a13", {"kind": "bekker"}),
         ("bekker", "1.¶2", {"kind": "paragraph", "chapter": 1, "paragraph": 2}),
         ("paragraph", "¶7", {"kind": "paragraph", "paragraph": 7}),
+        # Reads as Bekker too, which used to win (#1102).
+        ("stephanus", "514a", {"kind": "stephanus", "page": 514, "section": "a"}),
     ],
 )
 def test_each_section_shape_parses_to_its_own_locator(system, section, expected) -> None:
@@ -345,8 +343,51 @@ def test_each_section_shape_parses_to_its_own_locator(system, section, expected)
     assert expected.items() <= got["payload"].items()
 
 
-@pytest.mark.parametrize("section", ["", "nowhere"])
-def test_a_section_no_parser_accepts_has_no_locator(section) -> None:
+@pytest.mark.parametrize(
+    ("system", "section"),
+    [
+        ("bekker", ""),
+        ("bekker", "nowhere"),
+        ("bekker", None),
+        # Half of a chapter of Epictetus, not a Bekker page (#1102).
+        ("paragraph", "29a"),
+    ],
+)
+def test_a_section_no_parser_accepts_has_no_locator(system, section) -> None:
     from minerva.glossary_import import _section_payload
 
-    assert _section_payload("bekker", section) is None
+    assert _section_payload(system, section) is None
+
+
+def test_a_chunk_without_a_section_is_counted_not_fatal(curated_db) -> None:
+    curated_db.execute("UPDATE chunks SET section = NULL WHERE chunk_id = 'p1'")
+    curated_db.commit()
+    report = apply_spec(curated_db, _spec(_geist()))
+    assert report.occurrences_unparseable_locator == 2
+    assert _occurrences(curated_db) == [("l1", 13, 18, "Geist")]
+
+
+def test_surface_offsets_index_the_text_as_stored(curated_db) -> None:
+    """#1102: the search runs on NFC text, the Reader slices the stored text."""
+
+    decomposed = "a\u0308 Mu\u0308he"
+    curated_db.execute("UPDATE chunks SET text = ? WHERE chunk_id = 'p1'", (decomposed,))
+    curated_db.commit()
+    apply_spec(curated_db, _spec(_geist(search_forms=("M\u00fche",))), only_work="Phänomenologie")
+    assert _occurrences(curated_db) == [("p1", 3, 8, "Mu\u0308he")]
+    assert decomposed[3:8] == "Mu\u0308he"
+
+
+def test_a_lemma_match_cuts_its_snippet_from_the_stored_text(curated_db) -> None:
+    text = "a\u0308" * 60 + " Geist " + "z" * 60
+    start = text.index("Geist")
+    curated_db.execute("UPDATE chunks SET text = ? WHERE chunk_id = 'l1'", (text,))
+    curated_db.execute(
+        "UPDATE chunk_lemmas SET surface_form = 'Geist', surface_start = ?, surface_end = ?",
+        (start, start + 5),
+    )
+    curated_db.commit()
+    apply_spec(curated_db, _spec(_geist(search_forms=())))
+    snippet = curated_db.execute("SELECT context_snippet FROM term_occurrences").fetchone()[0]
+    assert "Geist" in snippet
+    assert snippet.count("z") == 39

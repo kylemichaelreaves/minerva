@@ -313,6 +313,13 @@ def _resolve_source_edition_translation(
     return (row[0], row[1])
 
 
+def _require_target_chunk(conn: sqlite3.Connection, chunk_id: str | None) -> None:
+    if chunk_id is None:
+        return
+    if conn.execute("SELECT 1 FROM chunks WHERE chunk_id = ?", (chunk_id,)).fetchone() is None:
+        raise RefsError(f"unknown target_chunk_id {chunk_id!r}")
+
+
 def insert_cross_reference(
     conn: sqlite3.Connection,
     *,
@@ -347,6 +354,7 @@ def insert_cross_reference(
     """
 
     src_edition_id, src_translation_id = _resolve_source_edition_translation(conn, source_chunk_id)
+    _require_target_chunk(conn, target_chunk_id)
 
     payload_json: str | None = None
     if target_locator_payload is not None:

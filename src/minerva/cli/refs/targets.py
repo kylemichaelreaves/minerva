@@ -8,12 +8,13 @@ existing works table plus a hand-listed out-of-corpus catalogue).
 from __future__ import annotations
 
 import argparse
+import sqlite3
 
-from ..terms._io import _emit, _open
+from ..terms._io import _emit, _with_db
 
 
-def cmd_refs_targets(args: argparse.Namespace) -> int:
-    conn = _open(args)
+@_with_db
+def cmd_refs_targets(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     conn.execute("PRAGMA foreign_keys = ON")
 
     clauses: list[str] = []

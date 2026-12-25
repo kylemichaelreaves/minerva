@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import sqlite3
 import sys
 
-from .. import agent, llm, store
+from .. import agent, llm
 from ._shared import (
     add_common_db_arg,
     add_llm_args,
@@ -14,10 +15,11 @@ from ._shared import (
     make_backend,
     maybe_embedder,
 )
+from .terms._io import _with_db
 
 
-def cmd_ask(args: argparse.Namespace) -> int:
-    conn = store.open_db(args.db)
+@_with_db
+def cmd_ask(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     embedder = maybe_embedder(args, conn)
     try:
         backend = make_backend(args)

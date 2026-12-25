@@ -18,7 +18,9 @@ The embedder is faked throughout — a real one would download a model.
 from __future__ import annotations
 
 import argparse
+import gc
 import json
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -230,3 +232,25 @@ def test_unavailable_embeddings_backend_exits_two(tmp_path, monkeypatch, capsys)
     assert embed_cmd.cmd_embed(_args(db)) == 2
 
     assert "sentence-transformers not installed" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("failure", [KeyboardInterrupt, RuntimeError])
+@pytest.mark.parametrize("every_chunk", [False, True])
+def test_a_run_cut_short_leaves_only_its_own_error(
+    tmp_path, embedder, monkeypatch, failure, every_chunk
+):
+    """#1103: the half-read row iterator outlived the connection, and
+    printed "Cannot operate on a closed database" when it was collected."""
+
+    db = _seed(tmp_path, 4)
+    stray: list[object] = []
+    monkeypatch.setattr(sys, "unraisablehook", lambda u: stray.append(u.exc_value))
+
+    def fail(*_a, **_k):
+        raise failure
+
+    monkeypatch.setattr(embedder, "encode", fail)
+    with pytest.raises(failure):
+        embed_cmd.cmd_embed(_args(db, batch_size=1, all=every_chunk))
+    gc.collect()
+    assert stray == []

@@ -23,7 +23,6 @@ import contextlib
 import itertools
 import re
 import sqlite3
-import unicodedata
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,7 +30,7 @@ from . import locations
 from . import terms as terms_mod
 from .glossary_spec import GlossarySpec, Term, WorkApply
 from .lemmatize import is_supported
-from .text import find_occurrences, plain_window
+from .text import find_nfc_spans, plain_window
 
 
 @dataclass(frozen=True)
@@ -126,11 +125,11 @@ def _occurrence_exists(
 
 
 def _sites_in_chunk(
-    conn: sqlite3.Connection, term: Term, chunk_id: str, norm: str, *, use_lemmas: bool
+    conn: sqlite3.Connection, term: Term, chunk_id: str, text: str, *, use_lemmas: bool
 ) -> list[tuple[int, int, str]]:
     if use_lemmas:
         return _lemma_sites(conn, chunk_id, term.lemma)
-    return _surface_sites(norm, term.search_forms or (term.source_form,))
+    return _surface_sites(text, term.search_forms or (term.source_form,))
 
 
 def _import_occurrences(
@@ -151,12 +150,11 @@ def _import_occurrences(
         return
     citation_system = _citation_system_for(conn, apply.work_title)
     for chunk_id, section, text in _chunk_rows(conn, chunk_id_set):
-        norm = unicodedata.normalize("NFC", text)
         loc = _section_payload(citation_system, section)
         if loc is None:
             tally.unparseable += 1
             continue
-        for start, end, form in _sites_in_chunk(conn, term, chunk_id, norm, use_lemmas=use_lemmas):
+        for start, end, form in _sites_in_chunk(conn, term, chunk_id, text, use_lemmas=use_lemmas):
             if _occurrence_exists(conn, term_id, chunk_id, start, end, form):
                 tally.skipped += 1
                 stats["skip"] += 1
@@ -169,7 +167,7 @@ def _import_occurrences(
                     source_chunk_id=chunk_id,
                     source_start=start,
                     source_end=end,
-                    context_snippet=_context_snippet(norm, start, end),
+                    context_snippet=_context_snippet(text, start, end),
                     location_kind=loc["payload"]["kind"],
                     location_payload=loc["payload"],
                     location_sort_key=loc["sort_key"],
@@ -401,15 +399,15 @@ def _lemma_sites(
 
 
 def _surface_sites(text: str, forms: tuple[str, ...]) -> list[tuple[int, int, str]]:
-    """For each surface form, every (start, end, form) it occurs at in
-    `text`. Forms are checked in declared order; we don't overlap-prune
-    — overlapping matches (longer form contains shorter) are dedup'd
-    only by the natural-identity insert check upstream."""
+    """For each surface form, every (start, end, surface) it occurs at in
+    `text`, where surface is the slice as stored. Forms are checked in
+    declared order; we don't overlap-prune — overlapping matches (longer
+    form contains shorter) are dedup'd only by the natural-identity
+    insert check upstream."""
 
     out: list[tuple[int, int, str]] = []
     for form in forms:
-        for idx in find_occurrences(text, form, allow_overlap=False):
-            out.append((idx, idx + len(form), form))
+        out.extend((start, end, text[start:end]) for start, end in find_nfc_spans(text, form))
     out.sort()
     return out
 
@@ -431,15 +429,6 @@ def _surface_sites(text: str, forms: tuple[str, ...]) -> list[tuple[int, int, st
 #: were silently skipped.
 _HEGEL_SECTION_RE = re.compile(r"^(?:(.+),\s*)?[¶§]\s*(\d+)(?:\.([A-Za-z0-9]+))?\s*$")
 _PARAGRAPH_LOCAL_RE = re.compile(r"^(\d+)\.[¶§](\d+)$")
-
-
-def _bekker_payload(section: str) -> dict[str, Any] | None:
-    try:
-        payload = locations.parse_section("bekker", section)
-        sort_key = locations.format_sort_key("bekker", payload)
-    except locations.LocationError:
-        return None
-    return {"payload": payload, "sort_key": sort_key}
 
 
 def _paragraph_local_payload(section: str) -> dict[str, Any] | None:
@@ -517,38 +506,33 @@ def _declared_payload(citation_system: str, section: str) -> dict[str, Any] | No
     return {"payload": payload, "sort_key": sort_key}
 
 
-def _section_payload(citation_system: str, section: str) -> dict[str, Any] | None:
+def _section_payload(citation_system: str, section: str | None) -> dict[str, Any] | None:
     """Map a chunk's `section` string into a (payload, sort_key) pair
-    suitable for term_occurrences. Returns None when no parser
-    matches — the caller treats that as "skip this chunk."
+    suitable for term_occurrences. Returns None when the chunk has no
+    section or no parser matches it — the caller treats that as "skip
+    this chunk."
 
     Parsers tried, in order:
 
-    1. **Bekker** (Aristotle Perseus, `1094a` / `1094a13`) — via
-       :func:`minerva.locations.parse_section`.
-    2. **Paragraph-local** (First1KGreek `chapter.¶paragraph`, e.g.
+    1. **Paragraph-local** (First1KGreek `chapter.¶paragraph`, e.g.
        Aristotle Categories `1.¶1`).
-    3. **Hegel paragraph** (`Vorrede, ¶1`, `A. Bewusstsein, ¶100`,
+    2. **Hegel paragraph** (`Vorrede, ¶1`, `A. Bewusstsein, ¶100`,
        bare `¶1`). The optional section prefix is preserved in the
        payload so the curator's locator carries semantic context; the
        sort key folds prefix + 5-digit paragraph for monotone ordering
        inside each prefix-bucket.
-    4. The declared `citation_system` parser as a last resort — gives
-       a clean error path for stephanus / kant_ab / sz_marginal /
-       paragraph(§/¶) shapes that none of the above match.
+    3. The declared `citation_system` parser — Bekker (`1094a13`),
+       Stephanus, `kant_ab` and the rest.
 
-    Bekker-first when the declared system is Bekker; otherwise
-    paragraph-local first. Hegel-paragraph and the declared-system
-    parser run after both fallbacks fail.
+    No system's parser is tried on a work that does not declare it.
+    Bekker used to be, and matched only wrongly: 12,398 Stephanus
+    sections (`514a`) and 40 halves of Epictetus's chapters (`29a`),
+    out of every section in the corpus (#1102).
     """
 
-    bekker_first = citation_system == "bekker"
-    local_parsers = (
-        (_bekker_payload, _paragraph_local_payload)
-        if bekker_first
-        else (_paragraph_local_payload, _bekker_payload)
-    )
-    for parse in (*local_parsers, _hegel_payload):
+    if not section:
+        return None
+    for parse in (_paragraph_local_payload, _hegel_payload):
         payload = parse(section)
         if payload is not None:
             return payload
@@ -584,7 +568,9 @@ def _chunks_in_apply(conn: sqlite3.Connection, apply: WorkApply) -> list[str]:
 _IN_LIST_BATCH = 900
 
 
-def _chunk_rows(conn: sqlite3.Connection, chunk_ids: list[str]) -> list[tuple[str, str, str]]:
+def _chunk_rows(
+    conn: sqlite3.Connection, chunk_ids: list[str]
+) -> list[tuple[str, str | None, str]]:
     """Fetch (chunk_id, section, text) rows for the given ids, in
     ``ord`` order. Batches the IN-list so works larger than SQLite's
     bound-variable cap (e.g. Psalms ≈ 2,500 chunks) don't blow up."""

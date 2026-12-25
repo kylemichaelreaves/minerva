@@ -47,10 +47,11 @@ import sys
 from collections import defaultdict
 from contextlib import closing
 
+from ...llm import LLMBackend
 from ...refs import embed_verify as refs_embed_verify
 from ...refs import llm_verify as refs_llm_verify
 from ...refs import rules as refs_rules
-from ..terms._io import _open
+from ..terms._io import _open, _with_db
 
 
 def _source_method_misused(args: argparse.Namespace) -> str | None:
@@ -387,7 +388,8 @@ def _sweep_allusions(conn: sqlite3.Connection, args: argparse.Namespace) -> int:
     return 0
 
 
-def _build_embed_verify(args: argparse.Namespace) -> int:
+@_with_db
+def _build_embed_verify(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     """Phase 3 dispatch: cosine-verify quoted-phrase rows + the
     cross-author allusion sweep. Both passes share an ``Embedder``
     instance — the SentenceTransformer load is ~2 s and we want to
@@ -396,7 +398,6 @@ def _build_embed_verify(args: argparse.Namespace) -> int:
     from ... import embed as embed_mod
     from ... import store as store_mod
 
-    conn = _open(args)
     conn.execute("PRAGMA foreign_keys = ON")
 
     if not store_mod.has_embeddings(conn):
@@ -456,7 +457,11 @@ def _build_llm_verify(args: argparse.Namespace) -> int:
         return 2
 
     # Opened after the backend so a bad backend never touches the DB.
-    conn = _open(args)
+    with closing(_open(args)) as conn:
+        return _run_llm_verify(conn, args, backend)
+
+
+def _run_llm_verify(conn: sqlite3.Connection, args: argparse.Namespace, backend: LLMBackend) -> int:
     conn.execute("PRAGMA foreign_keys = ON")
 
     print(

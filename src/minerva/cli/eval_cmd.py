@@ -4,16 +4,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import sqlite3
 from pathlib import Path
 
-from .. import store
 from ._shared import add_common_db_arg, add_retrieval_args, maybe_embedder
+from .terms._io import _with_db
 
 
-def cmd_eval(args: argparse.Namespace) -> int:
+@_with_db
+def cmd_eval(args: argparse.Namespace, conn: sqlite3.Connection) -> int:
     from .. import eval_runner
 
-    conn = store.open_db(args.db)
     embedder = maybe_embedder(args, conn)
     summary = eval_runner.run(
         conn=conn,

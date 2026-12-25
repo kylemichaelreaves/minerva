@@ -33,7 +33,7 @@ from pathlib import Path
 import pytest
 from conftest import make_chunk  # type: ignore[import-not-found]
 
-from minerva import store
+from minerva import cli, store
 from minerva.cli import embed_cmd
 from minerva.cli.db_cmd import cmd_db
 from minerva.cli.index_cmd import cmd_index
@@ -170,5 +170,53 @@ def test_cmd_refs_review_closes_its_connection_when_there_is_nothing_to_review(
         target_author=None,
     )
     assert cmd_refs_review(args) == 0
+    capsys.readouterr()
+    _assert_all_closed(opened)
+
+
+@pytest.mark.parametrize(
+    ("command", "exit_code"),
+    [
+        (["refs", "add", "--source-chunk", "c1", "--type", "cites", "--target", "A / B"], 0),
+        (["refs", "add", "--source-chunk", "c1", "--type", "cites", "--target", "A"], 2),
+        (["refs", "targets"], 0),
+        (["refs", "build", "--strategy", "embed-verify"], 2),
+        (["refs", "build", "--strategy", "llm-verify", "--llm-backend", "ollama"], 0),
+        (["ask", "Some text", "--llm", "none"], 0),
+        (["chat", "--llm", "none"], 0),
+        (["syntax", "parse", "--lang", "deu"], 0),
+    ],
+    ids=lambda v: " ".join(v[:4]) if isinstance(v, list) else str(v),
+)
+def test_a_command_closes_every_connection_it_opens(
+    seeded_index, opened, monkeypatch, capsys, command, exit_code
+):
+    """The handlers #1103 found still leaking, driven through the parser."""
+
+    def end_of_input(_prompt: str) -> str:
+        raise EOFError
+
+    monkeypatch.setattr("builtins.input", end_of_input)
+    assert cli.main([*command, "--db", str(seeded_index)]) == exit_code
+    capsys.readouterr()
+    _assert_all_closed(opened)
+
+
+def test_cmd_eval_closes_its_connection(seeded_index, opened, tmp_path, capsys):
+    gold = tmp_path / "gold.jsonl"
+    gold.write_text(
+        json.dumps(
+            {
+                "id": "q",
+                "question": "Some text",
+                "expected_works": [make_chunk()["work"]],
+                "expected_sections": [],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    command = ["eval", "--db", str(seeded_index), "--corpus", "any", "--gold", str(gold)]
+    assert cli.main(command) in {0, 1}
     capsys.readouterr()
     _assert_all_closed(opened)

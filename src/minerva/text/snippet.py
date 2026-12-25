@@ -4,6 +4,8 @@ text" path (issue #71)."""
 
 from __future__ import annotations
 
+import unicodedata
+
 # Closing punctuation that should hug the preceding word (no leading space).
 ATTACHED_TRAIL = ",.;:!?)]}»"
 # Opening punctuation that should hug the following word.
@@ -37,6 +39,35 @@ def find_occurrences(text: str, form: str, *, allow_overlap: bool = False) -> li
         out.append(idx)
         start = idx + step
     return out
+
+
+def _composed_with_spans(text: str) -> tuple[str, list[tuple[int, int]]]:
+    """``text`` in NFC, and for each composed character the span of ``text``
+    it came from: a letter together with its combining marks."""
+
+    starts = [i for i, ch in enumerate(text) if i == 0 or not unicodedata.combining(ch)]
+    composed: list[str] = []
+    spans: list[tuple[int, int]] = []
+    for start, end in zip(starts, [*starts[1:], len(text)], strict=True):
+        letter = unicodedata.normalize("NFC", text[start:end])
+        composed.append(letter)
+        spans.extend([(start, end)] * len(letter))
+    return "".join(composed), spans
+
+
+def find_nfc_spans(text: str, form: str) -> list[tuple[int, int]]:
+    """``(start, end)`` in ``text`` of every non-overlapping occurrence of
+    ``form``, whether either writes an accent composed or as a combining mark.
+
+    The spans index ``text`` as given, so ``text[start:end]`` reads the match
+    as stored. A match always takes in all of a letter's combining marks.
+    """
+
+    form = unicodedata.normalize("NFC", form)
+    if unicodedata.is_normalized("NFC", text):
+        return [(i, i + len(form)) for i in find_occurrences(text, form)]
+    composed, spans = _composed_with_spans(text)
+    return [(spans[i][0], spans[i + len(form) - 1][1]) for i in find_occurrences(composed, form)]
 
 
 def plain_window(

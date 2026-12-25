@@ -72,7 +72,7 @@ def _retry_reason(exc: Exception) -> str | None:
     if isinstance(exc, urllib.error.URLError):
         return f"URL error {exc.reason!r}"
     if isinstance(exc, http.client.IncompleteRead):
-        return f"IncompleteRead ({getattr(exc, 'partial', None)} bytes)"
+        return f"IncompleteRead ({len(exc.partial)} bytes)"
     # urllib wraps a failure in URLError only while it opens the
     # connection. A timeout or reset during `resp.read()` arrives bare,
     # and used to escape on the first attempt (#780).
