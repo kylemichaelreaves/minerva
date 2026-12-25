@@ -39,6 +39,7 @@ context.
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -63,6 +64,33 @@ def _parse_verse_id(raw: str) -> tuple[str, int, int] | None:
     return book.strip(), int(m.group(1)), int(m.group(2))
 
 
+def _verse_section(
+    milestone: ET.Element, *, file_name: str, book_title: str, book_abbr: str
+) -> str | None:
+    """The section a ``<verse-number>`` opens (``"1Cor 13:4"``), or None
+    when it can't be placed in this book."""
+
+    parsed = _parse_verse_id(milestone.get("id") or "")
+    if parsed is None:
+        # Unknown id format — skip the milestone and let the
+        # following words accumulate into the next valid
+        # verse. Better than silently misattributing them.
+        return None
+    full_name, chap, verse = parsed
+    if full_name != book_title:
+        # Sanity check: every milestone in a book file should
+        # name the same book. A mismatch suggests the SBLGNT
+        # repo changed shape and book_title was derived
+        # wrong upstream. Skip the verse so we don't write
+        # cross-book chunks.
+        print(
+            f"sblgnt: {file_name}: verse-number book {full_name!r} "
+            f"doesn't match expected {book_title!r}; skipping"
+        )
+        return None
+    return f"{book_abbr} {chap}:{verse}"
+
+
 def parse_file(
     path: Path,
     *,
@@ -81,36 +109,24 @@ def parse_file(
     tree = _parse_xml(path)
     root = tree.getroot()
 
-    current_section: str | None = None
-    current_book: str | None = None
-    current_chunks: list[str] = []
+    section: str | None = None
+    pieces: list[str] = []
 
-    def _flush() -> Chunk | None:
-        nonlocal current_section, current_book, current_chunks
-        if current_section is None:
-            current_section = None
-            current_book = None
-            current_chunks = []
-            return None
-        text = _norm_text("".join(current_chunks))
-        section = current_section
-        book = current_book
-        current_section = None
-        current_book = None
-        current_chunks = []
-        if not text:
-            return None
-        chunk_id = _make_chunk_id(
-            path.name,
-            work_code,
-            "grc",
-            book or "",
-            section,
-            "",
-            text[:120],
-        )
-        return Chunk(
-            chunk_id=chunk_id,
+    def _finished_verse() -> Iterator[Chunk]:
+        """The verse just accumulated, if one was open and has text."""
+        text = _norm_text("".join(pieces))
+        if section is None or not text:
+            return
+        yield Chunk(
+            chunk_id=_make_chunk_id(
+                path.name,
+                work_code,
+                "grc",
+                book_title,
+                section,
+                "",
+                text[:120],
+            ),
             corpus="new_testament",
             author="New Testament",
             work=book_title,
@@ -131,45 +147,26 @@ def parse_file(
         if tag == "verse-number":
             # Boundary: flush whatever was accumulating for the
             # previous verse, then open a new one.
-            chunk = _flush()
-            if chunk is not None:
-                yield chunk
-            parsed = _parse_verse_id(elem.get("id") or "")
-            if parsed is None:
-                # Unknown id format — skip the milestone and let the
-                # following words accumulate into the next valid
-                # verse. Better than silently misattributing them.
-                continue
-            full_name, chap, verse = parsed
-            if full_name != book_title:
-                # Sanity check: every milestone in a book file should
-                # name the same book. A mismatch suggests the SBLGNT
-                # repo changed shape and book_title was derived
-                # wrong upstream. Skip the verse so we don't write
-                # cross-book chunks.
-                print(
-                    f"sblgnt: {path.name}: verse-number book {full_name!r} "
-                    f"doesn't match expected {book_title!r}; skipping"
-                )
-                continue
-            current_section = f"{book_abbr} {chap}:{verse}"
-            current_book = book_title
+            yield from _finished_verse()
+            section = _verse_section(
+                elem, file_name=path.name, book_title=book_title, book_abbr=book_abbr
+            )
+            pieces = []
+        elif section is None:
+            continue
         elif tag == "w":
-            if current_section is not None and elem.text:
-                current_chunks.append(elem.text)
-        elif tag == "suffix" and current_section is not None:
+            pieces.append(elem.text or "")
+        elif tag == "suffix":
             # SBL convention: an empty <suffix></suffix> means a
             # word-to-word boundary (render as a single space). A
             # non-empty suffix carries the inter-word punctuation
             # verbatim, including any trailing space — emit it as-is.
             # Em-dash suffixes like "—" or ",—" are intentionally
             # space-less (the dash glues to the next word).
-            current_chunks.append(elem.text if elem.text else " ")
+            pieces.append(elem.text or " ")
 
     # Flush the final verse at EOF.
-    chunk = _flush()
-    if chunk is not None:
-        yield chunk
+    yield from _finished_verse()
 
 
 def parse_dir(directory: Path) -> Iterator[Chunk]:

@@ -89,14 +89,7 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
     if sort not in ("freq", "alpha", "pos"):
         raise BadRequestError("'sort' must be one of: freq, alpha, pos")
 
-    pos_in_raw = query.get("pos_in")
-    pos_in: tuple[str, ...] | None
-    if pos_in_raw is None:
-        pos_in = _DEFAULT_CONTENT_POS
-    elif pos_in_raw.strip().lower() == "all":
-        pos_in = None  # disable filter
-    else:
-        pos_in = tuple(p.strip().upper() for p in pos_in_raw.split(",") if p.strip())
+    pos_in = _parse_pos_filter(query.get("pos_in"))
 
     # Case-variant merging — spaCy preserves typographic flourishes
     # ("GOtt", "HErr", "HERRN") as distinct lemmas; the concordance
@@ -119,18 +112,7 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
     )
     offset = parse_int_param(query, "offset", 0, lo=0, clamp=True)
     min_count = parse_int_param(query, "min_count", 2, lo=1, clamp=True)
-    max_count_raw = query.get("max_count")
-    max_count: int | None = None
-    if max_count_raw not in (None, ""):
-        try:
-            max_count = int(max_count_raw)
-        except ValueError:
-            raise BadRequestError("invalid 'max_count' query param") from None
-    if max_count is not None and max_count < min_count:
-        # Caller passed an inverted range — return zero rows rather than
-        # silently swapping or erroring. The UI's slider can land here
-        # transiently while the user drags the upper knob below the lower.
-        max_count = min_count - 1
+    max_count = _parse_max_count(query.get("max_count"), min_count)
 
     q = (query.get("q") or "").strip()
 
@@ -170,12 +152,7 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
     # materialized columns. case-merge happens in Python on the
     # narrowed result so the per-work JSON values from merged
     # variants combine correctly.
-    if scope == "corpus":
-        scope_kind, scope_values = "corpus", []
-    elif scope == "author":
-        scope_kind, scope_values = "author", authors
-    else:
-        scope_kind, scope_values = "work", works
+    scope_values = {"corpus": [], "author": authors, "work": works}[scope]
 
     # Multiple authors/works → multiple lemma_counts rows per (lemma,
     # pos), one per scope value; they must be summed in Python (the
@@ -189,7 +166,7 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
     # totals query below). The main query alone adds the freq range.
     where_parts, where_params = _counts_where(
         lang,
-        scope_kind,
+        scope,
         scope_values,
         letter=letter,
         pos_in=pos_in,
@@ -200,16 +177,6 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
         where_params.append(max_count)
     where_parts.append("count >= ?")
     where_params.append(min_count)
-
-    # Total order, for the reason given on the aggregate branch's clause below.
-    # Rows here are per `(lemma, pos)`, so that pair is the unique key. The bare
-    # `lemma ASC` after the NOCASE one matters: NOCASE folds ASCII case, so
-    # `Gott` and `gott` are distinct rows that compare equal under it.
-    order_clause = {
-        "freq": "count DESC, lemma COLLATE NOCASE ASC, lemma ASC, pos ASC",
-        "alpha": "lemma COLLATE NOCASE ASC, lemma ASC, pos ASC",
-        "pos": "pos COLLATE NOCASE ASC, count DESC, lemma COLLATE NOCASE ASC, lemma ASC",
-    }[sort]
 
     if aggregate:
         rows, variants_by_display = _fetch_aggregate_page(
@@ -225,25 +192,14 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
             offset=offset,
         )
     else:
-        sql_main = f"""
-            SELECT lemma, pos, count AS n, distinct_works, per_work_json
-            FROM lemma_counts
-            WHERE {" AND ".join(where_parts)}
-            ORDER BY {order_clause}
-            LIMIT ? OFFSET ?
-        """
-        raw_rows = conn.execute(sql_main, [*where_params, limit, offset]).fetchall()
-        rows = [
-            {
-                "lemma": r["lemma"],
-                "pos": r["pos"] or "",
-                "n": int(r["n"]),
-                "distinct_works": int(r["distinct_works"]),
-                "per_work": json.loads(r["per_work_json"] or "[]"),
-            }
-            for r in raw_rows
-        ]
-        variants_by_display = {(r["lemma"], r["pos"]): [r["lemma"]] for r in rows}
+        rows, variants_by_display = _fetch_plain_page(
+            conn,
+            where_parts=where_parts,
+            where_params=where_params,
+            sort=sort,
+            limit=limit,
+            offset=offset,
+        )
 
     # ── Totals + rail letter populations ──────────────────────────
     # Two header numbers and the A–Z rail's per-letter counts, over the
@@ -272,74 +228,36 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
     # and the odd one out counted `DISTINCT lemma` while its rows were per
     # `(lemma, pos)` (#377); with that corrected, `merge_case` off is just
     # `group_expr = "lemma"` and the branches collapse.
-    group_expr = _lemma_group_expr(merge_case=merge_case)
-
-    def _scan(parts: list[str], params: list[Any]) -> list[sqlite3.Row]:
-        """One grouped pass: per-letter totals, and per-letter counts
-        inside the frequency range.
-
-        Buckets on the **stored** `lemma_initial` (#425). This query groups every
-        row in the language partition, so when the bucket was
-        `fold_initial(lemma_key)` it paid a SQLite->Python callback per row on
-        the page's own load request — the ~24 ms #425 measured on the unfiltered
-        read, on top of the ~200 ms it cost the letter-filtered one. Reading the
-        column removes the callback from both.
-
-        `MIN(lemma_initial)` rather than adding it to the GROUP BY: every lemma
-        sharing a `lemma_key` necessarily shares an initial, because `lemma_key`
-        is `_lower_unicode(lemma)` and `_fold_initial` upper-cases — so the group is
-        constant in this column and MIN just picks it out without widening the
-        grouping.
-        """
-        freq_parts = ["n >= ?"]
-        freq_params: list[Any] = [min_count]
-        if max_count is not None:
-            freq_parts.append("n <= ?")
-            freq_params.append(max_count)
-        sql = f"""
-            SELECT letter,
-                   COUNT(*) AS n_lemmas,
-                   COALESCE(SUM(n), 0) AS n_tokens,
-                   SUM(CASE WHEN {" AND ".join(freq_parts)} THEN 1 ELSE 0 END)
-                       AS n_in_range
-            FROM (
-                SELECT {group_expr} AS lemma_key,
-                       MIN(lemma_initial) AS letter,
-                       pos,
-                       SUM(count) AS n
-                FROM lemma_counts
-                WHERE {" AND ".join(parts)}
-                GROUP BY lemma_key, pos
-            )
-            GROUP BY letter
-        """
-        # Freq params FIRST: the `CASE` sits in the SELECT list, which
-        # precedes the WHERE in the statement text, and SQLite binds `?`
-        # by position in that text.
-        return conn.execute(sql, [*freq_params, *params]).fetchall()
+    scan = functools.partial(
+        _scan_letters,
+        conn,
+        group_expr=_lemma_group_expr(merge_case=merge_case),
+        min_count=min_count,
+        max_count=max_count,
+    )
 
     totals_where_parts, totals_where_params = _counts_where(
         lang,
-        scope_kind,
+        scope,
         scope_values,
         letter=letter,
         pos_in=pos_in,
         q=q,
     )
-    totals_rows = _scan(totals_where_parts, totals_where_params)
+    totals_rows = scan(totals_where_parts, totals_where_params)
     total_lemmas = sum(int(r["n_lemmas"]) for r in totals_rows)
     total_tokens = sum(int(r["n_tokens"]) for r in totals_rows)
 
     if letter:
         rail_where_parts, rail_where_params = _counts_where(
             lang,
-            scope_kind,
+            scope,
             scope_values,
             letter="",
             pos_in=pos_in,
             q=q,
         )
-        rail_rows = _scan(rail_where_parts, rail_where_params)
+        rail_rows = scan(rail_where_parts, rail_where_params)
     else:
         rail_rows = totals_rows
     letter_counts = {
@@ -348,29 +266,9 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
         if r["letter"] and int(r["n_in_range"] or 0) > 0
     }
 
-    out_rows = []
-    for i, r in enumerate(rows):
-        key = (r["lemma"], r["pos"])
-        out_rows.append(
-            {
-                "rank": offset + i + 1,
-                "lemma": r["lemma"],
-                "pos": r["pos"] or "",
-                "count": int(r["n"]),
-                "distinct_works": int(r["distinct_works"]),
-                "per_work": r.get("per_work", []),
-                # Include variant list for transparency — the UI can show
-                # "(also GOtt, GOTT)" if curious. Not currently rendered.
-                "variants": variants_by_display.get(key, [r["lemma"]]),
-            }
-        )
+    out_rows = _ranked_rows(rows, variants_by_display, offset)
 
-    if scope == "work":
-        scope_label = works[0] if len(works) == 1 else f"{len(works)} works"
-    elif scope == "author":
-        scope_label = authors[0] if len(authors) == 1 else f"{len(authors)} authors"
-    else:
-        scope_label = _corpus_label(lang)
+    scope_label = _scope_label(scope, lang, authors, works)
 
     # Pagination cursor (#371). Derived from the rows actually returned, NOT
     # from `total_lemmas` — unlike the KWIC endpoint, which can do
@@ -400,6 +298,155 @@ def lemma_index(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, An
         "next_offset": next_offset,
         "rows": out_rows,
     }
+
+
+def _parse_pos_filter(raw: str | None) -> tuple[str, ...] | None:
+    if raw is None:
+        return _DEFAULT_CONTENT_POS
+    if raw.strip().lower() == "all":
+        return None  # disable filter
+    return tuple(p.strip().upper() for p in raw.split(",") if p.strip())
+
+
+def _parse_max_count(raw: str | None, min_count: int) -> int | None:
+    if raw in (None, ""):
+        return None
+    try:
+        max_count = int(raw)
+    except ValueError:
+        raise BadRequestError("invalid 'max_count' query param") from None
+    # Caller passed an inverted range — return zero rows rather than
+    # silently swapping or erroring. The UI's slider can land here
+    # transiently while the user drags the upper knob below the lower.
+    return max(max_count, min_count - 1)
+
+
+def _scope_label(scope: str, lang: str, authors: list[str], works: list[str]) -> str:
+    if scope == "work":
+        return works[0] if len(works) == 1 else f"{len(works)} works"
+    if scope == "author":
+        return authors[0] if len(authors) == 1 else f"{len(authors)} authors"
+    return _corpus_label(lang)
+
+
+def _fetch_plain_page(
+    conn: sqlite3.Connection,
+    *,
+    where_parts: list[str],
+    where_params: list[Any],
+    sort: str,
+    limit: int,
+    offset: int,
+) -> tuple[list[dict[str, Any]], dict[tuple[str, str], list[str]]]:
+    """One page of ``lemma_counts`` rows as they are stored, nothing merged."""
+
+    # Total order, for the reason given on the aggregate branch's clause below.
+    # Rows here are per `(lemma, pos)`, so that pair is the unique key. The bare
+    # `lemma ASC` after the NOCASE one matters: NOCASE folds ASCII case, so
+    # `Gott` and `gott` are distinct rows that compare equal under it.
+    order_clause = {
+        "freq": "count DESC, lemma COLLATE NOCASE ASC, lemma ASC, pos ASC",
+        "alpha": "lemma COLLATE NOCASE ASC, lemma ASC, pos ASC",
+        "pos": "pos COLLATE NOCASE ASC, count DESC, lemma COLLATE NOCASE ASC, lemma ASC",
+    }[sort]
+    sql_main = f"""
+        SELECT lemma, pos, count AS n, distinct_works, per_work_json
+        FROM lemma_counts
+        WHERE {" AND ".join(where_parts)}
+        ORDER BY {order_clause}
+        LIMIT ? OFFSET ?
+    """
+    raw_rows = conn.execute(sql_main, [*where_params, limit, offset]).fetchall()
+    rows = [
+        {
+            "lemma": r["lemma"],
+            "pos": r["pos"] or "",
+            "n": int(r["n"]),
+            "distinct_works": int(r["distinct_works"]),
+            "per_work": json.loads(r["per_work_json"] or "[]"),
+        }
+        for r in raw_rows
+    ]
+    return rows, {(r["lemma"], r["pos"]): [r["lemma"]] for r in rows}
+
+
+def _scan_letters(
+    conn: sqlite3.Connection,
+    parts: list[str],
+    params: list[Any],
+    *,
+    group_expr: str,
+    min_count: int,
+    max_count: int | None,
+) -> list[sqlite3.Row]:
+    """One grouped pass: per-letter totals, and per-letter counts
+    inside the frequency range.
+
+    Buckets on the **stored** `lemma_initial` (#425). This query groups every
+    row in the language partition, so when the bucket was
+    `fold_initial(lemma_key)` it paid a SQLite->Python callback per row on
+    the page's own load request — the ~24 ms #425 measured on the unfiltered
+    read, on top of the ~200 ms it cost the letter-filtered one. Reading the
+    column removes the callback from both.
+
+    `MIN(lemma_initial)` rather than adding it to the GROUP BY: every lemma
+    sharing a `lemma_key` necessarily shares an initial, because `lemma_key`
+    is `_lower_unicode(lemma)` and `_fold_initial` upper-cases — so the group is
+    constant in this column and MIN just picks it out without widening the
+    grouping.
+    """
+    freq_parts = ["n >= ?"]
+    freq_params: list[Any] = [min_count]
+    if max_count is not None:
+        freq_parts.append("n <= ?")
+        freq_params.append(max_count)
+    sql = f"""
+        SELECT letter,
+               COUNT(*) AS n_lemmas,
+               COALESCE(SUM(n), 0) AS n_tokens,
+               SUM(CASE WHEN {" AND ".join(freq_parts)} THEN 1 ELSE 0 END)
+                   AS n_in_range
+        FROM (
+            SELECT {group_expr} AS lemma_key,
+                   MIN(lemma_initial) AS letter,
+                   pos,
+                   SUM(count) AS n
+            FROM lemma_counts
+            WHERE {" AND ".join(parts)}
+            GROUP BY lemma_key, pos
+        )
+        GROUP BY letter
+    """
+    # Freq params FIRST: the `CASE` sits in the SELECT list, which
+    # precedes the WHERE in the statement text, and SQLite binds `?`
+    # by position in that text.
+    return conn.execute(sql, [*freq_params, *params]).fetchall()
+
+
+def _ranked_rows(
+    rows: list[dict[str, Any]],
+    variants_by_display: dict[tuple[str, str], list[str]],
+    offset: int,
+) -> list[dict[str, Any]]:
+    """The page's rows as the response lists them."""
+
+    out_rows = []
+    for i, r in enumerate(rows):
+        key = (r["lemma"], r["pos"])
+        out_rows.append(
+            {
+                "rank": offset + i + 1,
+                "lemma": r["lemma"],
+                "pos": r["pos"] or "",
+                "count": int(r["n"]),
+                "distinct_works": int(r["distinct_works"]),
+                "per_work": r.get("per_work", []),
+                # Include variant list for transparency — the UI can show
+                # "(also GOtt, GOTT)" if curious. Not currently rendered.
+                "variants": variants_by_display.get(key, [r["lemma"]]),
+            }
+        )
+    return out_rows
 
 
 def _lemma_group_expr(*, merge_case: bool) -> str:

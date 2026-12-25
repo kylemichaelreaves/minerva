@@ -148,7 +148,6 @@ def lemma_detail(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, A
     authors = parse_authors(query)
     works = parse_works(query)
     pos = query.get("pos")
-    morph_str = query.get("morph") or ""
     surface = query.get("surface")
     # When ON (default), the lemma match folds case so e.g. clicking
     # "Herr" in the leaderboard fetches HErr+Herr+HERR+HERRN. Pass
@@ -178,29 +177,7 @@ def lemma_detail(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, A
         clamp=True,
     )
 
-    morph_filters: dict[str, str] = {}
-    for part in morph_str.split(","):
-        part = part.strip()
-        if not part:
-            continue
-        if "=" not in part:
-            raise BadRequestError(
-                f"morph filter must be Key=Val, got {part!r}",
-            )
-        k, _, v = part.partition("=")
-        k, v = k.strip(), v.strip()
-        # Reject unknown feature keys. Without this a typo (`Casee=Nom`)
-        # and a genuinely-absent form (`Case=Nomm`) both return zero rows,
-        # indistinguishable from "this lemma has no such forms" — which
-        # makes client bugs invisible. #120 escaped the key and value so
-        # `?morph=Case=%` no longer widens the filter; this is the
-        # separate validation half that escaping doesn't provide.
-        if k not in _MORPH_FEATURE_KEYS:
-            raise BadRequestError(
-                f"unknown morph feature {k!r}; expected one of: "
-                + ", ".join(sorted(_MORPH_FEATURE_KEYS))
-            )
-        morph_filters[k] = v
+    morph_filters = _parse_morph_filters(query.get("morph") or "")
 
     scope_sql, scope_params = _scope_clause(scope, authors, works)
     work_label = works[0] if len(works) == 1 else f"{len(works)} works"
@@ -283,25 +260,7 @@ def lemma_detail(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, A
     )
     page = _page_details(conn, rowids)
 
-    out: list[dict[str, Any]] = []
-    for r in page:
-        morph = _parse_morph_feats(r["feats"])
-        kwic = build_kwic(r["text"], r["s_start"], r["s_end"], radius)
-        out.append(
-            {
-                "chunk_id": r["chunk_id"],
-                "section": r["section"] or "",
-                "book": r["book"] or "",
-                "work": r["work"] or "",
-                "author": r["author"] or "",
-                "ord": int(r["ord"]) if r["ord"] is not None else 0,
-                "surface": r["surface"],
-                "pos": r["pos"] or "",
-                "morph": morph,
-                "morph_str": _morph_short(morph),
-                **kwic,
-            }
-        )
+    out = [_kwic_row(r, radius) for r in page]
 
     next_offset = offset + limit if offset + limit < total else None
 
@@ -323,6 +282,53 @@ def lemma_detail(conn: sqlite3.Connection, query: dict[str, str]) -> dict[str, A
         **breakdowns,
         "rows": out,
         "next_offset": next_offset,
+    }
+
+
+def _parse_morph_filters(morph_str: str) -> dict[str, str]:
+    """``Key=Val,Key=Val`` as a dict."""
+
+    morph_filters: dict[str, str] = {}
+    for part in morph_str.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "=" not in part:
+            raise BadRequestError(
+                f"morph filter must be Key=Val, got {part!r}",
+            )
+        k, _, v = part.partition("=")
+        k, v = k.strip(), v.strip()
+        # Reject unknown feature keys. Without this a typo (`Casee=Nom`)
+        # and a genuinely-absent form (`Case=Nomm`) both return zero rows,
+        # indistinguishable from "this lemma has no such forms" — which
+        # makes client bugs invisible. #120 escaped the key and value so
+        # `?morph=Case=%` no longer widens the filter; this is the
+        # separate validation half that escaping doesn't provide.
+        if k not in _MORPH_FEATURE_KEYS:
+            raise BadRequestError(
+                f"unknown morph feature {k!r}; expected one of: "
+                + ", ".join(sorted(_MORPH_FEATURE_KEYS))
+            )
+        morph_filters[k] = v
+    return morph_filters
+
+
+def _kwic_row(r: sqlite3.Row, radius: int) -> dict[str, Any]:
+    morph = _parse_morph_feats(r["feats"])
+    kwic = build_kwic(r["text"], r["s_start"], r["s_end"], radius)
+    return {
+        "chunk_id": r["chunk_id"],
+        "section": r["section"] or "",
+        "book": r["book"] or "",
+        "work": r["work"] or "",
+        "author": r["author"] or "",
+        "ord": int(r["ord"]) if r["ord"] is not None else 0,
+        "surface": r["surface"],
+        "pos": r["pos"] or "",
+        "morph": morph,
+        "morph_str": _morph_short(morph),
+        **kwic,
     }
 
 

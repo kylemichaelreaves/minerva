@@ -340,3 +340,58 @@ def test_sblgnt_revelation_last_verse() -> None:
     last = chunks[-1]
     assert last.section == "Rev 22:21"
     assert "Ἰησοῦ" in last.text or "κυρίου" in last.text
+
+
+def test_sblgnt_verses_it_cannot_place_are_left_out(tmp_path: Path, capsys) -> None:
+    """A milestone with an unreadable id, or one naming another book, ends
+    the open verse and opens none, so the words after it belong to nothing."""
+
+    from minerva.sources.sblgnt import parse_file
+
+    path = tmp_path / "John.xml"
+    path.write_text(
+        "<book><p>"
+        '<verse-number id="John 1:1">1</verse-number><w>one</w><suffix/><w/>'
+        '<verse-number id="nonsense">2</verse-number><w>lost</w>'
+        '<verse-number id="Mark 1:3">3</verse-number><w>lost</w>'
+        '<verse-number id="John 1:4">4</verse-number>'
+        '<verse-number id="John 1:5">5</verse-number><w>five</w>'
+        "</p></book>"
+    )
+    chunks = list(parse_file(path, book_title="John", book_abbr="John", work_code="jn"))
+    assert [(c.section, c.text) for c in chunks] == [("John 1:1", "one"), ("John 1:5", "five")]
+    assert "verse-number book 'Mark' doesn't match expected 'John'" in capsys.readouterr().out
+
+
+def test_osis_keeps_only_verses_it_can_place(tmp_path: Path, monkeypatch, capsys) -> None:
+    from minerva.sources.osis_bible import parse_file
+
+    monkeypatch.delitem(BCV_BOOK_ABBR, "Exodus")
+    path = tmp_path / "kjv.xml"
+    path.write_text(
+        '<osis xmlns="http://www.bibletechnologies.net/2003/OSIS/namespace">'
+        '<div type="section"><verse osisID="Gen.9.9">not in a book</verse></div>'
+        '<div type="book"><verse osisID="Gen.9.8">unnamed book</verse></div>'
+        '<div type="book" osisID="Nope"><verse osisID="Nope.1.1">x</verse></div>'
+        '<div type="book" osisID="Exod"><verse osisID="Exod.1.1">x</verse></div>'
+        '<div type="book" osisID="Gen">'
+        '<verse osisID="Gen.1.1">In the beginning<note>gloss</note></verse>'
+        '<verse eID="Gen.1.1"/>'
+        '<verse osisID="Gen.1">chapter only</verse>'
+        '<verse osisID="Gen.1.x">no number</verse>'
+        '<verse osisID="Gen.1.2"> </verse>'
+        '<verse osisID="Gen.1.3-Gen.1.4">a span</verse>'
+        "</div></osis>"
+    )
+    chunks = list(
+        parse_file(
+            path, corpus="kjv", author="KJV", lang="eng", edition_year="1769", translator="KJV"
+        )
+    )
+    assert [(c.work, c.section, c.text) for c in chunks] == [
+        ("Genesis", "Gen 1:1", "In the beginning"),
+        ("Genesis", "Gen 1:3", "a span"),
+    ]
+    out = capsys.readouterr().out
+    assert "skipping unknown osisID='Nope'" in out
+    assert "book 'Exodus' not in BCV_BOOK_ABBR" in out

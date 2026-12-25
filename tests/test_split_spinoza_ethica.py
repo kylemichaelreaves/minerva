@@ -244,3 +244,79 @@ def test_a_missing_lxml_builder_raises_instead_of_falling_back_silently(tmp_path
 
     with pytest.raises(IngestDepsMissing, match="lxml"):
         list(split_spinoza_ethica(src, work))
+
+
+# Part III: every header the numbered items can fall under, the labels cited
+# by their number as printed, and an appendix whose chapters follow it.
+_PART3 = """\
+<html><body>
+<p>PARS TERTIA</p>
+<p>PRAEFATIO : Plerique qui de affectibus scripserunt.
+<p>Pergunt etiam de hominum vivendi ratione.
+<p>DEFINITIONES
+<p>I . Causam adaequatam appello.
+<p>POSTULATA
+<p>I . Corpus humanum potest multis affici modis.
+<p>POSTULATUM II : Corpus humanum mutationes pati potest.
+<p>LEMMA III : Corpus motum determinari debuit.
+<p>LEMMA : Sine numero positum.
+<p>SCHOLIUM : Ante omnem propositionem.
+<p>PROPOSITIO : Mens nostra quaedam agit.
+<p>DEMONSTRATIO : Patet ex superioribus.
+<p>ALITER : Aliter idem demonstratur.
+<p>COROLLARIUM : Hinc sequitur primum.
+<p>COROLLARIUM : Hinc sequitur alterum.
+<p>EXPLICATIO : Nulla definitio praecedit hic.
+<p>PROPOSITIO : Corpus mentem determinare nequit.
+<p>DEFINITIO : Per affectum intelligo.
+<p>AFFECTUUM DEFINITIONES
+<p>I . Cupiditas est ipsa hominis essentia.
+<p>EXPLICATIO : Diximus supra in scholio.
+<p>APPENDIX
+<p>Quae in hac parte tradidi.
+<p>I . Omnes nostri conatus sequuntur.
+<p>CAPUT II : Cupiditates quae ex natura sequuntur.
+</body></html>
+"""
+
+
+def test_each_header_and_label_gives_its_own_locator(tmp_path: Path):
+    chunks = _parse(tmp_path, "ethica_ll_3.html", _PART3)
+    assert [(c.section, c.block_type) for c in chunks] == [
+        ("E III, Praef.", None),
+        ("E III, Def. 1", None),
+        ("E III, Post. 1", None),
+        ("E III, Post. II", None),
+        ("E III, Lemma III", None),
+        ("E III, Lemma ?", None),
+        ("E III, Schol.", "remark"),
+        ("E III, P1", None),
+        ("E III, P1 Dem.", None),
+        ("E III, P1 Dem. (alt.)", None),
+        ("E III, P1 Cor.", None),
+        ("E III, P1 Cor. 2", None),
+        ("E III, expl. Expl.", "remark"),
+        ("E III, P2", None),
+        ("E III, Def. 2", None),
+        ("E III, Aff. Def. 1", None),
+        ("E III, Aff. Def. 1 Expl.", "remark"),
+        ("E III, App.", None),
+        ("E III, App. 1", None),
+        ("E III, App. II", None),
+    ]
+    # An unlabelled paragraph continues the unit above it; the banner before
+    # the first unit belongs to none.
+    by = _by_section(chunks)
+    assert by["E III, Praef."].text.endswith("Pergunt etiam de hominum vivendi ratione.")
+    assert by["E III, App."].text == "Quae in hac parte tradidi."
+
+
+def test_a_label_with_no_text_yields_no_chunk(tmp_path: Path):
+    html = "<p>PROPOSITIO I</p><p>DEMONSTRATIO : Patet.</p><p>APPENDIX</p>"
+    chunks = _parse(tmp_path, "ethica_ll_4.html", html)
+    assert [c.section for c in chunks] == ["E IV, P1 Dem."]
+
+
+def test_a_numbered_item_under_no_header_is_kept(tmp_path: Path):
+    chunks = _parse(tmp_path, "ethica_ll_5.html", "<p>Vagum.</p><p>IV . Sine titulo positum.</p>")
+    assert [(c.section, c.text) for c in chunks] == [("E V, 4", "Sine titulo positum.")]

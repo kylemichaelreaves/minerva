@@ -176,123 +176,116 @@ def _maybe_restore_preserved_state_from_snapshot(conn: sqlite3.Connection, db_pa
     # already populated, leave it alone" guard: migration 0012 seeds it,
     # so it is NEVER empty on a migrated DB and including it would make
     # this an unconditional early return.
-    probe = sqlite3.connect(backup)
-    try:
-        xref_count = _count_or_zero(probe, "cross_references")
-        # Its own count, and its own restore below. A snapshot can hold
-        # targets and zero xrefs — before the first `refs build`, or
-        # after a refs clear-out — and gating the targets on the xrefs
-        # dropped the curator's `citation_system` and `notes` back to the
-        # 0012 seeds without a word (#274).
-        target_count = _count_or_zero(probe, "reference_targets")
-        lemma_count = _count_or_zero(probe, "chunk_lemmas")
-        # The lemmatize attempt markers (#263). Counted separately from
-        # chunk_lemmas because a barren chunk has one of these and no
-        # lemma rows at all — that is the whole point of the table.
-        state_count = _count_or_zero(probe, "chunk_lemma_state")
-        emb_count = _count_or_zero(probe, "embeddings")
-        # Hand corrections to dependency trees. Unlike everything else
-        # here these are not recomputable at any price — they are a
-        # scholar's judgement about a sentence. `chunk_syntax_corrections`
-        # carries no foreign key for the same reason (migration 0024).
-        syntax_count = _count_or_zero(probe, "chunk_syntax_corrections")
-        # The rules-scan skip cache (#288). Restoring it does not
-        # reintroduce the opposite defect #264 part 1 fixed: the
-        # end-of-index orphan sweep drops any marker whose chunk did not
-        # come back, and a marker that DID come back on a chunk whose text
-        # changed is invalidated by the ``text_hash`` comparison in the
-        # skip predicate — which is the check that matters here, because
-        # ``chunk_id`` hashes only ``text[:120]`` (#285) and an edit past
-        # that point keeps the id.
-        scan_count = _count_or_zero(probe, "refs_scan_state")
-    finally:
-        probe.close()
-    if (
-        xref_count == 0
-        and target_count == 0
-        and lemma_count == 0
-        and state_count == 0
-        and emb_count == 0
-        and syntax_count == 0
-        and scan_count == 0
-    ):
+    counts = _snapshot_counts(backup)
+    if not any(counts.values()):
         return False
 
     with foreign_keys_disabled(conn):
         conn.execute("ATTACH DATABASE ? AS snap", (str(backup),))
         try:
             try:
-                # Children first on the way out, parents first on the way
-                # back in: `cross_references.target_id` points at
-                # `reference_targets`, so the DELETE order is xrefs →
-                # targets and the restore order is targets → xrefs. The
-                # two pairs are otherwise independent — a targets-only
-                # snapshot round-trips without an xref in sight (#274).
-                xref_restored = 0
-                target_restored = 0
-                if xref_count:
-                    conn.execute("DELETE FROM cross_references")
-                if target_count:
-                    conn.execute("DELETE FROM reference_targets")
-                    target_restored = _restore_from_snap(conn, "reference_targets")
-                if xref_count:
-                    xref_restored = _restore_from_snap(conn, "cross_references")
-                    # So that `insert_chunks` can move the citations of a
-                    # chunk that comes back under another id (#1059).
-                    moved_chunks.remember(conn, schema="snap")
-                state_restored = 0
-                if state_count:
-                    state_restored = _restore_from_snap(conn, "chunk_lemma_state")
-                syntax_restored = 0
-                if syntax_count:
-                    syntax_restored = _restore_from_snap(conn, "chunk_syntax_corrections")
-                scan_restored = 0
-                if scan_count:
-                    scan_restored = _restore_from_snap(conn, "refs_scan_state")
-                emb_restored = 0
-                if emb_count:
-                    emb_restored = _restore_from_snap(conn, "embeddings")
-                    from .embeddings import bump_embedding_generation
-
-                    bump_embedding_generation(conn)
+                restored = _restore_tables(conn, counts)
                 conn.commit()
             except BaseException:
                 conn.rollback()
                 raise
-            if xref_restored or target_restored:
-                print(
-                    f"Restored {xref_restored} cross_references + "
-                    f"{target_restored} reference_targets from {backup}; "
-                    f"rebind will rebind to the new chunks.",
-                    file=sys.stderr,
-                )
-            if syntax_restored:
-                print(
-                    f"Restored {syntax_restored:,} chunk_syntax_corrections from {backup}.",
-                    file=sys.stderr,
-                )
-            if state_restored:
-                print(
-                    f"Restored {state_restored:,} chunk_lemma_state from {backup}; "
-                    f"chunks whose text changed will be re-lemmatized.",
-                    file=sys.stderr,
-                )
-            if emb_restored:
-                print(
-                    f"Restored {emb_restored:,} embeddings from {backup}; "
-                    f"orphan sweep will drop rows whose chunk_id changed.",
-                    file=sys.stderr,
-                )
-            if scan_restored:
-                print(
-                    f"Restored {scan_restored:,} refs_scan_state from {backup}; "
-                    f"`refs build --strategy rules` will skip these chunks "
-                    f"instead of re-scanning the corpus.",
-                    file=sys.stderr,
-                )
+            _report_restored(restored, backup)
         finally:
             conn.execute("DETACH DATABASE snap")
-    return lemma_count > 0
+    return counts["chunk_lemmas"] > 0
+
+
+def _snapshot_counts(backup: Path) -> dict[str, int]:
+    """Rows per preserved table in the snapshot."""
+
+    probe = sqlite3.connect(backup)
+    try:
+        return {
+            "cross_references": _count_or_zero(probe, "cross_references"),
+            # Its own count, and its own restore below. A snapshot can hold
+            # targets and zero xrefs — before the first `refs build`, or
+            # after a refs clear-out — and gating the targets on the xrefs
+            # dropped the curator's `citation_system` and `notes` back to the
+            # 0012 seeds without a word (#274).
+            "reference_targets": _count_or_zero(probe, "reference_targets"),
+            "chunk_lemmas": _count_or_zero(probe, "chunk_lemmas"),
+            # The lemmatize attempt markers (#263). Counted separately from
+            # chunk_lemmas because a barren chunk has one of these and no
+            # lemma rows at all — that is the whole point of the table.
+            "chunk_lemma_state": _count_or_zero(probe, "chunk_lemma_state"),
+            "embeddings": _count_or_zero(probe, "embeddings"),
+            # Hand corrections to dependency trees. Unlike everything else
+            # here these are not recomputable at any price — they are a
+            # scholar's judgement about a sentence. `chunk_syntax_corrections`
+            # carries no foreign key for the same reason (migration 0024).
+            "chunk_syntax_corrections": _count_or_zero(probe, "chunk_syntax_corrections"),
+            # The rules-scan skip cache (#288). Restoring it does not
+            # reintroduce the opposite defect #264 part 1 fixed: the
+            # end-of-index orphan sweep drops any marker whose chunk did not
+            # come back, and a marker that DID come back on a chunk whose text
+            # changed is invalidated by the ``text_hash`` comparison in the
+            # skip predicate — which is the check that matters here, because
+            # ``chunk_id`` hashes only ``text[:120]`` (#285) and an edit past
+            # that point keeps the id.
+            "refs_scan_state": _count_or_zero(probe, "refs_scan_state"),
+        }
+    finally:
+        probe.close()
+
+
+def _restore_tables(conn: sqlite3.Connection, counts: dict[str, int]) -> dict[str, int]:
+    """Copy each non-empty table back from the attached ``snap``. Returns
+    rows restored per table; absent means none."""
+
+    # Children first on the way out, parents first on the way
+    # back in: `cross_references.target_id` points at
+    # `reference_targets`, so the DELETE order is xrefs →
+    # targets and the restore order is targets → xrefs. The
+    # two pairs are otherwise independent — a targets-only
+    # snapshot round-trips without an xref in sight (#274).
+    restored: dict[str, int] = {}
+    if counts["cross_references"]:
+        conn.execute("DELETE FROM cross_references")
+    if counts["reference_targets"]:
+        conn.execute("DELETE FROM reference_targets")
+        restored["reference_targets"] = _restore_from_snap(conn, "reference_targets")
+    if counts["cross_references"]:
+        restored["cross_references"] = _restore_from_snap(conn, "cross_references")
+        # So that `insert_chunks` can move the citations of a
+        # chunk that comes back under another id (#1059).
+        moved_chunks.remember(conn, schema="snap")
+    for table in ("chunk_lemma_state", "chunk_syntax_corrections", "refs_scan_state", "embeddings"):
+        if counts[table]:
+            restored[table] = _restore_from_snap(conn, table)
+    if counts["embeddings"]:
+        from .embeddings import bump_embedding_generation
+
+        bump_embedding_generation(conn)
+    return restored
+
+
+def _report_restored(restored: dict[str, int], backup: Path) -> None:
+    xrefs = restored.get("cross_references", 0)
+    targets = restored.get("reference_targets", 0)
+    if xrefs or targets:
+        print(
+            f"Restored {xrefs} cross_references + "
+            f"{targets} reference_targets from {backup}; "
+            f"rebind will rebind to the new chunks.",
+            file=sys.stderr,
+        )
+    for table, what_next in (
+        ("chunk_syntax_corrections", "."),
+        ("chunk_lemma_state", "; chunks whose text changed will be re-lemmatized."),
+        ("embeddings", "; orphan sweep will drop rows whose chunk_id changed."),
+        (
+            "refs_scan_state",
+            "; `refs build --strategy rules` will skip these chunks "
+            "instead of re-scanning the corpus.",
+        ),
+    ):
+        if restored.get(table):
+            print(f"Restored {restored[table]:,} {table} from {backup}{what_next}", file=sys.stderr)
 
 
 # ══════════════════════════════════════════════════════════════════

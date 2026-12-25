@@ -121,3 +121,40 @@ def test_strictly_increasing_sections(tmp_path: Path):
 def test_block_type_values(tmp_path: Path):
     kinds = {c.block_type for c in _parse(tmp_path)}
     assert kinds == {None, "remark", "addition"}
+
+
+def _split_files(tmp_path: Path, *bodies: str) -> list:
+    path = tmp_path / "pr.epub"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        for i, body in enumerate(bodies, 1):
+            z.writestr(f"text/part{i:04}.html", body)
+    return list(split_hegel_pr_epub(path, _work()))
+
+
+def test_front_matter_capture_ends_at_the_next_unnamed_heading(tmp_path: Path):
+    chunks = _split_files(
+        tmp_path,
+        "<p>Before any heading.</p><h1>Preface</h1><p>First.</p><p></p><p>Second.</p>"
+        "<h1>Chronology</h1><p>Dates.</p>",
+        '<h4>§ 1</h4><p class="noindent">Main.</p><h1>Preface</h1><p>Still section one.</p>',
+    )
+    assert [(c.section, c.book, c.text) for c in chunks] == [
+        ("Preface, ¶1", "Preface", "First."),
+        ("Preface, ¶2", "Preface", "Second."),
+        ("§1", None, "Main.\n\nStill section one."),
+    ]
+
+
+def test_back_matter_before_any_section_ends_the_parse(tmp_path: Path):
+    chunks = _split_files(tmp_path, "<h1>Glossary</h1><h4>§ 1</h4><p>Never reached.</p>")
+    assert chunks == []
+
+
+def test_a_mode_that_returns_in_one_section_gets_a_numbered_locator(tmp_path: Path):
+    chunks = _split_files(
+        tmp_path,
+        '<h4>§ 3</h4><p class="noindent">Main.</p><p class="blockquote">Remark.</p>'
+        '<p class="noindent">Main again.</p><h4>§ 4</h4>',
+    )
+    assert [c.section for c in chunks] == ["§3", "§3 Remark", "§3 (2)"]

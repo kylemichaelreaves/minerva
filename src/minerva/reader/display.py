@@ -18,10 +18,53 @@ Coverage today:
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from ..authors.hebrew_mt_works import find_book_by_english as _find_mt_book
 from ..authors.luther_book_names import german_name as _luther_german
 from ..authors.quran_works import find_surah_by_transliteration as _find_surah
 from ..authors.vulgate_book_names import latin_name as _vulgate_latin
+
+
+def _hebrew_display(work: str) -> tuple[str, str | None] | None:
+    book = _find_mt_book(work)
+    if book is None:
+        return None
+    return book.hebrew_script, f"{book.hebrew_transliterated} · {book.english}"
+
+
+def _quran_display(work: str) -> tuple[str, str | None] | None:
+    surah = _find_surah(work)
+    if surah is None:
+        return None
+    return surah.arabic, f"{surah.transliteration} · {surah.english}"
+
+
+def _vulgate_display(work: str) -> tuple[str, str | None] | None:
+    return _native_over_english(_vulgate_latin(work), work)
+
+
+def _luther_display(work: str) -> tuple[str, str | None] | None:
+    return _native_over_english(_luther_german(work), work)
+
+
+def _native_over_english(native: str | None, work: str) -> tuple[str, str | None] | None:
+    if native is None:
+        return None
+    # Suppress the subtitle when the Latin and English names
+    # coincide (Genesis, Exodus, Amos, Daniel, …) — otherwise
+    # the Reader heading renders the same word twice.
+    return native, work if native != work else None
+
+
+# Each returns None for a work it has no native title for.
+_DISPLAY_BY_AUTHOR: dict[str, Callable[[str], tuple[str, str | None] | None]] = {
+    "Hebrew Bible": _hebrew_display,
+    "Quran": _quran_display,
+    "Vulgate": _vulgate_display,
+    "Luther Bibel 1545": _luther_display,
+    "Luther Bibel 1912": _luther_display,
+}
 
 
 def trilingual_display(
@@ -29,23 +72,6 @@ def trilingual_display(
 ) -> tuple[str, str | None]:
     """Return ``(display_title, display_subtitle)`` for a (author, work)."""
 
-    if author == "Hebrew Bible":
-        book = _find_mt_book(work)
-        if book is not None:
-            return book.hebrew_script, f"{book.hebrew_transliterated} · {book.english}"
-    if author == "Quran":
-        surah = _find_surah(work)
-        if surah is not None:
-            return surah.arabic, f"{surah.transliteration} · {surah.english}"
-    if author == "Vulgate":
-        latin = _vulgate_latin(work)
-        if latin is not None:
-            # Suppress the subtitle when the Latin and English names
-            # coincide (Genesis, Exodus, Amos, Daniel, …) — otherwise
-            # the Reader heading renders the same word twice.
-            return latin, work if latin != work else None
-    if author in ("Luther Bibel 1545", "Luther Bibel 1912"):
-        german = _luther_german(work)
-        if german is not None:
-            return german, work if german != work else None
-    return fallback_title, None
+    display = _DISPLAY_BY_AUTHOR.get(author)
+    titles = display(work) if display is not None else None
+    return titles if titles is not None else (fallback_title, None)

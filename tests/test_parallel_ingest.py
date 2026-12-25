@@ -13,9 +13,14 @@ diffing byte-for-byte against ``--jobs 1`` — see the commit message.
 from __future__ import annotations
 
 import json
+from concurrent.futures import Future
 from pathlib import Path
+from typing import ClassVar
+
+import pytest
 
 from minerva.cli.ingest_cmd import _overlay_shards
+from minerva.ingest import parallel
 from minerva.ingest.parallel import concat_shards
 
 
@@ -128,3 +133,91 @@ def test_overlay_shards_first_time_writes_fresh(tmp_path: Path):
     assert touched == 1
     assert counts == {"plato/eng": 1}
     assert output.exists()
+
+
+class _InlinePool:
+    """Stands in for ``ProcessPoolExecutor``: answers each submitted source
+    from ``results`` without starting a process."""
+
+    results: ClassVar[dict[str, dict | Exception]] = {}
+
+    def __init__(self, max_workers: int) -> None:
+        self.max_workers = max_workers
+
+    def __enter__(self) -> _InlinePool:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+    def submit(self, fn, source_id: str, path: str | None, shard: str) -> Future:
+        future: Future = Future()
+        result = self.results[source_id]
+        if isinstance(result, Exception):
+            future.set_exception(result)
+        else:
+            future.set_result({"source_id": source_id, "elapsed": 1.5, "shard": shard, **result})
+        return future
+
+
+@pytest.fixture
+def run_parallel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Run ``parallel_ingest`` over canned worker results, a shard on disk
+    for each source not named in ``without_shard``."""
+
+    def run(results: dict, *, without_shard: tuple[str, ...] = (), **kwargs):
+        monkeypatch.setattr(_InlinePool, "results", results)
+        monkeypatch.setattr(parallel, "ProcessPoolExecutor", _InlinePool)
+        for source_id in set(results) - set(without_shard):
+            (tmp_path / f"chunks.{source_id}.jsonl").write_text("{}\n")
+        return parallel.parallel_ingest(list(results), {}, tmp_path, jobs=2, **kwargs)
+
+    return run
+
+
+def _ok(count: int, **counts: int) -> dict:
+    return {"skipped": False, "count": count, "counts": counts}
+
+
+def test_shards_follow_registry_order_and_counts_add_up(run_parallel, capsys):
+    shards, total, counts, failures, dropped = run_parallel(
+        {"homer": _ok(2, greek=2), "aristotle": _ok(3, greek=1, english=2), "plato": _ok(1)},
+        per_source_timing=True,
+    )
+    assert [p.name for p in shards] == [
+        "chunks.plato.jsonl",
+        "chunks.aristotle.jsonl",
+        "chunks.homer.jsonl",
+    ]
+    assert total == 6
+    assert counts == {"greek": 3, "english": 2}
+    assert (failures, dropped) == ({}, [])
+    assert "timing: ingest:homer  1.50s (2 chunks)" in capsys.readouterr().err
+
+
+def test_a_source_that_fails_is_reported_and_dropped(run_parallel, capsys):
+    shards, total, _counts, failures, dropped = run_parallel(
+        {
+            "plato": {**_ok(1), "error": "ValueError: bad", "parse_failures": ["a.xml"]},
+            "aristotle": RuntimeError("pool died"),
+            "homer": _ok(4),
+        }
+    )
+    assert [p.name for p in shards] == ["chunks.homer.jsonl"]
+    assert total == 4
+    assert dropped == ["plato", "aristotle"]
+    assert failures == {
+        "plato": ["a.xml", "ValueError: bad"],
+        "aristotle": ["pool-level: RuntimeError: pool died"],
+    }
+    assert "ingest:plato FAILED — ValueError: bad" in capsys.readouterr().err
+
+
+def test_a_missing_shard_is_dropped_but_a_skipped_source_is_not(run_parallel):
+    shards, _total, _counts, failures, dropped = run_parallel(
+        {"plato": _ok(1), "homer": {"skipped": True, "count": 0}, "aristotle": _ok(2)},
+        without_shard=("plato", "homer"),
+    )
+    assert [p.name for p in shards] == ["chunks.aristotle.jsonl"]
+    assert dropped == ["plato"]
+    assert failures == {}

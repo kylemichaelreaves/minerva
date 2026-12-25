@@ -140,6 +140,32 @@ class _Piece:
     end: int
 
 
+def _pieces_by_old_chunk(
+    conn: sqlite3.Connection, changed: list[sqlite3.Row]
+) -> tuple[dict[str, list[_Piece]], dict[str, int]]:
+    """The new chunks found inside each old one, and in how many old ones
+    each new chunk was found."""
+
+    arrivals = _new_chunks_by_opening(conn)
+    pieces: dict[str, list[_Piece]] = {}
+    homes: dict[str, int] = defaultdict(int)
+    for old_id, author, title, lang, translator, text, _now in changed:
+        found = list(_pieces_of(text, arrivals.get((author, title, lang, translator), {})))
+        pieces[old_id] = found
+        for piece in found:
+            homes[piece.chunk_id] += 1
+    return pieces, homes
+
+
+def _only_cover(pieces: list[_Piece], homes: dict[str, int], start: int, end: int) -> _Piece | None:
+    """The one piece that covers the span, if it is part of no other old chunk."""
+
+    around = [p for p in pieces if p.start <= start and end <= p.end]
+    if len(around) != 1 or homes[around[0].chunk_id] != 1:
+        return None
+    return around[0]
+
+
 def _follow_pieces(conn: sqlite3.Connection) -> dict[int, str]:
     """Move each citation whose chunk was split onto the new chunk that is
     the part it sat in. Returns ``{row id: new chunk id}``.
@@ -158,14 +184,7 @@ def _follow_pieces(conn: sqlite3.Connection) -> dict[int, str]:
     ).fetchall()
     if not changed:
         return {}
-    arrivals = _new_chunks_by_opening(conn)
-    pieces: dict[str, list[_Piece]] = {}
-    homes: dict[str, int] = defaultdict(int)
-    for old_id, author, title, lang, translator, text, _now in changed:
-        found = list(_pieces_of(text, arrivals.get((author, title, lang, translator), {})))
-        pieces[old_id] = found
-        for piece in found:
-            homes[piece.chunk_id] += 1
+    pieces, homes = _pieces_by_old_chunk(conn, changed)
 
     moved: dict[int, str] = {}
     for old_id, *_key, now in changed:
@@ -177,10 +196,9 @@ def _follow_pieces(conn: sqlite3.Connection) -> dict[int, str]:
         ).fetchall():
             if now is not None and form in now:
                 continue
-            around = [p for p in pieces[old_id] if p.start <= start and end <= p.end]
-            if len(around) != 1 or homes[around[0].chunk_id] != 1:
+            piece = _only_cover(pieces[old_id], homes, start, end)
+            if piece is None:
                 continue
-            piece = around[0]
             conn.execute(
                 "UPDATE cross_references SET source_chunk_id = ?, source_span_start = ?, "
                 "source_span_end = ? WHERE id = ?",

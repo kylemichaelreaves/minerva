@@ -147,6 +147,25 @@ def validate_head(
 
     # ---- cycles ----
     #
+    path = _path_into_subtree(sent, tok_id=tok_id, new_head=new_head)
+    if path is not None:
+        return Refusal(
+            "cycle",
+            f"{sent[new_head].form} is inside the subtree of {tok.form}. "
+            "A head must lie outside its dependent's subtree, or the "
+            "sentence stops being a tree.",
+            path,
+        )
+
+    return None
+
+
+def _path_into_subtree(
+    sent: dict[int, SyntaxToken], *, tok_id: int, new_head: int
+) -> tuple[int, ...] | None:
+    """*tok_id* and the tokens from *new_head* up to it, when *new_head* is
+    in its subtree. None when it is not."""
+
     # Walk up from the proposed head. Reaching *tok_id* means the head lies
     # inside its own dependent's subtree. `seen` guards against a loop that
     # already exists in the data and does not pass through tok_id — a walk
@@ -156,13 +175,7 @@ def validate_head(
     cursor = new_head
     while cursor not in (0, None):
         if cursor == tok_id:
-            return Refusal(
-                "cycle",
-                f"{sent[new_head].form} is inside the subtree of {tok.form}. "
-                "A head must lie outside its dependent's subtree, or the "
-                "sentence stops being a tree.",
-                tuple(path),
-            )
+            return tuple(path)
         if cursor in seen:
             break
         seen.add(cursor)
@@ -171,7 +184,6 @@ def validate_head(
         if nxt is None:
             break
         cursor = nxt.head  # type: ignore[assignment]
-
     return None
 
 

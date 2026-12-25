@@ -389,3 +389,10 @@ def test_a_numbered_division_is_not_too_short(label):
 @pytest.mark.parametrize("label", ["Ed Od", "Int on", "IL", "Bo I", "Boo"])
 def test_fragments_are_still_too_short(label):
     assert corpus_parse._is_label_too_short(label) is True
+
+
+def test_title_page_artifact_needs_two_title_words_beside_the_author():
+    w = _make_work_full("Lectures on the History of Philosophy")
+    one_word = "What Georg Hegel Thought Concerning History Before Jena"
+    assert corpus_parse._is_title_page_artifact(one_word, w) is False
+    assert corpus_parse._is_title_page_artifact(one_word + " Lectures", w) is True

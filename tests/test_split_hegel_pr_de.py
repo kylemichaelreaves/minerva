@@ -212,3 +212,40 @@ def test_de_hyphenation_leaves_a_spaced_dash_alone():
     from minerva.corpus.split_hegel_pr_de import _clean_ocr
 
     assert _clean_ocr("Recht - Moralität") == "Recht - Moralität"
+
+
+def _split_html(tmp_path: Path, html: str) -> list:
+    path = tmp_path / "pr_de.html"
+    path.write_text(html, encoding="utf-8")
+    return list(split_hegel_pr_de(path, _work()))
+
+
+def test_prose_under_an_unnamed_heading_before_the_first_section_is_dropped(tmp_path: Path):
+    html = """\
+<p class="zenoPLm4n0">Vor jeder Überschrift.</p>
+<h2>Vorrede</h2>
+<p class="zenoPLm4n0">Erster Absatz.</p>
+<p class="zenoPLm4n0">[12]</p>
+<p class="zenoPLm4n0">Zweiter Absatz.</p>
+<h2>Inhalt</h2>
+<p class="zenoPLm4n0">Verzeichnis.</p>
+<h4>§ 1</h4>
+<p class="zenoPLm4n0">Hauptsatz.</p>
+<h2>Vorrede</h2>
+<p class="zenoPLm4n0">Noch in § 1.</p>
+"""
+    chunks = _split_html(tmp_path, html)
+    assert [(c.section, c.book, c.text) for c in chunks] == [
+        ("Vorrede, ¶1", "Vorrede", "Erster Absatz."),
+        ("Vorrede, ¶2", "Vorrede", "Zweiter Absatz."),
+        ("§1", None, "Hauptsatz."),
+        ("§1 Anmerkung", None, "Noch in § 1."),
+    ]
+
+
+def test_an_addition_without_its_section_in_the_body_is_still_emitted(tmp_path: Path):
+    (tmp_path / "pr_de_zusaetze.txt").write_text(
+        "Zusatz zu § 7. Zusatztext sieben.", encoding="utf-8"
+    )
+    chunks = _split_html(tmp_path, '<h4>§ 9</h4><p class="zenoPLm4n0">Hauptsatz neun.</p>')
+    assert [(c.section, c.block_type) for c in chunks] == [("§7 Zusatz", "addition"), ("§9", None)]

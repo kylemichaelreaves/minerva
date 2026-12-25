@@ -230,6 +230,36 @@ def _default_edition(
     return best["edition_id"], best["translation_id"]
 
 
+def _edition_labels(r: sqlite3.Row) -> tuple[str, str]:
+    """``(tab, full label)`` for one row of `_work_editions`."""
+
+    lang_disp = _LANG_DISPLAY.get(r["lang"], r["lang"].upper())
+    local = r["title_local"]
+    if r["is_original"]:
+        # Tab stays concise (the language); the full recension name
+        # (OCT, Teubner, "Platonis Opera, ed. Burnet"…) rides in the
+        # label. An edition named after the work title carries no
+        # extra info, so it degrades to just "Original · <lang>".
+        name = r["edition_name"]
+        named = bool(name) and name != r["work"]
+        short = local or lang_disp
+        label = (name + " · " if named else "Original · ") + lang_disp
+    elif local:
+        # A translation with its own local title (canonical work
+        # "Politeia" → English "Republic"): lead with that title, the
+        # translator/lang trails in the label (#50).
+        who = r["translator"] or "Translation"
+        short = local
+        label = f"{local} · {who}"
+    else:
+        who = r["translator"] or "Translation"
+        short = who.split()[-1] if who.split() else who
+        label = who
+    if r["yr"]:
+        label = f"{label} · {r['yr']}"
+    return short, label
+
+
 def _work_editions(conn: sqlite3.Connection, work_id: int) -> list[dict[str, Any]]:
     """Every edition + translation of ``work_id`` that has chunks — the
     data the reader's segmented edition bar renders (#50). Ordered
@@ -251,31 +281,8 @@ def _work_editions(conn: sqlite3.Connection, work_id: int) -> list[dict[str, Any
     ).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
-        lang_disp = _LANG_DISPLAY.get(r["lang"], r["lang"].upper())
         year = r["yr"]
-        local = r["title_local"]
-        if r["is_original"]:
-            # Tab stays concise (the language); the full recension name
-            # (OCT, Teubner, "Platonis Opera, ed. Burnet"…) rides in the
-            # label. An edition named after the work title carries no
-            # extra info, so it degrades to just "Original · <lang>".
-            name = r["edition_name"]
-            named = bool(name) and name != r["work"]
-            short = local or lang_disp
-            label = (name + " · " if named else "Original · ") + lang_disp
-        elif local:
-            # A translation with its own local title (canonical work
-            # "Politeia" → English "Republic"): lead with that title, the
-            # translator/lang trails in the label (#50).
-            who = r["translator"] or "Translation"
-            short = local
-            label = f"{local} · {who}"
-        else:
-            who = r["translator"] or "Translation"
-            short = who.split()[-1] if who.split() else who
-            label = who
-        if year:
-            label = f"{label} · {year}"
+        short, label = _edition_labels(r)
         out.append(
             {
                 "selector": _edition_selector(r["edition_id"], r["translation_id"]),

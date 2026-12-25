@@ -167,3 +167,34 @@ def test_kapitel_head_with_footnote_call_is_cleaned(tmp_path: Path) -> None:
     )
     chunks = _split(tmp_path, html=html)
     assert chunks[0].book == "Achtzehntes Kapitel: Einleitung"
+
+
+def test_layout_paragraphs_and_unlabelled_headings_are_skipped(tmp_path: Path) -> None:
+    html = """<HTML><BODY>
+<TABLE><TR><TD><P>Pfd.St.</P></TD></TR></TABLE>
+<P ALIGN="CENTER">Vorwort</P>
+<P>Der erste Absatz.</P>
+<P ALIGN="CENTER">* * *</P>
+<P ALIGN="CENTER">I. Zwischentitel</P>
+<P><A NAME="S12">&lt;12&gt;</A> 60 + 60 = 120</P>
+<P>Der zweite Absatz .</P>
+<P>Fu&szlig;noten</P>
+<P>Ohne Anker.</P>
+<P><A NAME="M2">(2)</A> Eine Note. <A HREF="#Z2">&lt;=</A></P>
+</BODY></HTML>"""
+    chunks = _split(tmp_path, name="me24_007.htm", html=html)
+    # The page anchor counts even on a paragraph with no words in it.
+    assert [(c.section, c.page, c.text) for c in chunks] == [
+        ("Vorwort, ¶ 1", None, "Der erste Absatz."),
+        ("Vorwort, ¶ 2", "12", "Der zweite Absatz."),
+        ("Vorwort, Fn. (2)", "12", "(2) Eine Note."),
+    ]
+
+
+def test_a_page_without_a_title_is_labelled_by_its_file_name(tmp_path: Path) -> None:
+    chunks = _split(tmp_path, name="me25_033.htm", html="<P>Text.</P>")
+    assert [(c.work, c.book) for c in chunks] == [("Das Kapital, Band III", "me25_033")]
+
+
+def test_a_file_of_no_known_volume_yields_nothing(tmp_path: Path) -> None:
+    assert _split(tmp_path, name="me99_001.htm") == []

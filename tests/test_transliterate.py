@@ -115,3 +115,11 @@ def test_marker_without_letter_context_is_not_betacode():
     assert not looks_like_betacode("(7)")
     assert not looks_like_betacode("3 + 4 = 7")
     assert not looks_like_betacode("|||")
+
+
+def test_a_capital_marker_with_no_greek_letter_after_it():
+    assert betacode_to_unicode("*(ellhs") == "Ἑλλης"
+    # Before a character that is not a Greek letter, only the marker goes.
+    assert betacode_to_unicode("a*7 b") == "α7 β"
+    # A marker run cut off by the end of the string yields nothing.
+    assert betacode_to_unicode("a)nh/r *(") == "ἀνήρ "

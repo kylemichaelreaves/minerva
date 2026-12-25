@@ -84,6 +84,44 @@ def _type_kant_remarks(chunks: Iterable[Chunk]) -> Iterator[Chunk]:
             yield chunk
 
 
+def _page_text(soup) -> str:
+    """One subpage's body text, its paragraphs separated by blank lines."""
+
+    # Drop site chrome before extracting body text.
+    for sel in (
+        "script",
+        "style",
+        ".zenoSF",
+        ".zenoCOHeader",
+        ".zenoCOHeadline",
+        ".zenoCOHeadlineSub",
+        ".zenoCOHeadlineLibName",
+        ".zenoCOBackForth",
+        ".zenoCOFooterLine",
+        ".zenoCOFooterLineLeft",
+        ".zenoCOFooterLineRight",
+        ".adsbygoogle",
+        ".zenoLSInnerProductTableRightAmazon",
+        ".zenoLSInnerProductTableRightLesesaal",
+        ".zenoLRBox",
+        "#socialBookmarks",
+        "#socialshareprivacy",
+    ):
+        for tag in soup.select(sel):
+            tag.decompose()
+    body = soup.select_one("#zenoCOText") or soup
+    # Iterate paragraph-level elements explicitly so each `<p>` becomes
+    # its own chunk downstream; `get_text("\n")` collapses adjacent
+    # paragraphs to a single newline, which the chapter splitter
+    # interprets as one giant paragraph.
+    paragraph_elems = body.find_all(["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"])
+    if not paragraph_elems:
+        return body.get_text("\n", strip=True)
+    return "\n\n".join(
+        p.get_text(" ", strip=True) for p in paragraph_elems if p.get_text(strip=True)
+    )
+
+
 def split_zeno_pages(html: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
     """Split a zeno.org-format HTML dump into chunks keyed on `<!-- ZENO_PAGE
     -->` markers. Each page becomes one (heading, body) pair; bodies are
@@ -109,41 +147,7 @@ def split_zeno_pages(html: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
         end = markers[i + 1].start() if i + 1 < len(markers) else len(html)
         page_html = html[start:end]
 
-        soup = BeautifulSoup(page_html, "html.parser")
-        # Drop site chrome before extracting body text.
-        for sel in (
-            "script",
-            "style",
-            ".zenoSF",
-            ".zenoCOHeader",
-            ".zenoCOHeadline",
-            ".zenoCOHeadlineSub",
-            ".zenoCOHeadlineLibName",
-            ".zenoCOBackForth",
-            ".zenoCOFooterLine",
-            ".zenoCOFooterLineLeft",
-            ".zenoCOFooterLineRight",
-            ".adsbygoogle",
-            ".zenoLSInnerProductTableRightAmazon",
-            ".zenoLSInnerProductTableRightLesesaal",
-            ".zenoLRBox",
-            "#socialBookmarks",
-            "#socialshareprivacy",
-        ):
-            for tag in soup.select(sel):
-                tag.decompose()
-        body = soup.select_one("#zenoCOText") or soup
-        # Iterate paragraph-level elements explicitly so each `<p>` becomes
-        # its own chunk downstream; `get_text("\n")` collapses adjacent
-        # paragraphs to a single newline, which the chapter splitter
-        # interprets as one giant paragraph.
-        paragraph_elems = body.find_all(["p", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote"])
-        if paragraph_elems:
-            page_text = "\n\n".join(
-                p.get_text(" ", strip=True) for p in paragraph_elems if p.get_text(strip=True)
-            )
-        else:
-            page_text = body.get_text("\n", strip=True)
+        page_text = _page_text(BeautifulSoup(page_html, "html.parser"))
         if not page_text.strip():
             continue
         heading = _derive_zeno_heading(page_path, root_path)

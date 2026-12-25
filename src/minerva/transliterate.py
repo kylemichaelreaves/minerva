@@ -84,42 +84,19 @@ def betacode_to_unicode(text: str) -> str:
     n = len(text)
     while i < n:
         ch = text[i]
-
-        # Capital marker: '*' is followed by optional diacritics, then
-        # the letter. Diacritics applied to the lowercase base, then
-        # the whole grapheme is uppercased (NFC then .upper() composes
-        # to the precomposed capital with breathings, e.g., Ἱ).
         if ch == "*":
-            i += 1
-            diacritics: list[str] = []
-            while i < n and text[i] in _DIACRITIC_CHARS:
-                diacritics.append(_DIACRITICS[text[i]])
-                i += 1
-            if i >= n:
-                break
-            base_char = _GREEK_BASE.get(text[i].lower())
-            if base_char is None:
-                # Stray '*' before a non-Greek letter — emit the raw char.
-                out.append(text[i])
-                i += 1
-                continue
-            composed = unicodedata.normalize("NFC", base_char + "".join(diacritics))
-            out.append(composed.upper())
-            i += 1
+            piece, i = _read_capital(text, i + 1)
+            out.append(piece)
             continue
 
         # Lowercase letter: emit base, then absorb any trailing
         # diacritics. End-of-word sigma (σ) collapses to final form (ς).
         base = _GREEK_BASE.get(ch.lower()) if ch.isalpha() else None
         if base is not None:
-            i += 1
-            diacritics = []
-            while i < n and text[i] in _DIACRITIC_CHARS:
-                diacritics.append(_DIACRITICS[text[i]])
-                i += 1
+            marks, i = _read_diacritics(text, i + 1)
             if base == "σ" and (i >= n or text[i].lower() not in _GREEK_BASE):
                 base = "ς"
-            out.append(unicodedata.normalize("NFC", base + "".join(diacritics)))
+            out.append(unicodedata.normalize("NFC", base + marks))
             continue
 
         # Everything else (spaces, digits, punctuation, Latin words like
@@ -128,6 +105,33 @@ def betacode_to_unicode(text: str) -> str:
         i += 1
 
     return "".join(out)
+
+
+def _read_diacritics(text: str, i: int) -> tuple[str, int]:
+    """The combining marks for the run of markers at ``i``, and where it ends."""
+
+    marks = ""
+    while i < len(text) and text[i] in _DIACRITIC_CHARS:
+        marks += _DIACRITICS[text[i]]
+        i += 1
+    return marks, i
+
+
+def _read_capital(text: str, i: int) -> tuple[str, int]:
+    """The capital whose ``*`` ended just before ``i``, and where it ends."""
+
+    # Capital marker: '*' is followed by optional diacritics, then
+    # the letter. Diacritics applied to the lowercase base, then
+    # the whole grapheme is uppercased (NFC then .upper() composes
+    # to the precomposed capital with breathings, e.g., Ἱ).
+    marks, i = _read_diacritics(text, i)
+    if i >= len(text):
+        return "", i
+    base = _GREEK_BASE.get(text[i].lower())
+    if base is None:
+        # Stray '*' before a non-Greek letter — emit the raw char.
+        return text[i], i + 1
+    return unicodedata.normalize("NFC", base + marks).upper(), i + 1
 
 
 def _contains_precomposed_greek(text: str) -> bool:

@@ -75,6 +75,35 @@ def _voice_after_heading(heading: str, current: str, objector: str | None) -> st
     return current
 
 
+def _strip_wikisource_chrome(soup) -> None:
+    # Strip wikisource chrome: the header-template box, no-export nav,
+    # footnote markers and their bodies (Cousin's editorial notes),
+    # page-number anchors, styling and figures.
+    for sel in (
+        "table.headertemplate",
+        "[class*=ws-noexport]",
+        "sup.mw-ref",
+        "ol.references",
+        "[class*=ws-pagenum]",
+        "style",
+        "figure",
+        "head",
+    ):
+        for el in soup.select(sel):
+            el.decompose()
+
+
+def _heading_text(el) -> str:
+    """The printed heading a non-paragraph element carries: an h2–h4, or a
+    centred div. Empty for any other div."""
+
+    if el.name == "div":
+        style = el.get("style") or ""
+        if "text-align:center" not in style.replace(" ", ""):
+            return ""
+    return _norm_text(el.get_text(" "))
+
+
 def split_descartes_objections(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     """Parse one fr.wikisource O&R page into paragraph Chunks."""
 
@@ -93,39 +122,14 @@ def split_descartes_objections(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     abbr, book_label, objector = piece
 
     soup = BeautifulSoup(path.read_text(encoding="utf-8"), "html.parser")
-
-    # Strip wikisource chrome: the header-template box, no-export nav,
-    # footnote markers and their bodies (Cousin's editorial notes),
-    # page-number anchors, styling and figures.
-    for sel in (
-        "table.headertemplate",
-        "[class*=ws-noexport]",
-        "sup.mw-ref",
-        "ol.references",
-        "[class*=ws-pagenum]",
-        "style",
-        "figure",
-        "head",
-    ):
-        for el in soup.select(sel):
-            el.decompose()
+    _strip_wikisource_chrome(soup)
 
     voice = "objector" if objector is not None else "descartes"
     para_no = 0
 
     for el in soup.find_all(["h2", "h3", "h4", "div", "p"]):
-        if el.name in ("h2", "h3", "h4"):
-            heading = _norm_text(el.get_text(" "))
-            if heading:
-                voice = _voice_after_heading(heading, voice, objector)
-            continue
-        if el.name == "div":
-            style = el.get("style") or ""
-            if "text-align:center" not in style.replace(" ", ""):
-                continue
-            heading = _norm_text(el.get_text(" "))
-            if heading:
-                voice = _voice_after_heading(heading, voice, objector)
+        if el.name != "p":
+            voice = _voice_after_heading(_heading_text(el), voice, objector)
             continue
 
         text = _norm_text(el.get_text(" "))

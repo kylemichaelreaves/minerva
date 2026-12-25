@@ -339,6 +339,53 @@ def _body_start_index(work: CorpusWork, matches: list[re.Match[str]]) -> int:
     return 0
 
 
+def _front_matter_chunks(prefix: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
+    """The named front-matter pieces in ``prefix``, the text before the
+    first §-marker."""
+
+    # Front-matter capture (e.g. Hegel's own Preface in §-numbered
+    # editions). The default §-splitter drops everything before §1,
+    # which loses canonical Hegel text like the Owl-of-Minerva passage
+    # in PR's Vorrede. When the work names front-matter headings,
+    # locate each as a standalone line in the prefix and emit one chunk
+    # per blank-line-separated paragraph beneath it, labelled
+    # `book="<heading>"`, `section="<heading>, ¶N"`. Headings are
+    # processed in document order; each runs up to the next listed
+    # heading or to the first §-marker. Editorial content above the
+    # first named heading (publisher series matter, copyright page) is
+    # implicitly skipped.
+    positions: list[tuple[int, int, str]] = []
+    for h in work.front_matter_headings:
+        # The LAST occurrence, not the first: a volume that prints a
+        # table of contents lists every preface heading there before
+        # the preface itself appears, and the first match captures the
+        # contents listing — a body of one line, with Hegel's actual
+        # preface left in whatever region follows it.
+        found = list(re.finditer(rf"(?m)^\s*{_ligature_tolerant(h)}\s*$", prefix))
+        if found:
+            positions.append((found[-1].start(), found[-1].end(), h))
+    positions.sort()
+    for i, (_, head_end, label) in enumerate(positions):
+        body_end = positions[i + 1][0] if i + 1 < len(positions) else len(prefix)
+        body = prefix[head_end:body_end]
+        if body.strip():
+            yield from _split_chapter_block(work, path, label, body)
+
+
+def _without_back_matter(body: str) -> str:
+    """The final section's body, cut where the volume's apparatus starts."""
+
+    # Only the final section runs to end-of-file, so the volume's
+    # bibliography, editor's notes and index accrete onto it and
+    # inherit its citation label. Cut at the heading that starts
+    # them: a size threshold cannot do this job, because the
+    # *Philosophy of Mind* ends §577 with Hegel's own quotation of
+    # *Metaphysics* XII.7 and its two largest body sections (§406,
+    # §408) are 119,857 characters of genuine text (#385).
+    cut = _BACK_MATTER_RE.search(body)
+    return body if cut is None else body[: cut.start()]
+
+
 def split_by_section(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
     """Split a text on §N markers. Front matter before the first marker is
     dropped (or routed through `work.front_matter_headings`, see below).
@@ -355,36 +402,8 @@ def split_by_section(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
     # prefaces buried among them can be captured instead of relabelled.
     matches = matches[_body_start_index(work, matches) :]
 
-    # Front-matter capture (e.g. Hegel's own Preface in §-numbered
-    # editions). The default §-splitter drops everything before §1,
-    # which loses canonical Hegel text like the Owl-of-Minerva passage
-    # in PR's Vorrede. When the work names front-matter headings,
-    # locate each as a standalone line in the prefix and emit one chunk
-    # per blank-line-separated paragraph beneath it, labelled
-    # `book="<heading>"`, `section="<heading>, ¶N"`. Headings are
-    # processed in document order; each runs up to the next listed
-    # heading or to the first §-marker. Editorial content above the
-    # first named heading (publisher series matter, copyright page) is
-    # implicitly skipped.
     if matches and work.front_matter_headings:
-        prefix_end = matches[0].start()
-        prefix = text[:prefix_end]
-        positions: list[tuple[int, int, str]] = []
-        for h in work.front_matter_headings:
-            # The LAST occurrence, not the first: a volume that prints a
-            # table of contents lists every preface heading there before
-            # the preface itself appears, and the first match captures the
-            # contents listing — a body of one line, with Hegel's actual
-            # preface left in whatever region follows it.
-            found = list(re.finditer(rf"(?m)^\s*{_ligature_tolerant(h)}\s*$", prefix))
-            if found:
-                positions.append((found[-1].start(), found[-1].end(), h))
-        positions.sort()
-        for i, (_, head_end, label) in enumerate(positions):
-            body_end = positions[i + 1][0] if i + 1 < len(positions) else prefix_end
-            body = prefix[head_end:body_end]
-            if body.strip():
-                yield from _split_chapter_block(work, path, label, body)
+        yield from _front_matter_chunks(text[: matches[0].start()], work, path)
 
     for i, m in enumerate(matches):
         is_last = i + 1 == len(matches)
@@ -394,16 +413,7 @@ def split_by_section(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
             continue
         body = text[m.end() : end]
         if is_last:
-            # Only the final section runs to end-of-file, so the volume's
-            # bibliography, editor's notes and index accrete onto it and
-            # inherit its citation label. Cut at the heading that starts
-            # them: a size threshold cannot do this job, because the
-            # *Philosophy of Mind* ends §577 with Hegel's own quotation of
-            # *Metaphysics* XII.7 and its two largest body sections (§406,
-            # §408) are 119,857 characters of genuine text (#385).
-            cut = _BACK_MATTER_RE.search(body)
-            if cut is not None:
-                body = body[: cut.start()]
+            body = _without_back_matter(body)
         if len(body.strip()) < _SECTION_MIN_BODY:
             continue
         chunk = _emit(work, path, section=f"§{n_str}", text=body)
@@ -473,22 +483,12 @@ def split_by_paragraph(text: str, work: CorpusWork, path: Path) -> Iterator[Chun
             yield chunk
 
 
-def split_by_chapter(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
-    """Heading-based splitter: emit one chunk per paragraph within a heading.
+def _sweep_headings(
+    raw_headings: list[tuple[int, int, str, bool]], work: CorpusWork
+) -> list[tuple[int, int, str, bool]]:
+    """`(start, end, label, numbered)` from `_merge_continuation_headings`
+    → `(start, end, label, editorial)`."""
 
-    Imperfect by nature — depends on the translator's heading conventions.
-    Adjust `_HEADING_RE` if a particular work's chapter heads slip through.
-    """
-
-    matches = [
-        m
-        for m in _HEADING_RE.finditer(text)
-        # `I. Acl., I, 14.` is a note whose `1.` the OCR read as a numeral;
-        # `ocr_reflow` held it aside, and taking it as a label here would
-        # delete its text (#792).
-        if not (work.ocr_reflow_notes and opens_mangled_note(m.group(1)))
-    ]
-    raw_headings = _merge_continuation_headings(text, matches)
     # Three-stage heading sweep:
     #   * Numbered sentences ("XII. This also I observe…") are labelled by
     #     their numeral under the heading above them, so Book I's XII and
@@ -516,6 +516,25 @@ def split_by_chapter(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
         cleaned = "" if label and _is_title_page_artifact(label, work) else label
         headings.append((s, e, cleaned, False))
         parent = cleaned
+    return headings
+
+
+def split_by_chapter(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
+    """Heading-based splitter: emit one chunk per paragraph within a heading.
+
+    Imperfect by nature — depends on the translator's heading conventions.
+    Adjust `_HEADING_RE` if a particular work's chapter heads slip through.
+    """
+
+    matches = [
+        m
+        for m in _HEADING_RE.finditer(text)
+        # `I. Acl., I, 14.` is a note whose `1.` the OCR read as a numeral;
+        # `ocr_reflow` held it aside, and taking it as a label here would
+        # delete its text (#792).
+        if not (work.ocr_reflow_notes and opens_mangled_note(m.group(1)))
+    ]
+    headings = _sweep_headings(_merge_continuation_headings(text, matches), work)
     if not headings:
         # Whole-document fallback: emit one chunk per paragraph.
         yield from _split_chapter_block(work, path, "", text)
@@ -653,6 +672,48 @@ def _strip_page_furniture(piece: str) -> tuple[str, str | None]:
     return piece, note_text
 
 
+def _emit_with_note(
+    work: CorpusWork,
+    path: Path,
+    heading: str,
+    label: str,
+    piece: str,
+    block_type: str | None,
+) -> Iterator[Chunk]:
+    """One piece of a chapter, then the footnotes printed under it."""
+
+    section = f"{heading}, {label}" if heading else label
+    note_text: str | None = None
+    if work.page_furniture:
+        piece, note_text = _strip_page_furniture(piece)
+    chunk = _emit(
+        work,
+        path,
+        section=section,
+        text=piece,
+        book_label=heading or None,
+        block_type=block_type,
+    )
+    if chunk is not None:
+        yield chunk
+    if not note_text:
+        return
+    note = _emit(
+        work,
+        path,
+        section=f"{section}.note",
+        text=note_text,
+        book_label=heading or None,
+        # A footnote split out of an editorial chunk is still
+        # editorial apparatus — tagging it "note" instead breaks
+        # `groupEditorialRuns` on the Reader side, fragmenting one
+        # disclosure into several (#533 review finding 1).
+        block_type="editorial" if block_type == "editorial" else "note",
+    )
+    if note is not None:
+        yield note
+
+
 def _split_chapter_block(
     work: CorpusWork,
     path: Path,
@@ -667,39 +728,7 @@ def _split_chapter_block(
     paragraphs = _packed_paragraphs(paragraphs, work.min_paragraph_chars)
     for idx, para in enumerate(paragraphs, 1):
         for label, piece in _paragraph_pieces(work, idx, para):
-            section = f"{heading}, {label}" if heading else label
-            note_text: str | None = None
-            if work.page_furniture:
-                piece, note_text = _strip_page_furniture(piece)
-            # A footnote split out of an editorial chunk is still
-            # editorial apparatus — tagging it "note" instead breaks
-            # `groupEditorialRuns` on the Reader side, fragmenting one
-            # disclosure into several (#533 review finding 1).
-            note_block_type = "editorial" if block_type == "editorial" else "note"
-            note = (
-                _emit(
-                    work,
-                    path,
-                    section=f"{section}.note",
-                    text=note_text,
-                    book_label=heading or None,
-                    block_type=note_block_type,
-                )
-                if note_text
-                else None
-            )
-            chunk = _emit(
-                work,
-                path,
-                section=section,
-                text=piece,
-                book_label=heading or None,
-                block_type=block_type,
-            )
-            if chunk is not None:
-                yield chunk
-            if note is not None:
-                yield note
+            yield from _emit_with_note(work, path, heading, label, piece, block_type)
 
 
 #: A speech turn ends `…"--` and the next begins `"`. Zero-width, so the
