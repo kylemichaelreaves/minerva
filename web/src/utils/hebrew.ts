@@ -88,6 +88,61 @@ const YOD = "י";
 const CANTILLATION_RE = /[֑-ֽ֯-׀׃-׆]/gu;
 const COMBINING_RE = /\p{M}/u;
 
+/** Letters a mark gives a second sound: the mark, then the sound with it
+ *  and the sound without it. */
+const TWO_SOUNDS: Record<string, { mark: string; marked: string; bare: string }> = {
+  "ש": { mark: SIN_DOT, marked: "s", bare: "sh" },
+  "ב": { mark: DAGESH, marked: "b", bare: "v" },
+  "כ": { mark: DAGESH, marked: "k", bare: "kh" },
+  "פ": { mark: DAGESH, marked: "p", bare: "f" },
+};
+
+/** The run of combining marks that starts at `start`. */
+function marksFrom(text: string, start: number): string[] {
+  const marks: string[] = [];
+  for (;;) {
+    const m = text[start + marks.length];
+    if (m === undefined || !COMBINING_RE.test(m)) return marks;
+    marks.push(m);
+  }
+}
+
+/** The vowel a vav stands for, or undefined when it is a consonant (or `ch`
+ *  is not a vav). */
+function vavVowel(ch: string, marks: Set<string>): string | undefined {
+  if (ch !== VAV) return undefined;
+  // vav-with-cholam → "o"; vav-with-dagesh (shuruq) → "u";
+  // otherwise bare "v".
+  if (marks.has(HOLAM) || marks.has(HOLAM_VAV)) return "o";
+  return marks.has(DAGESH) ? "u" : undefined;
+}
+
+/** The consonant `ch` is read as, or undefined when it is not a Hebrew
+ *  letter. */
+function consonantOf(ch: string, marks: Set<string>): string | undefined {
+  const sounds = TWO_SOUNDS[ch];
+  if (sounds === undefined) return HEBREW_BASE[ch];
+  return marks.has(sounds.mark) ? sounds.marked : sounds.bare;
+}
+
+/** The vowels of one niqqud cluster. */
+function vowelsOf(marks: Set<string>): string {
+  let out = "";
+  for (const m of marks) {
+    const v = NIQQUD[m];
+    if (v !== undefined) out += v;
+  }
+  return out;
+}
+
+/** The index after the yod at `at` when it is silent, else `at`. */
+function skipSilentYod(nfd: string, at: number): number {
+  if (nfd[at] !== YOD) return at;
+  const yodMarks = marksFrom(nfd, at + 1);
+  const yodHasVowel = yodMarks.some((m) => m in NIQQUD);
+  return yodHasVowel ? at : at + 1 + yodMarks.length;
+}
+
 /** Romanize one Hebrew word into pragmatic ASCII Latin.
  *
  * NFD decomposes combining niqqud / shin-dot / dagesh into separate
@@ -108,76 +163,30 @@ export function romanize(word: string): string {
     if (ch === undefined) break;
 
     // Gather the combining-marks cluster after this base char.
-    let j = i + 1;
-    const marks = new Set<string>();
-    for (;;) {
-      const m = nfd[j];
-      if (m === undefined || !COMBINING_RE.test(m)) break;
-      marks.add(m);
-      j += 1;
-    }
-
-    const hasDagesh = marks.has(DAGESH);
-    const hasSinDot = marks.has(SIN_DOT);
+    const cluster = marksFrom(nfd, i + 1);
+    const marks = new Set(cluster);
+    i += 1 + cluster.length;
 
     // Step 1 — consonant.
-    if (ch === VAV) {
-      // vav-with-cholam → "o"; vav-with-dagesh (shuruq) → "u";
-      // otherwise bare "v".
-      if (marks.has(HOLAM) || marks.has(HOLAM_VAV)) {
-        out += "o";
-        i = j;
-        continue;
-      }
-      if (hasDagesh) {
-        out += "u";
-        i = j;
-        continue;
-      }
-      out += "v";
-    } else if (ch === "ש") {
-      out += hasSinDot ? "s" : "sh";
-    } else if (ch === "ב") {
-      out += hasDagesh ? "b" : "v";
-    } else if (ch === "כ") {
-      out += hasDagesh ? "k" : "kh";
-    } else if (ch === "פ") {
-      out += hasDagesh ? "p" : "f";
-    } else if (ch in HEBREW_BASE) {
-      out += HEBREW_BASE[ch] ?? "";
-    } else {
+    const vowelLetter = vavVowel(ch, marks);
+    if (vowelLetter !== undefined) {
+      out += vowelLetter;
+      continue;
+    }
+    const consonant = consonantOf(ch, marks);
+    if (consonant === undefined) {
       // Punctuation, ASCII, unknown — pass through.
       out += ch;
-      i = j;
       continue;
     }
 
     // Step 2 — vowels from the niqqud cluster.
-    for (const m of marks) {
-      const v = NIQQUD[m];
-      if (v !== undefined) out += v;
-    }
+    out += consonant + vowelsOf(marks);
 
     // Step 3 — ḥiriq + yod ligature: when this consonant carries
     // a ḥiriq AND the next base letter is yod with no vowel of its
     // own, the yod is mater lectionis (silent). Skip it.
-    if (marks.has(HIRIQ) && nfd[j] === YOD) {
-      let k = j + 1;
-      const yodMarks = new Set<string>();
-      for (;;) {
-        const m = nfd[k];
-        if (m === undefined || !COMBINING_RE.test(m)) break;
-        yodMarks.add(m);
-        k += 1;
-      }
-      const yodHasVowel = Array.from(yodMarks).some((m) => m in NIQQUD);
-      if (!yodHasVowel) {
-        i = k;
-        continue;
-      }
-    }
-
-    i = j;
+    if (marks.has(HIRIQ)) i = skipSilentYod(nfd, i);
   }
 
   return out;

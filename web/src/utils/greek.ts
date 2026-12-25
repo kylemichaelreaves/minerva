@@ -40,7 +40,7 @@ const GREEK_BASE: Record<string, string> = {
   σ: "s",
   ς: "s",
   τ: "t",
-  // υ is contextual — see the diphthong rule in `romanize`. The table
+  // υ is contextual — see the diphthong rule in `contextualLetter`. The table
   // value here is the standalone (non-diphthong) form.
   υ: "y",
   φ: "ph",
@@ -69,6 +69,29 @@ function hasRoughBreathing(word: string): boolean {
   return word.normalize("NFD").includes(ROUGH_BREATHING);
 }
 
+/** The letters γ is nasal before. */
+const NASALIZING = new Set(["γ", "κ", "ξ", "χ"]);
+/** The vowels υ closes a diphthong after. */
+const DIPHTHONG_OPENERS = new Set(["α", "ε", "η", "ο", "ω"]);
+
+/** The romanization of a letter whose neighbours or position decide it, or
+ *  undefined when the letter table does. `stripped` has no marks left. */
+function contextualLetter(stripped: string, i: number, rough: boolean): string | undefined {
+  const ch = stripped.charAt(i).toLowerCase();
+  // γ-nasal rule: γ before γ/κ/ξ/χ surfaces as 'n' (Liddell-Scott
+  // convention, e.g. ἄγγελος → angelos, not aggelos).
+  if (ch === "γ" && NASALIZING.has(stripped.charAt(i + 1).toLowerCase())) return "n";
+  // Initial ρ with rough breathing → 'rh' (e.g. ῥήτωρ → rhetor).
+  if (ch === "ρ" && i === 0 && rough) return "rh";
+  // Diphthong υ: when υ follows a back vowel (αυ, ευ, ηυ, ου, ωυ)
+  // it's the diphthong's second element and is rendered 'u' rather
+  // than the standalone 'y'. Checking the previous stripped char
+  // (already accent-free) is enough — diacritics never sit between
+  // the two vowels of a diphthong in NFC, and we're past NFD strip.
+  if (ch === "υ" && DIPHTHONG_OPENERS.has(stripped.charAt(i - 1).toLowerCase())) return "u";
+  return undefined;
+}
+
 export function romanize(word: string): string {
   if (!word) return word;
   const rough = hasRoughBreathing(word);
@@ -77,34 +100,7 @@ export function romanize(word: string): string {
   for (let i = 0; i < stripped.length; i++) {
     const raw = stripped[i];
     if (raw === undefined) continue;
-    const ch = raw.toLowerCase();
-    // γ-nasal rule: γ before γ/κ/ξ/χ surfaces as 'n' (Liddell-Scott
-    // convention, e.g. ἄγγελος → angelos, not aggelos).
-    if (ch === "γ" && i + 1 < stripped.length) {
-      const next = stripped[i + 1]?.toLowerCase();
-      if (next === "γ" || next === "κ" || next === "ξ" || next === "χ") {
-        out += "n";
-        continue;
-      }
-    }
-    // Initial ρ with rough breathing → 'rh' (e.g. ῥήτωρ → rhetor).
-    if (ch === "ρ" && i === 0 && rough) {
-      out += "rh";
-      continue;
-    }
-    // Diphthong υ: when υ follows a back vowel (αυ, ευ, ηυ, ου, ωυ)
-    // it's the diphthong's second element and is rendered 'u' rather
-    // than the standalone 'y'. Checking the previous stripped char
-    // (already accent-free) is enough — diacritics never sit between
-    // the two vowels of a diphthong in NFC, and we're past NFD strip.
-    if (ch === "υ" && i > 0) {
-      const prev = stripped[i - 1]?.toLowerCase();
-      if (prev === "α" || prev === "ε" || prev === "η" || prev === "ο" || prev === "ω") {
-        out += "u";
-        continue;
-      }
-    }
-    out += GREEK_BASE[ch] ?? raw;
+    out += contextualLetter(stripped, i, rough) ?? GREEK_BASE[raw.toLowerCase()] ?? raw;
   }
   // Diphthongs (αυ, ευ) don't get an aspirated 'h' wedged in front;
   // we only prepend 'h' when the word actually starts on a vowel and

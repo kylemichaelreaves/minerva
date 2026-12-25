@@ -52,6 +52,42 @@ export const REFUSAL_TITLE: Record<RefusalCode, string> = {
   network: "Not saved",
 };
 
+/** The refusal for a head inside *token*'s own subtree, or `null`. */
+function cycleRefusal(
+  byId: ReadonlyMap<number, SyntaxToken>,
+  token: SyntaxToken,
+  newHead: number,
+): Refusal | null {
+  // ---- cycles ----
+  //
+  // Walk up from the proposed head; reaching tokId means the head lies inside
+  // its own dependent's subtree. `seen` guards a loop that already exists in
+  // the data and does not pass through tokId — the walk must terminate over a
+  // tree we did not produce.
+  const path = [token.id];
+  const seen = new Set([token.id]);
+  let cursor: number | null = newHead;
+  while (cursor !== 0 && cursor !== null) {
+    if (cursor === token.id) {
+      return {
+        code: "cycle",
+        message:
+          `${byId.get(newHead)?.form ?? "That token"} is inside the subtree of ${token.form}. ` +
+          "A head must lie outside its dependent's subtree, or the sentence stops being a tree.",
+        tokens: path,
+      };
+    }
+    if (seen.has(cursor)) break;
+    seen.add(cursor);
+    path.push(cursor);
+    const next: SyntaxToken | undefined = byId.get(cursor);
+    if (next === undefined) break;
+    cursor = next.head;
+  }
+
+  return null;
+}
+
 /**
  * Whether *tokId* may be reattached to *newHead* within one sentence.
  * `null` means yes.
@@ -109,34 +145,7 @@ export function validateHead(
     };
   }
 
-  // ---- cycles ----
-  //
-  // Walk up from the proposed head; reaching tokId means the head lies inside
-  // its own dependent's subtree. `seen` guards a loop that already exists in
-  // the data and does not pass through tokId — the walk must terminate over a
-  // tree we did not produce.
-  const path = [tokId];
-  const seen = new Set([tokId]);
-  let cursor: number | null = newHead;
-  while (cursor !== 0 && cursor !== null) {
-    if (cursor === tokId) {
-      return {
-        code: "cycle",
-        message:
-          `${byId.get(newHead)?.form ?? "That token"} is inside the subtree of ${token.form}. ` +
-          "A head must lie outside its dependent's subtree, or the sentence stops being a tree.",
-        tokens: path,
-      };
-    }
-    if (seen.has(cursor)) break;
-    seen.add(cursor);
-    path.push(cursor);
-    const next: SyntaxToken | undefined = byId.get(cursor);
-    if (next === undefined) break;
-    cursor = next.head;
-  }
-
-  return null;
+  return cycleRefusal(byId, token, newHead);
 }
 
 /**

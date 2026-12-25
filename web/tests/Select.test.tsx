@@ -126,6 +126,54 @@ describe("<Select />", () => {
     expect(active?.textContent).toContain("Gamma");
   });
 
+  it("arrow-up opens on the last option, and steps back once open", () => {
+    const { trigger, container } = harness(undefined);
+    const active = () => container.querySelector(".is-active")?.textContent;
+    fireEvent.keyDown(trigger(), { key: "ArrowUp" });
+    expect(active()).toContain("Gamma");
+    fireEvent.keyDown(trigger(), { key: "ArrowUp" });
+    expect(active()).toContain("Beta");
+  });
+
+  it("Home and End move the highlight while open, and do nothing while closed", () => {
+    const { trigger, listbox, container } = harness("b");
+    const active = () => container.querySelector(".is-active")?.textContent;
+    fireEvent.keyDown(trigger(), { key: "End" });
+    expect(listbox()).toBeNull();
+    fireEvent.click(trigger());
+    fireEvent.keyDown(trigger(), { key: "End" });
+    expect(active()).toContain("Gamma");
+    fireEvent.keyDown(trigger(), { key: "Home" });
+    expect(active()).toContain("Alpha");
+  });
+
+  it("Space opens the panel, then commits the highlighted option", () => {
+    const { trigger, listbox, onChange } = harness("b");
+    fireEvent.keyDown(trigger(), { key: " " });
+    expect(listbox()).not.toBeNull();
+    fireEvent.keyDown(trigger(), { key: " " });
+    expect(onChange).toHaveBeenCalledWith("b");
+    expect(listbox()).toBeNull();
+  });
+
+  it("Space is part of the search while a type-ahead is in flight", () => {
+    const opts = ["New Jersey", "Newark", "New York"].map((s) => ({ value: s, label: s }));
+    const { trigger, container, onChange } = harness(undefined, opts);
+    fireEvent.click(trigger());
+    for (const key of ["n", "e", "w", " ", "y"]) fireEvent.keyDown(trigger(), { key });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(container.querySelector(".is-active")?.textContent).toContain("New York");
+  });
+
+  it("Tab closes the panel, and a shortcut is not type-ahead", () => {
+    const { trigger, listbox } = harness(undefined);
+    fireEvent.keyDown(trigger(), { key: "g", ctrlKey: true });
+    expect(listbox()).toBeNull();
+    fireEvent.click(trigger());
+    fireEvent.keyDown(trigger(), { key: "Tab" });
+    expect(listbox()).toBeNull();
+  });
+
   it("clear button appears when value is set and resets it", () => {
     const { container, onChange } = harness("b");
     const clear = container.querySelector(".minerva-select__clear");

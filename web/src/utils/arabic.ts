@@ -79,6 +79,68 @@ const TASHKEEL: Record<string, string> = {
 const SHADDA = "ّ";
 const COMBINING_RE = /\p{M}/u;
 
+type ShortVowel = "a" | "i" | "u";
+
+/** The letters that lengthen a short vowel, and the vowel each lengthens. */
+const MATRES: Record<string, ShortVowel> = {
+  "ا": "a", // alef
+  "و": "u", // waw
+  "ي": "i", // ya
+};
+
+function isShortVowel(s: string): s is ShortVowel {
+  return s === "a" || s === "i" || s === "u";
+}
+
+/** The run of combining marks that starts at `start`. */
+function marksFrom(text: string, start: number): string[] {
+  const marks: string[] = [];
+  for (;;) {
+    const m = text[start + marks.length];
+    if (m === undefined || !COMBINING_RE.test(m)) return marks;
+    marks.push(m);
+  }
+}
+
+/** Whether `ch` only lengthens the vowel before it, and so is silent. */
+function isMater(ch: string, marks: string[], prevVowel: "" | ShortVowel): boolean {
+  // Mater lectionis suppression. A bare alef / waw / ya with no
+  // vowel of its own, immediately after a letter that ended with
+  // the matching short vowel, is the long-vowel extension — drop
+  // its standalone phoneme so we don't double the vowel.
+  const hasOwnVowel = marks.some((m) => m in TASHKEEL && m !== SHADDA);
+  return !hasOwnVowel && MATRES[ch] === prevVowel;
+}
+
+/** One letter with its marks, and the short vowel it ends on. */
+function romanizeLetter(
+  base: string,
+  marks: string[],
+): { text: string; endsOn: "" | ShortVowel } {
+  // Step 1 — emit consonant (doubled if shadda is anywhere in
+  // the cluster, regardless of its position relative to vowels).
+  let text = marks.includes(SHADDA) ? base + base : base;
+  // Step 2 — vowels from the tashkeel cluster, in the order
+  // they appear (which is canonical NFD order). Shadda has no
+  // entry in the table (handled above).
+  let lastVowelEmit: "" | ShortVowel = "";
+  for (const m of marks) {
+    const v = TASHKEEL[m];
+    if (v === undefined) continue;
+    text += v;
+    // Remember the SHORT-VOWEL CLASS of the last vowel
+    // emitted. Tanwin ("an"/"in"/"un") counts for its base
+    // vowel — the trailing alef after a tanwin-fath is a
+    // mater lectionis just like the alef after a plain fatha.
+    const first = v.charAt(0);
+    if (isShortVowel(first)) lastVowelEmit = first;
+  }
+  // If the base char itself was a vowel-letter (alef/alef-
+  // variants emit "a", إ emits "i"), update prevVowel too.
+  // Otherwise the consonant breaks any prior vowel chain.
+  return { text, endsOn: isShortVowel(base) ? base : lastVowelEmit };
+}
+
 /** Romanize one Arabic word into pragmatic ASCII Latin.
  *
  * NFD decomposes combining tashkeel into separate code points.
@@ -98,80 +160,28 @@ export function romanize(word: string): string {
   // = long ū (waw silent), kasra+ya = long ī (ya silent). Without
   // this, ``kitabun`` becomes ``kitaabun`` (double "a") because
   // both the fatha and the alef would emit "a".
-  let prevVowel: "" | "a" | "i" | "u" = "";
+  let prevVowel: "" | ShortVowel = "";
 
   while (i < nfd.length) {
     const ch = nfd[i];
     if (ch === undefined) break;
 
     // Gather the combining-marks cluster after this base char.
-    let j = i + 1;
-    const marks: string[] = [];
-    for (;;) {
-      const m = nfd[j];
-      if (m === undefined || !COMBINING_RE.test(m)) break;
-      marks.push(m);
-      j += 1;
-    }
-    const markSet = new Set(marks);
+    const marks = marksFrom(nfd, i + 1);
+    const next = i + 1 + marks.length;
 
-    // Mater lectionis suppression. A bare alef / waw / ya with no
-    // vowel of its own, immediately after a letter that ended with
-    // the matching short vowel, is the long-vowel extension — drop
-    // its standalone phoneme so we don't double the vowel.
-    const hasOwnVowel = marks.some((m) => m in TASHKEEL && m !== SHADDA);
-    if (!hasOwnVowel) {
-      if (ch === "ا" && prevVowel === "a") {
-        i = j;
-        continue;
-      }
-      if (ch === "و" && prevVowel === "u") {
-        i = j;
-        continue;
-      }
-      if (ch === "ي" && prevVowel === "i") {
-        i = j;
-        continue;
-      }
+    if (isMater(ch, marks, prevVowel)) {
+      i = next;
+      continue;
     }
 
     // Base consonant lookup.
     const base = ARABIC_BASE[ch];
     if (base !== undefined) {
-      // Step 1 — emit consonant (doubled if shadda is anywhere in
-      // the cluster, regardless of its position relative to vowels).
-      if (markSet.has(SHADDA) && base) {
-        out += base + base;
-      } else {
-        out += base;
-      }
-      // Step 2 — vowels from the tashkeel cluster, in the order
-      // they appear (which is canonical NFD order). Skip the
-      // shadda-only entry (handled above).
-      let lastVowelEmit: "" | "a" | "i" | "u" = "";
-      for (const m of marks) {
-        if (m === SHADDA) continue;
-        const v = TASHKEEL[m];
-        if (v !== undefined) {
-          out += v;
-          // Remember the SHORT-VOWEL CLASS of the last vowel
-          // emitted. Tanwin ("an"/"in"/"un") counts for its base
-          // vowel — the trailing alef after a tanwin-fath is a
-          // mater lectionis just like the alef after a plain fatha.
-          const first = v[0];
-          if (first === "a") lastVowelEmit = "a";
-          else if (first === "i") lastVowelEmit = "i";
-          else if (first === "u") lastVowelEmit = "u";
-        }
-      }
-      // If the base char itself was a vowel-letter (alef/alef-
-      // variants emit "a", إ emits "i"), update prevVowel too.
-      // Otherwise the consonant breaks any prior vowel chain.
-      if (base === "a") prevVowel = "a";
-      else if (base === "i") prevVowel = "i";
-      else if (base === "u") prevVowel = "u";
-      else prevVowel = lastVowelEmit;
-      i = j;
+      const letter = romanizeLetter(base, marks);
+      out += letter.text;
+      prevVowel = letter.endsOn;
+      i = next;
       continue;
     }
 
@@ -187,7 +197,7 @@ export function romanize(word: string): string {
     // Unknown char (ASCII, punctuation, currency, …) — pass through.
     out += ch;
     prevVowel = "";
-    i = j;
+    i = next;
   }
 
   return out;

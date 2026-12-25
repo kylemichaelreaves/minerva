@@ -294,54 +294,62 @@ export function Select(props: SelectProps): JSX.Element {
   };
 
   // ── Trigger keydown ───────────────────────────────────────────────
-  const onTriggerKeyDown = (e: KeyboardEvent): void => {
-    if (props.disabled) return;
-    const open = isOpen();
+  // Printable characters → type-ahead, or the filter field.
+  const isPrintable = (e: KeyboardEvent): boolean =>
+    e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey;
 
+  const onClosedKeyDown = (e: KeyboardEvent): void => {
     switch (e.key) {
       case "ArrowDown":
+      case " ":
         e.preventDefault();
-        if (!open) openPanel();
-        else moveActive(1);
+        openPanel();
         return;
 
       case "ArrowUp":
         e.preventDefault();
-        if (!open) {
-          openPanel();
-          // Land on the last enabled option, matching native behavior.
-          setActiveIdx(lastEnabled());
-        } else {
-          moveActive(-1);
-        }
+        openPanel();
+        // Land on the last enabled option, matching native behavior.
+        setActiveIdx(lastEnabled());
+        return;
+    }
+
+    // No seeding branch. This handler only runs for the button trigger, and
+    // in `filterable` mode that shape only exists on mobile, where there is
+    // no hardware keyboard to type on a closed select. On desktop the input
+    // IS the trigger, so the character lands natively.
+    if (isPrintable(e)) runTypeahead(e.key, openPanel());
+  };
+
+  const onOpenKeyDown = (e: KeyboardEvent): void => {
+    switch (e.key) {
+      case "ArrowDown":
+        e.preventDefault();
+        moveActive(1);
+        return;
+
+      case "ArrowUp":
+        e.preventDefault();
+        moveActive(-1);
         return;
 
       case "Home":
-        if (open) {
-          e.preventDefault();
-          setActiveIdx(firstEnabled());
-        }
+        e.preventDefault();
+        setActiveIdx(firstEnabled());
         return;
 
       case "End":
-        if (open) {
-          e.preventDefault();
-          setActiveIdx(lastEnabled());
-        }
+        e.preventDefault();
+        setActiveIdx(lastEnabled());
         return;
 
       case "Enter":
-        if (open) {
-          e.preventDefault();
-          commitActive();
-        }
+        e.preventDefault();
+        commitActive();
         return;
 
       case " ":
-        if (!open) {
-          e.preventDefault();
-          openPanel();
-        } else if (typeBuf === "") {
+        if (typeBuf === "") {
           // Space commits when no type-ahead is in flight; otherwise
           // it contributes to the buffer. In filterable mode `typeBuf` is
           // permanently "", and this arm is unreachable anyway because focus
@@ -354,26 +362,23 @@ export function Select(props: SelectProps): JSX.Element {
         return;
 
       case "Escape":
-        if (open) {
-          e.preventDefault();
-          closePanel();
-        }
+        e.preventDefault();
+        closePanel();
         return;
 
       case "Tab":
         // Don't preventDefault — let the browser move focus naturally.
-        if (open) closePanel(false);
+        closePanel(false);
         return;
     }
 
-    // Printable characters → type-ahead, or the filter field.
-    if (e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      // No seeding branch. This handler only runs for the button trigger, and
-      // in `filterable` mode that shape only exists on mobile, where there is
-      // no hardware keyboard to type on a closed select. On desktop the input
-      // IS the trigger, so the character lands natively.
-      runTypeahead(e.key, open ? activeIdx() : openPanel());
-    }
+    if (isPrintable(e)) runTypeahead(e.key);
+  };
+
+  const onTriggerKeyDown = (e: KeyboardEvent): void => {
+    if (props.disabled) return;
+    if (isOpen()) onOpenKeyDown(e);
+    else onClosedKeyDown(e);
   };
 
   /** The field owns the keys that drive the list while it has focus. Home/End

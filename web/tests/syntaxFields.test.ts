@@ -165,6 +165,24 @@ describe("topologicalFields", () => {
     expect(fields.map((f) => `${f.name}:${f.tokens.join(",")}`)).toEqual(["VF:1,2", "LK:3"]);
   });
 
+  it("draws no right bracket for an auxiliary whose head is missing", () => {
+    for (const head of [9, null]) {
+      const tokens = [
+        tok(1, "Er", { upos: "PRON", head: 2, deprel: "nsubj" }),
+        { ...tok(2, "hat", { upos: "AUX", feats: FIN, deprel: "aux" }), head },
+        tok(3, "gelesen", { upos: "VERB", head: 2, deprel: "xcomp" }),
+      ];
+
+      const fields = topologicalFields(tokens);
+
+      expect(fields.map((f) => `${f.name}:${f.tokens.join(",")}`)).toEqual([
+        "VF:1",
+        "LK:2",
+        "MF:3",
+      ]);
+    }
+  });
+
   it("assigns every non-punctuation token to exactly one field", () => {
     // The bands are drawn from each field's extent, so a token claimed twice
     // would render under two overlapping brackets.

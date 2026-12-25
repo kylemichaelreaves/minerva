@@ -80,6 +80,33 @@ function wordOffsetsCoveredByRange(
   return max >= 0 ? { min, max } : null;
 }
 
+/** The part of `range` that falls inside `line`, as a Range of its own. */
+function rangeWithinLine(line: HTMLElement, range: Range): Range {
+  const range2 = document.createRange();
+  range2.selectNodeContents(line);
+  // Narrow the range to the line's intersection with the user's
+  // selection. cloneRange'd then surgically nudged: anything
+  // outside the line is irrelevant for word-coverage.
+  if (
+    range.startContainer === line ||
+    line.contains(range.startContainer)
+  ) {
+    try {
+      range2.setStart(range.startContainer, range.startOffset);
+    } catch {
+      /* leave at line start */
+    }
+  }
+  if (range.endContainer === line || line.contains(range.endContainer)) {
+    try {
+      range2.setEnd(range.endContainer, range.endOffset);
+    } catch {
+      /* leave at line end */
+    }
+  }
+  return range2;
+}
+
 /** Convert a Selection into one or more PinnedHighlight rows — one
  *  per chunk the selection touches. Cross-chunk selections naturally
  *  produce multiple highlights with the same `saved` flag. */
@@ -95,29 +122,7 @@ export function pinnedHighlightsFromSelection(
     if (!range.intersectsNode(line)) continue;
     const chunkId = line.dataset.chunkId;
     if (!chunkId) continue;
-    const range2 = document.createRange();
-    range2.selectNodeContents(line);
-    // Narrow the range to the line's intersection with the user's
-    // selection. cloneRange'd then surgically nudged: anything
-    // outside the line is irrelevant for word-coverage.
-    if (
-      range.startContainer === line ||
-      line.contains(range.startContainer)
-    ) {
-      try {
-        range2.setStart(range.startContainer, range.startOffset);
-      } catch {
-        /* leave at line start */
-      }
-    }
-    if (range.endContainer === line || line.contains(range.endContainer)) {
-      try {
-        range2.setEnd(range.endContainer, range.endOffset);
-      } catch {
-        /* leave at line end */
-      }
-    }
-    const cov = wordOffsetsCoveredByRange(line, range2);
+    const cov = wordOffsetsCoveredByRange(line, rangeWithinLine(line, range));
     if (!cov) continue;
     out.push({ chunkId, start: cov.min, end: cov.max, saved: false });
   }

@@ -109,10 +109,12 @@ export function parseSseBuffer(
   return { events, rest };
 }
 
-export async function chatStream(
+/** Send the request. Resolves to the body's reader, or to undefined when
+ *  there is none and `onError` has been told why. */
+async function openChatStream(
   args: ChatArgs,
   handlers: ChatStreamHandlers,
-): Promise<void> {
+): Promise<ReadableStreamDefaultReader<Uint8Array> | undefined> {
   let r: Response;
   try {
     const body = buildChatBody({ ...args, stream: true });
@@ -130,97 +132,138 @@ export async function chatStream(
     // Same-origin in prod, Vite proxy in dev — either way the request
     // didn't reach the Minerva server, so keep the copy generic.
     handlers.onError(`Network error: ${msg}. The Minerva server may be unreachable.`);
-    return;
+    return undefined;
   }
   if (!r.ok) {
     handlers.onError(await readErrorDetail(r));
-    return;
+    return undefined;
   }
   const reader = r.body?.getReader();
-  if (!reader) {
-    handlers.onError("Server returned an empty streaming body.");
+  if (!reader) handlers.onError("Server returned an empty streaming body.");
+  return reader;
+}
+
+function normalizeMeta(payload: Record<string, unknown>): ChatStreamMeta {
+  // Defensive normalization — mirror the guards the JSON
+  // hydrate path applies. A malformed meta payload shouldn't
+  // poison every downstream `meta?.…` read.
+  const rawMeta = payload as Partial<ChatStreamMeta>;
+  return {
+    citations: Array.isArray(rawMeta.citations) ? rawMeta.citations : [],
+    abstained: rawMeta.abstained ?? false,
+    backend: typeof rawMeta.backend === "string" ? rawMeta.backend : "",
+    conversation_id:
+      typeof rawMeta.conversation_id === "string" ? rawMeta.conversation_id : "",
+    title: rawMeta.title,
+    missing_pinned_ids: Array.isArray(rawMeta.missing_pinned_ids)
+      ? rawMeta.missing_pinned_ids
+      : undefined,
+  };
+}
+
+function finishTurn(
+  payload: Record<string, unknown>,
+  meta: ChatStreamMeta | undefined,
+  handlers: ChatStreamHandlers,
+): void {
+  const doneEv = payload as Partial<ChatStreamDone>;
+  // A done event whose paragraphs is present but not an array
+  // is malformed — surface it as a stream error instead of
+  // letting renumberCitations throw mid-handler.
+  if (doneEv.paragraphs !== undefined && !Array.isArray(doneEv.paragraphs)) {
+    handlers.onError("Server sent a malformed done event.");
     return;
   }
+  const renumbered = renumberCitations({
+    paragraphs: doneEv.paragraphs ?? [],
+    citations: meta?.citations ?? [],
+  });
+  handlers.onDone({
+    role: "minerva",
+    time: nowTime(),
+    dominant: asDominant(doneEv.dominant),
+    paragraphs: renumbered.paragraphs,
+    citations: renumbered.citations,
+    abstained: meta?.abstained ?? false,
+    conversation_id: meta?.conversation_id,
+    title: meta?.title,
+    missing_pinned_ids: meta?.missing_pinned_ids,
+  });
+}
+
+/** Pass one event to its handler, keeping `state.meta` for the `done` that
+ *  follows it. True when the event ended the turn, well or badly. */
+function dispatchEvent(
+  ev: { name: string; data: string },
+  state: { meta?: ChatStreamMeta },
+  handlers: ChatStreamHandlers,
+): boolean {
+  let payload: Record<string, unknown>;
+  try {
+    payload = JSON.parse(ev.data) as Record<string, unknown>;
+  } catch {
+    handlers.onError("Server returned invalid SSE JSON.");
+    return true;
+  }
+  switch (ev.name) {
+    case "meta":
+      state.meta = normalizeMeta(payload);
+      handlers.onMeta(state.meta);
+      return false;
+    case "delta": {
+      const text = payload.text;
+      if (typeof text === "string" && text) handlers.onDelta(text);
+      return false;
+    }
+    case "done":
+      finishTurn(payload, state.meta, handlers);
+      return true;
+    case "error":
+      handlers.onError(typeof payload.error === "string" ? payload.error : "Unknown error");
+      return true;
+    default:
+      return false;
+  }
+}
+
+/** Read the stream to its last event, or to its end if that comes first. */
+async function readChatStream(
+  reader: ReadableStreamDefaultReader<Uint8Array>,
+  handlers: ChatStreamHandlers,
+): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = "";
-  let meta: ChatStreamMeta | undefined;
+  const state: { meta?: ChatStreamMeta } = {};
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const parsed = parseSseBuffer(buffer);
+    buffer = parsed.rest;
+    for (const ev of parsed.events) {
+      if (dispatchEvent(ev, state, handlers)) return;
+    }
+  }
+  if (!state.meta) {
+    handlers.onError("Stream ended before any data arrived.");
+  } else {
+    // meta (and possibly deltas) arrived but the stream closed
+    // without a `done` or `error` event — proxy timeout or server
+    // crash mid-answer. Without this the placeholder turn stayed
+    // `streaming: true` forever (stuck cursor, partial text dropped
+    // from history) because nothing ever finalized it.
+    handlers.onError("Stream ended early — the answer was cut off.");
+  }
+}
+
+export async function chatStream(
+  args: ChatArgs,
+  handlers: ChatStreamHandlers,
+): Promise<void> {
+  const reader = await openChatStream(args, handlers);
+  if (!reader) return;
   try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const parsed = parseSseBuffer(buffer);
-      buffer = parsed.rest;
-      for (const ev of parsed.events) {
-        let payload: Record<string, unknown>;
-        try {
-          payload = JSON.parse(ev.data) as Record<string, unknown>;
-        } catch {
-          handlers.onError("Server returned invalid SSE JSON.");
-          return;
-        }
-        if (ev.name === "meta") {
-          // Defensive normalization — mirror the guards the JSON
-          // hydrate path applies. A malformed meta payload shouldn't
-          // poison every downstream `meta?.…` read.
-          const rawMeta = payload as Partial<ChatStreamMeta>;
-          meta = {
-            citations: Array.isArray(rawMeta.citations) ? rawMeta.citations : [],
-            abstained: rawMeta.abstained ?? false,
-            backend: typeof rawMeta.backend === "string" ? rawMeta.backend : "",
-            conversation_id:
-              typeof rawMeta.conversation_id === "string" ? rawMeta.conversation_id : "",
-            title: rawMeta.title,
-            missing_pinned_ids: Array.isArray(rawMeta.missing_pinned_ids)
-              ? rawMeta.missing_pinned_ids
-              : undefined,
-          };
-          handlers.onMeta(meta);
-        } else if (ev.name === "delta") {
-          const text = payload.text;
-          if (typeof text === "string" && text) handlers.onDelta(text);
-        } else if (ev.name === "done") {
-          const doneEv = payload as Partial<ChatStreamDone>;
-          // A done event whose paragraphs is present but not an array
-          // is malformed — surface it as a stream error instead of
-          // letting renumberCitations throw mid-handler.
-          if (doneEv.paragraphs !== undefined && !Array.isArray(doneEv.paragraphs)) {
-            handlers.onError("Server sent a malformed done event.");
-            return;
-          }
-          const renumbered = renumberCitations({
-            paragraphs: doneEv.paragraphs ?? [],
-            citations: meta?.citations ?? [],
-          });
-          handlers.onDone({
-            role: "minerva",
-            time: nowTime(),
-            dominant: asDominant(doneEv.dominant),
-            paragraphs: renumbered.paragraphs,
-            citations: renumbered.citations,
-            abstained: meta?.abstained ?? false,
-            conversation_id: meta?.conversation_id,
-            title: meta?.title,
-            missing_pinned_ids: meta?.missing_pinned_ids,
-          });
-          return;
-        } else if (ev.name === "error") {
-          const errMsg = typeof payload.error === "string" ? payload.error : "Unknown error";
-          handlers.onError(errMsg);
-          return;
-        }
-      }
-    }
-    if (!meta) {
-      handlers.onError("Stream ended before any data arrived.");
-    } else {
-      // meta (and possibly deltas) arrived but the stream closed
-      // without a `done` or `error` event — proxy timeout or server
-      // crash mid-answer. Without this the placeholder turn stayed
-      // `streaming: true` forever (stuck cursor, partial text dropped
-      // from history) because nothing ever finalized it.
-      handlers.onError("Stream ended early — the answer was cut off.");
-    }
+    await readChatStream(reader, handlers);
   } catch (err) {
     if (isAbortError(err)) throw err;
     const msg = errorMessage(err);

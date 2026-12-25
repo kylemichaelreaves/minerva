@@ -51,6 +51,36 @@ export interface ArcSegment {
   key: string;
 }
 
+/** Where a row starting at *start* must end, exclusive, to fit *measure*. */
+function hardLimit(
+  widths: readonly number[],
+  start: number,
+  count: number,
+  measure: number,
+): number {
+  let used = 0;
+  let end = start; // exclusive
+
+  while (end < count) {
+    const w = widths[end] ?? 0;
+    const next = used === 0 ? w : used + TOKEN_GAP + w;
+    if (next > measure && end > start) break;
+    used = next;
+    end += 1;
+  }
+
+  return end;
+}
+
+/** *end*, moved back to follow the last punctuation in the break zone, if any. */
+function punctuationBreak(tokens: readonly TokenLike[], start: number, end: number): number {
+  const zoneStart = start + Math.floor((end - start) * (1 - BREAK_ZONE));
+  for (let k = end - 1; k >= zoneStart && k > start; k -= 1) {
+    if (tokens[k]?.upos === "PUNCT") return k + 1; // break *after* the punctuation
+  }
+  return end;
+}
+
 /**
  * Break tokens into rows that fit *measure* pixels.
  *
@@ -69,30 +99,13 @@ export function breakRows(
   let start = 0;
 
   while (start < tokens.length) {
-    let used = 0;
-    let end = start; // exclusive
-
-    while (end < tokens.length) {
-      const w = widths[end] ?? 0;
-      const next = used === 0 ? w : used + TOKEN_GAP + w;
-      if (next > measure && end > start) break;
-      used = next;
-      end += 1;
-    }
+    let end = hardLimit(widths, start, tokens.length, measure);
 
     // A single token wider than the measure still has to go somewhere, or the
     // loop never advances.
     if (end === start) end = start + 1;
 
-    if (end < tokens.length) {
-      const zoneStart = start + Math.floor((end - start) * (1 - BREAK_ZONE));
-      for (let k = end - 1; k >= zoneStart && k > start; k -= 1) {
-        if (tokens[k]?.upos === "PUNCT") {
-          end = k + 1; // break *after* the punctuation
-          break;
-        }
-      }
-    }
+    if (end < tokens.length) end = punctuationBreak(tokens, start, end);
 
     rows.push(tokens.slice(start, end).map((t) => t.id));
     start = end;

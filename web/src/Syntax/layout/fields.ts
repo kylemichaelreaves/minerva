@@ -85,6 +85,28 @@ function findLeftBracket(tokens: readonly FieldToken[]): FieldToken | undefined 
   return tokens.find(isFiniteVerb);
 }
 
+/** The tokens that close the frame *lk* opens, wherever they stand. */
+function frameClosers(
+  tokens: readonly FieldToken[],
+  lk: FieldToken,
+  byId: ReadonlyMap<number, FieldToken>,
+): number[] {
+  if (AUX_DEPS.has(lk.deprel ?? "")) {
+    // The finite verb is an auxiliary: its head is the non-finite verb that
+    // closes the frame, and the rest of the complex hangs off *that*.
+    const v = lk.head == null ? undefined : byId.get(lk.head);
+    if (!v) return [];
+    const rest = tokens.filter((t) => t.head === v.id && RK_DEPS.has(t.deprel ?? ""));
+    return [v.id, ...rest.map((t) => t.id)];
+  }
+
+  // The finite verb holds the frame open by itself; only a particle or a
+  // non-finite complement closes it.
+  return tokens
+    .filter((t) => t.head === lk.id && (t.deprel === "compound:prt" || t.deprel === "xcomp"))
+    .map((t) => t.id);
+}
+
 /**
  * The right bracket: the token ids closing the verbal frame, ascending.
  *
@@ -96,25 +118,7 @@ function findRightBracket(
   lk: FieldToken,
   byId: ReadonlyMap<number, FieldToken>,
 ): number[] {
-  const rk: number[] = [];
-
-  if (AUX_DEPS.has(lk.deprel ?? "")) {
-    // The finite verb is an auxiliary: its head is the non-finite verb that
-    // closes the frame, and the rest of the complex hangs off *that*.
-    const v = lk.head == null ? undefined : byId.get(lk.head);
-    if (v) {
-      rk.push(v.id);
-      for (const t of tokens) {
-        if (t.head === v.id && RK_DEPS.has(t.deprel ?? "")) rk.push(t.id);
-      }
-    }
-  } else {
-    // The finite verb holds the frame open by itself; only a particle or a
-    // non-finite complement closes it.
-    for (const t of tokens) {
-      if (t.head === lk.id && (t.deprel === "compound:prt" || t.deprel === "xcomp")) rk.push(t.id);
-    }
-  }
+  const rk = frameClosers(tokens, lk, byId);
 
   // A right bracket left of the left one is the heuristic contradicting
   // itself — verb-final subordination promoted to root, most often. The

@@ -16,32 +16,22 @@ export interface RenumberInput {
   citations: Citation[];
 }
 
-export function renumberCitations({ paragraphs, citations }: RenumberInput): RenumberInput {
-  if (!citations.length) return { paragraphs, citations };
+const CITE_RE = /\[(\d+)\]/g;
 
-  // First, scan paragraphs left-to-right and record the order of first
-  // appearance for each numeric marker.
-  const firstSeen: number[] = [];
+/** The numbers the prose cites, in order of first appearance. */
+function firstMentions(paragraphs: string[]): Set<number> {
   const seen = new Set<number>();
-  const cite = /\[(\d+)\]/g;
   for (const p of paragraphs) {
-    for (const m of p.matchAll(cite)) {
+    for (const m of p.matchAll(CITE_RE)) {
       const n = Number(m[1]);
-      if (Number.isFinite(n) && !seen.has(n)) {
-        seen.add(n);
-        firstSeen.push(n);
-      }
+      if (Number.isFinite(n)) seen.add(n);
     }
   }
+  return seen;
+}
 
-  // Append uncited citations in their original order (preserves the
-  // retrieval-rank tail behavior — they're still useful as evidence even
-  // if the LLM didn't quote them directly).
-  const finalOrder: number[] = [...firstSeen];
-  for (const c of citations) {
-    if (!seen.has(c.n)) finalOrder.push(c.n);
-  }
-
+/** Old number → new number, counting up from 1 along `finalOrder`. */
+function newNumbers(finalOrder: number[], citations: Citation[]): Map<number, number> {
   // Build the old→new mapping. Drop unknowns (cite refers to a citation
   // that doesn't exist in the list — shouldn't happen but be defensive).
   const valid = new Set(citations.map((c) => c.n));
@@ -52,12 +42,31 @@ export function renumberCitations({ paragraphs, citations }: RenumberInput): Ren
       remap.set(oldN, next++);
     }
   }
+  return remap;
+}
+
+export function renumberCitations({ paragraphs, citations }: RenumberInput): RenumberInput {
+  if (!citations.length) return { paragraphs, citations };
+
+  // First, scan paragraphs left-to-right and record the order of first
+  // appearance for each numeric marker.
+  const seen = firstMentions(paragraphs);
+
+  // Append uncited citations in their original order (preserves the
+  // retrieval-rank tail behavior — they're still useful as evidence even
+  // if the LLM didn't quote them directly).
+  const finalOrder: number[] = [...seen];
+  for (const c of citations) {
+    if (!seen.has(c.n)) finalOrder.push(c.n);
+  }
+
+  const remap = newNumbers(finalOrder, citations);
 
   // Rewrite prose markers using the mapping. Markers that don't resolve
   // (orphan references) are left as-is so the corruption is visible
   // rather than silently dropped.
   const newParagraphs = paragraphs.map((p) =>
-    p.replace(cite, (whole, digits) => {
+    p.replace(CITE_RE, (whole, digits) => {
       const mapped = remap.get(Number(digits));
       return mapped === undefined ? whole : `[${mapped}]`;
     }),
