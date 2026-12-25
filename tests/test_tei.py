@@ -201,7 +201,8 @@ Real text here.
     chunks = list(tei.parse_file(path, corpus="plato", author="Plato"))
     cast = [c for c in chunks if c.block_type == "cast"]
     assert len(cast) == 1
-    assert "Socrates" in cast[0].text and "Glaucon" in cast[0].text
+    assert "Socrates" in cast[0].text
+    assert "Glaucon" in cast[0].text
     # The cast text does not leak into any main body chunk.
     assert all("Socrates" not in c.text for c in chunks if c.block_type is None)
 

@@ -30,7 +30,7 @@ from .split_paragraphic import _emit, _is_signature_line
 # The page-level group header, e.g. "[25 = W I 1. Frühjahr 1884]" or
 # "[25 = W I 1. Frühjahr 1884 — Herbst 1885]". We pull the group number
 # and a 4-digit year to build canonical NF- sigla.
-_GROUP_HEADER = re.compile(r"\[\s*(\d+)\s*=\s*[^.\]]*?\.?\s*[^\]]*?(\d{4})[^\]]*\]")
+_GROUP_HEADER = re.compile(r"\[\s*(\d+)\s*=[^\]]*?(\d{4})[^\]]*\]")
 # A per-fragment head like "25[1]" / "25[247]".
 _FRAG_HEAD = re.compile(r"^\s*(\d+)\s*\[\s*(\d+)\s*\]")
 

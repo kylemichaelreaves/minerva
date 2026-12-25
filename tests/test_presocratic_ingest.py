@@ -78,7 +78,8 @@ class TestSyntheticFixture:
         assert "τοῦ δὲ λόγου" in grc.text
         # Source citation lands in `book` (Latin-script prefix up to
         # the first Greek char).
-        assert grc.book is not None and "Sext" in grc.book
+        assert grc.book is not None
+        assert "Sext" in grc.book
         # German text contains the German prose; no source citation
         # since no Greek-script discriminator fired.
         assert deu.text.startswith("Für dies Wort")
@@ -1529,7 +1530,8 @@ class TestDielsKranzNumbering:
         chunks = _fixture_chunks("presocratic_heraclitus_b80_b85.txt")
         halves = [_fragment(chunks, f"22 B 84{x}", "grc") for x in "ab"]
         books = {c.book for c in halves}
-        assert len(books) == 1 and "Enn" in books.pop()
+        assert len(books) == 1
+        assert "Enn" in books.pop()
 
     def test_unmapped_fragments_keep_their_number(self) -> None:
         chunks = _fixture_chunks("presocratic_heraclitus_b80_b85.txt")
@@ -1589,7 +1591,8 @@ class TestGermanInTheTextColumn:
             "[Rhein. Mus. 51, 539 ἡ. 51]: Melissos hat gesagt: Sehr ärgerlich bin ich über "
             "die unnütze Mühe, mit der sich die Lebenden abmühen."
         )
-        assert cite is not None and cite.endswith("[Rhein. Mus. 51, 539 ἡ. 51]")
+        assert cite is not None
+        assert cite.endswith("[Rhein. Mus. 51, 539 ἡ. 51]")
         assert text.startswith("Melissos hat gesagt")
 
     def test_greek_text_with_a_german_note_is_untouched(self) -> None:

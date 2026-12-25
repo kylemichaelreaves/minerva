@@ -109,7 +109,8 @@ def test_a_schema_migration_records_null_not_zero(tmp_path: Path, monkeypatch, c
     assert _row(conn, 9913)["rows_changed"] is None
     assert _row(conn, 9914)["rows_changed"] is None
     err = capsys.readouterr().err
-    assert "9913" not in err and "9914" not in err
+    assert "9913" not in err
+    assert "9914" not in err
 
 
 def test_the_column_is_added_to_a_pre_existing_bookkeeping_table(tmp_path: Path):

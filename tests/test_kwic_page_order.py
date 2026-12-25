@@ -238,7 +238,8 @@ def test_a_rare_filter_is_answered_from_the_facet_index(tmp_path: Path) -> None:
     finally:
         conn.close()
     assert len(plans) == 1, plans
-    assert "chunk_lemmas_by_facet" in plans[0] and "pos=?" in plans[0], plans
+    assert "chunk_lemmas_by_facet" in plans[0], plans
+    assert "pos=?" in plans[0], plans
     assert got == want == ["s199"] * 3
 
 
@@ -250,7 +251,8 @@ def test_a_common_filter_still_walks_the_locator_index(tmp_path: Path) -> None:
         want = [cid for cid, _ in _oracle(conn, "cl.pos = 'DET'")][:5]
     finally:
         conn.close()
-    assert plans and all("chunk_lemmas_by_locator" in p for p in plans), plans
+    assert plans, plans
+    assert all("chunk_lemmas_by_locator" in p for p in plans), plans
     assert got == want
 
 
@@ -282,7 +284,8 @@ def test_a_scoped_rare_filter_is_answered_from_the_facet_index(
     finally:
         conn.close()
     assert len(plans) == 1, plans
-    assert "chunk_lemmas_by_facet" in plans[0] and "pos=?" in plans[0], plans
+    assert "chunk_lemmas_by_facet" in plans[0], plans
+    assert "pos=?" in plans[0], plans
     assert got == ["s199"] * 3
 
 
@@ -300,7 +303,8 @@ def test_a_scoped_common_filter_still_walks(tmp_path: Path) -> None:
         plans = _page_plans(conn, query)
     finally:
         conn.close()
-    assert plans and all("chunk_lemmas_by_locator" in p for p in plans), plans
+    assert plans, plans
+    assert all("chunk_lemmas_by_locator" in p for p in plans), plans
 
 
 def test_the_corpus_facet_range_is_sized_from_lemma_counts(tmp_path: Path) -> None:

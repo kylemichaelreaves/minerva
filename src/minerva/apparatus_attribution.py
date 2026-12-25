@@ -51,7 +51,7 @@ ATTRIBUTION_OVERRIDES: dict[str, str] = {
 }
 
 _TRANSLATED_BY_RE = re.compile(
-    r"(?:translated by|English Translation by|Translation by|trans\.?\s*by)\s+(.+)$", re.I
+    r"(?:translated by|English Translation by|Translation by|trans\.?\s*by)\s++(.*)$", re.I
 )
 # Leading initials ("J. Bywater") are taken whole: without them the name
 # group needed a second character before the first ".", failed on every

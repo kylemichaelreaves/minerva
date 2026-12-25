@@ -31,18 +31,17 @@ from pathlib import Path
 
 from minerva.tei import Chunk, _make_chunk_id, _norm_text
 
-_VERSE_LINE_RE = re.compile(r"^\s*(\d+)\s*:\s*(\d+)\s+(.*?)\s*$")
+_VERSE_LINE_RE = re.compile(r"^\s*(\d+)\s*:\s*(\d+)\s+(\S.*)$")
 _TRAILING_BACKSLASH_RE = re.compile(r"\\$")
 _POETRY_BRACKET_RE = re.compile(r"[\[\]]")
 _SUPERSCRIPTION_RE = re.compile(r"[<>]")
-_SOFT_BREAK_RE = re.compile(r"\s*/\s*")
 
 
 def _clean_verse_text(raw: str) -> str:
     text = _TRAILING_BACKSLASH_RE.sub("", raw)
     text = _POETRY_BRACKET_RE.sub("", text)
     text = _SUPERSCRIPTION_RE.sub("", text)
-    text = _SOFT_BREAK_RE.sub(" ", text)
+    text = text.replace("/", " ")
     return _norm_text(text)
 
 

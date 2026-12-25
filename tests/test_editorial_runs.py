@@ -119,21 +119,24 @@ class TestSourceDrift:
 
     def test_a_missing_opener_raises(self) -> None:
         chunks = [_chunk(0, "body")]
+        work = _work((("Transcriber’s Note", None),))
         with pytest.raises(ValueError, match=r"De Cive.*opener 'Transcriber"):
-            apply_editorial_runs(chunks, _work((("Transcriber’s Note", None),)))
+            apply_editorial_runs(chunks, work)
 
     def test_a_missing_closer_raises(self) -> None:
         chunks = [_chunk(0, "Transcriber’s Note"), _chunk(1, "body")]
+        work = _work((("Transcriber’s Note", "THE"),))
         with pytest.raises(ValueError, match="closer 'THE'"):
-            apply_editorial_runs(chunks, _work((("Transcriber’s Note", "THE"),)))
+            apply_editorial_runs(chunks, work)
 
     def test_runs_are_matched_in_order(self) -> None:
         """The second run's opener is searched for after the first run
         closes, so one opener line cannot satisfy both."""
 
         chunks = [_chunk(0, "Transcriber’s Note:"), _chunk(1, "THE"), _chunk(2, "body")]
+        work = _work(_DE_CIVE_RUNS)
         with pytest.raises(ValueError, match="opener"):
-            apply_editorial_runs(chunks, _work(_DE_CIVE_RUNS))
+            apply_editorial_runs(chunks, work)
 
 
 def test_parse_file_applies_the_runs(tmp_path: Path) -> None:

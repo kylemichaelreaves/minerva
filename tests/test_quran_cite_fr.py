@@ -195,4 +195,5 @@ class TestCandidateShape:
 
         (c,) = _cands("Coran, sur. xv, 80")
         surah, _, ayah = c.target_locator.partition(":")
-        assert surah.isdigit() and ayah.isdigit()
+        assert surah.isdigit()
+        assert ayah.isdigit()

@@ -137,7 +137,8 @@ def test_show_by_id_prints_renderings_and_occurrences(curator_db, capsys):
     assert "source_form:      Geist" in out
     assert "lemma:            Geist" in out
     # long_description is printed line by line, indented.
-    assert "  Line one." in out and "  Line two." in out
+    assert "  Line one." in out
+    assert "  Line two." in out
     assert "Miller (1977) → eng: Spirit" in out
     assert "Hoffmeister (deu): 1" in out
     assert "(none)" not in out
@@ -268,8 +269,9 @@ def test_add_reraises_integrity_error_it_cannot_explain(curator_db):
     the colliding row. A different constraint — here the `source_language`
     CHECK — must propagate rather than be reported as a duplicate."""
 
+    ns = _add_ns(curator_db, "Xyz", lang="klingon")
     with pytest.raises(Exception) as exc:
-        cmd_terms_add(_add_ns(curator_db, "Xyz", lang="klingon"))
+        cmd_terms_add(ns)
     assert "CHECK" in str(exc.value) or "constraint" in str(exc.value).lower()
 
 

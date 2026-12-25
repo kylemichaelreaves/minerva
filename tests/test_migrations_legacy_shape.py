@@ -123,11 +123,13 @@ def test_legacy_db_converges_through_full_migration_chain(tmp_path: Path):
 
     # Landed at the current head.
     head = migrations.current_version(conn)
-    assert head is not None and head >= 22
+    assert head is not None
+    assert head >= 22
 
     # 0003 rebuilt chunks without the stringly-typed columns...
     cols = {row[1] for row in conn.execute("PRAGMA table_info(chunks)")}
-    assert "work" not in cols and "corpus" not in cols
+    assert "work" not in cols
+    assert "corpus" not in cols
     assert {"edition_id", "translation_id"} <= cols
 
     # ...and split the rows into one Work + one Edition + one Translation.

@@ -127,7 +127,8 @@ class TestHumanPathsStampHuman:
         _mark_human(populated_db, rid, "rejected")
         by, at = _provenance(populated_db, rid)
         assert by == "human"
-        assert at is not None and at.endswith("Z")
+        assert at is not None
+        assert at.endswith("Z")
 
     @pytest.mark.parametrize(("key", "status"), [("a", "approved"), ("r", "rejected")])
     def test_the_review_walker(

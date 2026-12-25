@@ -29,7 +29,8 @@ def test_an_index_with_no_chunks_is_refused(tmp_path, capsys, strategy) -> None:
     store.open_db(db).close()
     assert _run(db, "--strategy", strategy) == 2
     err = capsys.readouterr().err
-    assert "no chunks" in err and str(db) in err
+    assert "no chunks" in err
+    assert str(db) in err
 
 
 @pytest.mark.parametrize("strategy", STRATEGIES)
@@ -38,7 +39,8 @@ def test_an_author_with_no_chunks_is_refused(
 ) -> None:
     assert _run(db_path, "--strategy", strategy, "--source-author", "Platon") == 2
     err = capsys.readouterr().err
-    assert "'Platon'" in err and str(db_path) in err
+    assert "'Platon'" in err
+    assert str(db_path) in err
 
 
 def test_a_missing_index_is_refused_and_not_created(tmp_path, capsys) -> None:

@@ -65,7 +65,8 @@ def test_refresh_only_refreshes_and_inserts_nothing(stubbed, db_path, capsys) ->
     ).fetchall()
     assert [tuple(r) for r in rows] == [("rep-509d", 0.65, "rule_weak")]
     out = capsys.readouterr().out
-    assert "1 refreshed" in out and "0 new rows" in out
+    assert "1 refreshed" in out
+    assert "0 new rows" in out
 
 
 def test_refresh_only_ignores_the_scan_state_cache_and_leaves_it_alone(stubbed, db_path) -> None:

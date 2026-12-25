@@ -290,8 +290,9 @@ def test_main_for_refuses_an_output_dir_outside_the_repo(tmp_path):
     # The output directory comes from --out / --data-root. Anything outside
     # the repo (the temp dir included) is refused before a directory is made.
     for outside in (Path("/etc/zeno-out"), tmp_path / "out"):
+        args = _cli_args()
         with pytest.raises(SystemExit, match="outside the repo"):
-            zeno.main_for([], outside, _cli_args(), max_pages=1)
+            zeno.main_for([], outside, args, max_pages=1)
         assert not outside.exists()
 
 

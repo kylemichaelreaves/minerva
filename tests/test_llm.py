@@ -144,8 +144,9 @@ def test_openai_stream_wraps_midstream_error_as_llmerror(monkeypatch):
             pass
 
     monkeypatch.setattr("minerva.llm.urllib.request.urlopen", lambda req, timeout=None: BoomResp())
+    stream = backend.stream_complete([Message("user", "q")])
     with pytest.raises(LLMError):
-        list(backend.stream_complete([Message("user", "q")]))
+        list(stream)
 
 
 def test_ollama_complete_retries_transient_503(monkeypatch):
@@ -225,8 +226,9 @@ def test_ollama_connection_refused_is_fatal_and_keeps_the_hint(monkeypatch):
     monkeypatch.setattr("minerva.llm.urllib.request.urlopen", fake_urlopen)
     monkeypatch.setattr("minerva.llm.time.sleep", lambda _s: None)
 
+    messages = [Message("user", "q")]
     with pytest.raises(LLMError, match="ollama serve"):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
     assert calls["n"] == 1, "refused connection must not be retried"
 
 
@@ -247,8 +249,9 @@ def test_ollama_bare_connection_refused_is_also_fatal(monkeypatch):
     monkeypatch.setattr("minerva.llm.urllib.request.urlopen", fake_urlopen)
     monkeypatch.setattr("minerva.llm.time.sleep", lambda _s: None)
 
+    messages = [Message("user", "q")]
     with pytest.raises(LLMError, match="ollama serve"):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
     assert calls["n"] == 1
 
 
@@ -266,8 +269,9 @@ def test_ollama_gives_up_after_max_attempts(monkeypatch):
     monkeypatch.setattr("minerva.llm.urllib.request.urlopen", fake_urlopen)
     monkeypatch.setattr("minerva.llm.time.sleep", lambda _s: None)
 
+    messages = [Message("user", "q")]
     with pytest.raises(LLMError, match="after retries"):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
     assert calls["n"] == llm_mod._MAX_RETRY_ATTEMPTS
 
 
@@ -405,8 +409,9 @@ def test_anthropic_refusal_raises_with_category(monkeypatch):
     backend = AnthropicBackend(api_key="sk-ant", base_url="https://api.example.com/v1")
     payload = {"content": [], "stop_reason": "refusal", "stop_details": {"category": "cyber"}}
     _capture_anthropic_body(monkeypatch, backend, payload)
+    messages = [Message("user", "q")]
     with pytest.raises(LLMError, match=r"declined.*cyber"):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
 
 
 def test_anthropic_effort_is_sent_as_output_config(monkeypatch):
@@ -505,8 +510,9 @@ def _drain(monkeypatch, backend, body: bytes) -> list[str]:
     ],
 )
 def test_stream_cut_off_at_the_length_limit_raises(monkeypatch, make, body):
+    backend = make()
     with pytest.raises(LLMTruncatedError) as info:
-        _drain(monkeypatch, make(), body)
+        _drain(monkeypatch, backend, body)
     assert info.value.got == ["Half"], "text before the cut is still streamed"
 
 
@@ -528,8 +534,9 @@ def test_stream_cut_off_at_the_length_limit_raises(monkeypatch, make, body):
     ],
 )
 def test_stream_refusal_raises(monkeypatch, make, body, match):
+    backend = make()
     with pytest.raises(LLMError, match=match) as info:
-        _drain(monkeypatch, make(), body)
+        _drain(monkeypatch, backend, body)
     assert not isinstance(info.value, LLMTruncatedError)
 
 
@@ -554,8 +561,9 @@ def test_stream_refusal_raises(monkeypatch, make, body, match):
     ],
 )
 def test_stream_error_event_raises(monkeypatch, make, body):
+    backend = make()
     with pytest.raises(LLMError, match="Overloaded"):
-        _drain(monkeypatch, make(), body)
+        _drain(monkeypatch, backend, body)
 
 
 @pytest.mark.parametrize(
@@ -607,16 +615,18 @@ def test_stream_that_finished_normally_does_not_raise(monkeypatch, make, body):
 def test_complete_cut_off_at_the_length_limit_raises(monkeypatch, make, payload):
     backend = make()
     _capture_anthropic_body(monkeypatch, backend, payload)
+    messages = [Message("user", "q")]
     with pytest.raises(LLMTruncatedError):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
 
 
 def test_openai_complete_content_filter_raises(monkeypatch):
     backend = _openai()
     payload = {"choices": [{"message": {"content": "Half"}, "finish_reason": "content_filter"}]}
     _capture_anthropic_body(monkeypatch, backend, payload)
+    messages = [Message("user", "q")]
     with pytest.raises(LLMError, match="content_filter"):
-        backend.complete([Message("user", "q")])
+        backend.complete(messages)
 
 
 def test_every_backend_names_its_model():

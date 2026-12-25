@@ -83,11 +83,13 @@ def test_excerpt_centres_on_a_span_past_the_head():
     start = text.index("CITE")
     out = llm_verify._excerpt(text, start, start + 4, 400)
     assert "CITE" in out
-    assert out.startswith("…") and out.endswith("…")
+    assert out.startswith("…")
+    assert out.endswith("…")
     assert len(out) <= 402
     # Roughly centred: context on both sides.
     before, after = out.split("CITE")
-    assert len(before) > 150 and len(after) > 150
+    assert len(before) > 150
+    assert len(after) > 150
 
 
 def test_excerpt_near_the_end_has_no_trailing_ellipsis():

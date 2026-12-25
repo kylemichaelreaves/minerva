@@ -124,6 +124,7 @@ def test_overlay_shards_first_time_writes_fresh(tmp_path: Path):
     shard = tmp_path / "s.jsonl"
     shard.write_text(json.dumps({"chunk_id": "x", "corpus": "plato", "lang": "eng"}) + "\n")
     total, touched, counts = _overlay_shards([shard], output)
-    assert total == 1 and touched == 1
+    assert total == 1
+    assert touched == 1
     assert counts == {"plato/eng": 1}
     assert output.exists()

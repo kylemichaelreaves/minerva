@@ -67,7 +67,8 @@ def test_prune_removes_empty_works_but_keeps_populated(tmp_path: Path):
         return row[0] if row else None
 
     wid_a, wid_b = work_id("Politeia"), work_id("Republic")
-    assert wid_a is not None and wid_b is not None
+    assert wid_a is not None
+    assert wid_b is not None
 
     _prune_orphan_works(conn)
     conn.commit()

@@ -104,7 +104,8 @@ def test_upload_compresses_every_file_and_checksums_the_originals(env) -> None:
         "manifest.txt.zst",
     ], "-shm is runtime state and is skipped; everything else goes"
     sums = (remote / "SHA256SUMS").read_text()
-    assert "conversations.sqlite" in sums and ".zst" not in sums
+    assert "conversations.sqlite" in sums
+    assert ".zst" not in sums
     assert "--long=27" in (remote / "OFFSITE.txt").read_text()
     assert "encryption: none" in (remote / "OFFSITE.txt").read_text()
 
@@ -521,7 +522,8 @@ def test_encrypted_upload_sends_only_age_files_and_names_the_recipient(env) -> N
     payload = sorted(
         p.name for p in remote.iterdir() if p.name not in ("OFFSITE.txt", "SHA256SUMS")
     )
-    assert payload and all(n.endswith(".zst.age") for n in payload), payload
+    assert payload, payload
+    assert all(n.endswith(".zst.age") for n in payload), payload
     assert f"encryption: age -r {FAKE_PUBLIC}" in (remote / "OFFSITE.txt").read_text()
 
 
@@ -577,7 +579,8 @@ def test_a_wrong_key_fails_before_the_download(env, tmp_path: Path) -> None:
     assert res.returncode != 0
     assert "does not match" in res.stderr
     assert not any("--recursive" in c for c in _calls(env)[before:]), "nothing downloaded"
-    assert not dest.exists() and not (tmp_path / "restored.partial").exists()
+    assert not dest.exists()
+    assert not (tmp_path / "restored.partial").exists()
 
 
 def test_an_encrypted_copy_with_no_key_is_refused(env, tmp_path: Path) -> None:

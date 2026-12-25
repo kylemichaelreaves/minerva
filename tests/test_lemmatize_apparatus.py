@@ -76,7 +76,7 @@ def _seed(tmp_path: Path, chunks: list[dict]) -> Path:
 def _run(db: Path, **over) -> int:
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _RecordingLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         return lemmatize_mod.cmd_terms_lemmatize(_args(db, **over))
 
@@ -120,10 +120,10 @@ def test_apparatus_types_are_the_set_retrieval_attributes_away_from_the_author()
     assert retrieve._APPARATUS_TYPES is APPARATUS_TYPES
 
 
-def test_apparatus_chunks_are_never_handed_to_the_lemmatizer(tmp_path, capsys):
+def test_apparatus_chunks_are_never_handed_to_the_lemmatizer(tmp_path, capsys, monkeypatch):
     db = _seed(tmp_path, _body_and_apparatus())
 
-    _RecordingLemmatizer.seen = []
+    monkeypatch.setattr(_RecordingLemmatizer, "seen", [])
     assert _run(db) == 0
 
     assert sorted(_RecordingLemmatizer.seen) == ["body", "remark"]
@@ -134,7 +134,7 @@ def test_apparatus_chunks_are_never_handed_to_the_lemmatizer(tmp_path, capsys):
     ]
 
 
-def test_rows_written_before_a_chunk_became_apparatus_are_purged(tmp_path, capsys):
+def test_rows_written_before_a_chunk_became_apparatus_are_purged(tmp_path, capsys, monkeypatch):
     db = _seed(
         tmp_path,
         [
@@ -151,7 +151,7 @@ def test_rows_written_before_a_chunk_became_apparatus_are_purged(tmp_path, capsy
     _set_block_type(db, "other_lang", "note")
     capsys.readouterr()
 
-    _RecordingLemmatizer.seen = []
+    monkeypatch.setattr(_RecordingLemmatizer, "seen", [])
     assert _run(db) == 0
 
     assert _RecordingLemmatizer.seen == []
@@ -167,14 +167,14 @@ def test_rows_written_before_a_chunk_became_apparatus_are_purged(tmp_path, capsy
     ]
 
 
-def test_a_chunk_retyped_back_to_body_text_is_lemmatized_again(tmp_path):
+def test_a_chunk_retyped_back_to_body_text_is_lemmatized_again(tmp_path, monkeypatch):
     db = _seed(tmp_path, [make_chunk(chunk_id="c", ord=0, text="virtue is knowledge")])
     assert _run(db) == 0
     _set_block_type(db, "c", "editorial")
     assert _run(db) == 0
     _set_block_type(db, "c", None)
 
-    _RecordingLemmatizer.seen = []
+    monkeypatch.setattr(_RecordingLemmatizer, "seen", [])
     assert _run(db) == 0
 
     # The purge removed the attempt marker along with the rows, so the

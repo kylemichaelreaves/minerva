@@ -143,8 +143,10 @@ def test_explicatio_anchored_to_definition_as_remark(tmp_path: Path):
 
 def test_proposition_splits_into_apparatus_with_double_scholium(tmp_path: Path):
     by = _by_section(_parse(tmp_path, "ethica_ll_1.html", _PART1))
-    assert "E I, P1" in by and by["E I, P1"].block_type is None
-    assert "E I, P1 Dem." in by and by["E I, P1 Dem."].block_type is None
+    assert "E I, P1" in by
+    assert by["E I, P1"].block_type is None
+    assert "E I, P1 Dem." in by
+    assert by["E I, P1 Dem."].block_type is None
     # Double scholium → Schol. and Schol. 2, both typed remark.
     assert by["E I, P1 Schol."].block_type == "remark"
     assert by["E I, P1 Schol. 2"].block_type == "remark"

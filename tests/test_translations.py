@@ -88,8 +88,10 @@ def test_different_target_lang_is_separate_row(tmp_path: Path):
     )
     en = translations.lookup(conn, source_text="a", target_lang="engg")
     fr = translations.lookup(conn, source_text="a", target_lang="fraa")
-    assert en is not None and en["translated_text"] == "english"
-    assert fr is not None and fr["translated_text"] == "french"
+    assert en is not None
+    assert en["translated_text"] == "english"
+    assert fr is not None
+    assert fr["translated_text"] == "french"
 
 
 def test_lookup_treats_null_literal_as_miss(tmp_path: Path):

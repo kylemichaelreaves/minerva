@@ -38,9 +38,8 @@ from ..tei import Chunk
 from .split_paragraphic import _emit
 
 _PAGE_RE = re.compile(r"<!-- MDZ_PAGE: (\d+) -->")
-_WORD_RE = re.compile(
-    r"<span class=['\"]ocrx_word['\"][^>]*\bbbox (\d+) (\d+) (\d+) (\d+)[^>]*>([^<]*)</span>"
-)
+_WORD_RE = re.compile(r"<span class=['\"]ocrx_word['\"]([^>]*)>([^<]*)</span>")
+_BBOX_RE = re.compile(r"\bbbox (\d+) (\d+) (\d+) (\d+)")
 # Canonical first-Stephanus-page of each Republic book — fixed across all
 # editions, so we derive the book from the (reliable) Stephanus number rather
 # than the OCR'd "X BUCH" running header (Book I's header, e.g., is often
@@ -68,8 +67,9 @@ _Word = tuple[int, int, int, int, str]
 def _lines(hocr: str) -> tuple[list[list[_Word]], int]:
     """Cluster a page's words into reading-order lines; return (lines, width)."""
     words: list[_Word] = [
-        (int(a), int(b), int(c), int(d), _html.unescape(t).strip())
-        for a, b, c, d, t in _WORD_RE.findall(hocr)
+        (int(box[1]), int(box[2]), int(box[3]), int(box[4]), _html.unescape(t).strip())
+        for attrs, t in _WORD_RE.findall(hocr)
+        if (box := _BBOX_RE.search(attrs))
     ]
     words = [w for w in words if w[4]]
     if not words:

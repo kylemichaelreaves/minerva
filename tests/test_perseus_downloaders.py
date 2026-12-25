@@ -1102,7 +1102,8 @@ class TestSingleFileBibleDownloaders:
             return b"<osis/>"
 
         assert self._run(monkeypatch, modname, tmp_path, fake_fetch) == 0
-        assert seen and seen[0].endswith(url_tail)
+        assert seen
+        assert seen[0].endswith(url_tail)
         assert (tmp_path / filename).read_bytes() == b"<osis/>"
         assert f"GET {seen[0]}" in capsys.readouterr().out
 

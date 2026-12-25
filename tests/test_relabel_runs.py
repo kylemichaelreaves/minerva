@@ -128,12 +128,14 @@ class TestSourceDrift:
     """A configured run that stops matching fails the ingest."""
 
     def test_a_missing_opener_raises(self) -> None:
+        chunks, work = _chunks(), _work((("NOPE", None, "X"),))
         with pytest.raises(ValueError, match=r"Leviathan.*opener 'NOPE'"):
-            apply_relabel_runs(_chunks(), _work((("NOPE", None, "X"),)))
+            apply_relabel_runs(chunks, work)
 
     def test_a_missing_closer_raises(self) -> None:
+        chunks, work = _chunks(), _work((("OF MAN", "NOPE", "X"),))
         with pytest.raises(ValueError, match="closer 'NOPE'"):
-            apply_relabel_runs(_chunks(), _work((("OF MAN", "NOPE", "X"),)))
+            apply_relabel_runs(chunks, work)
 
 
 _LEVIATHAN_FRONT = Path(__file__).parent / "fixtures" / "hobbes_eng" / "leviathan_contents.txt"

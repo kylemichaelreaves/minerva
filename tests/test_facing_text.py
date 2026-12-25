@@ -135,8 +135,9 @@ _SOURCE = "LIBER PRIMUS / BOOK I\n\nI. Quamquam te.\n\nI. My dear son.\n"
 
 class TestFailsLoudly:
     def test_a_chunk_missing_from_the_source_raises(self) -> None:
+        chunks = [_chunk("I. Something else entirely.")]
         with pytest.raises(ValueError, match="not found in the source"):
-            split_facing_text([_chunk("I. Something else entirely.")], _SOURCE, "De Officiis")
+            split_facing_text(chunks, _SOURCE, "De Officiis")
 
     def test_a_chapter_with_no_translation_raises(self) -> None:
         source = _SOURCE + "\nII. Sed cum statuissem.\n"
@@ -147,8 +148,9 @@ class TestFailsLoudly:
             split_facing_text(chunks, source, "De Officiis")
 
     def test_no_book_heading_raises(self) -> None:
+        chunks = [_chunk("I. My dear son.")]
         with pytest.raises(ValueError, match="no facing-text book heading"):
-            split_facing_text([_chunk("I. My dear son.")], "I. My dear son.\n", "De Officiis")
+            split_facing_text(chunks, "I. My dear son.\n", "De Officiis")
 
     def test_the_minimal_source_splits(self) -> None:
         chunks = [_chunk(t) for t in ("I. Quamquam te.", "I. My dear son.")]

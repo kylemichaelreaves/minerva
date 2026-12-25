@@ -47,7 +47,8 @@ def fake_st(monkeypatch):
 
 
 def test_default_model_is_pinned_to_a_commit():
-    assert f"{_NAME}@{_SHA}" == embed.DEFAULT_MODEL
+    default = embed.DEFAULT_MODEL
+    assert default == f"{_NAME}@{_SHA}"
 
 
 def test_embedder_loads_the_pinned_revision(fake_st):
