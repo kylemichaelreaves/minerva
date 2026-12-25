@@ -300,12 +300,18 @@ def _is_label_too_short(label: str) -> bool:
     return n_tokens >= 2 and len(alpha) < 6
 
 
+def _bare_word(word: str) -> str:
+    """``word`` in lower case, without its punctuation."""
+
+    return re.sub(r"[^\w]", "", word).lower()
+
+
 def _is_attribution(label_words: list[str], surnames: set[str]) -> bool:
     """Signal 2 of `_is_title_page_artifact`."""
 
     if not 2 <= len(label_words) <= 5:
         return False
-    return any(re.sub(r"[^\w]", "", w).lower() in surnames for w in label_words)
+    return any(_bare_word(w) in surnames for w in label_words)
 
 
 def _is_author_with_title(
@@ -315,7 +321,7 @@ def _is_author_with_title(
 
     if len(label_words) <= 5:
         return False
-    label_lower_tokens = {re.sub(r"[^\w]", "", w).lower() for w in label_words}
+    label_lower_tokens = {_bare_word(w) for w in label_words}
     if not any(s in label_lower_tokens for s in surnames):
         return False
     title_words = set(re.findall(r"[A-Za-z]{4,}", work.title.lower()))
@@ -358,7 +364,7 @@ def _is_title_page_artifact(label: str, work: CorpusWork) -> bool:
         return True
 
     if len(label_words) == 1:
-        bare = re.sub(r"[^\w]", "", label_words[0]).lower()
+        bare = _bare_word(label_words[0])
         title_tokens = set(re.findall(r"[A-Za-z]+", work.title.lower()))
         if bare in title_tokens:
             return True

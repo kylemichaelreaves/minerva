@@ -146,11 +146,11 @@ _HTML_FILE_SPLITTERS = {
     # footnotes typed 'remark'. See split_kapital_mew.
     "kapital_mew": split_kapital_mew,
 }
+_HTML_SUFFIXES = (".html", ".htm")
 _FILE_SPLITTERS = {
     ".pdf": _PDF_FILE_SPLITTERS,
     ".epub": _EPUB_FILE_SPLITTERS,
-    ".html": _HTML_FILE_SPLITTERS,
-    ".htm": _HTML_FILE_SPLITTERS,
+    **dict.fromkeys(_HTML_SUFFIXES, _HTML_FILE_SPLITTERS),
 }
 
 
@@ -162,7 +162,7 @@ def _structured_chunks(path: Path, work: CorpusWork) -> Iterator[Chunk] | None:
     file_splitter = _FILE_SPLITTERS.get(suffix, {}).get(work.locator)
     if file_splitter is not None:
         return file_splitter(path, work)
-    if suffix in {".html", ".htm"}:
+    if suffix in _HTML_SUFFIXES:
         # zeno.org dumps from `perseus/download_hegel_de.py` carry
         # ZENO_PAGE markers — we use those for clean chapter boundaries
         # rather than guessing headings from extracted plain text.
@@ -226,7 +226,7 @@ def _extract_text(path: Path, work: CorpusWork) -> str | None:
             f"{path.name}: EPUB needs a structured locator (as Hegel PR's "
             f"'pr_structured'); {work.locator!r} has no EPUB splitter"
         )
-    if suffix in {".html", ".htm"}:
+    if suffix in _HTML_SUFFIXES:
         return extract_html(path)
     if suffix == ".txt":
         return _read_plain_text(path, work)
