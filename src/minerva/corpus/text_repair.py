@@ -32,6 +32,12 @@ _CROSSREF_OPENERS_RE = re.compile(
 )
 
 
+def _join_lines(match: re.Match[str]) -> str:
+    """The matched text with every line break, and the space around it, as
+    one space."""
+    return re.sub(r"\s+", lambda run: " " if "\n" in run[0] else run[0], match[0])
+
+
 def _repair_crossref_linebreaks(text: str) -> str:
     """Collapse `connector + newline + §N` onto a single line so the
     §-splitter doesn't mistake the §N for a fresh section head. Run
@@ -39,9 +45,7 @@ def _repair_crossref_linebreaks(text: str) -> str:
     prev = None
     while prev != text:
         prev = text
-        text = _CROSSREF_OPENERS_RE.sub(
-            lambda m: re.sub(r"(?<!\s)[^\S\n]*\n\s*", " ", m.group(0)), text
-        )
+        text = _CROSSREF_OPENERS_RE.sub(_join_lines, text)
     return text
 
 

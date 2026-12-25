@@ -52,9 +52,8 @@ _NOTE_OPEN_RE = re.compile(r"(?:(?<=\.)|(?<=^)|(?<=\s))(\d{1,3})\s*[.·•]\s+(?
 
 #: A bare page number at the very end: whitespace, then a 2-3 digit run that
 #: is not the tail of a longer number (the whitespace before it sees to that).
-#: `(?<!\s)` starts the search at the head of a whitespace run and `++` never
-#: gives the run back, so a long run costs one pass and not one per character.
-_TRAILING_PAGE_RE = re.compile(r"(?<!\s)\s++(\d{2,3})\s*$")
+#: Matched against right-stripped text; the caller strips what precedes it.
+_TRAILING_PAGE_RE = re.compile(r"\s\d{2,3}$")
 
 
 #: A page number (or two — recto/verso running heads sometimes carry both)
@@ -150,4 +149,4 @@ def split_trailing_notes(text: str) -> tuple[str, str | None]:
 def strip_trailing_page_number(text: str) -> str:
     """Remove a bare page number at the end of *text*."""
 
-    return _TRAILING_PAGE_RE.sub("", text).rstrip()
+    return _TRAILING_PAGE_RE.sub("", text.rstrip()).rstrip()

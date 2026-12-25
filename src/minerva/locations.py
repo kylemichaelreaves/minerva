@@ -354,7 +354,7 @@ _BCV_SECTION_RE = re.compile(r"^\s*([1-4]?[A-Za-z]+)\s+(\d+)\s*:\s*(\d+)([a-z]?)
 # parser tolerates both forms so the same regex works for chunk
 # metadata strings and inline rule matches.
 _SURAH_AYAH_SECTION_RE = re.compile(
-    r"^\s*(?:Q|Quran|Surah)?\s*+(\d+)\s*:\s*(\d+)([a-z]?)\s*$",
+    r"^\s*(?:(?:Q|Quran|Surah)\s*)?(\d+)\s*:\s*(\d+)([a-z]?)\s*$",
     re.IGNORECASE,
 )
 
