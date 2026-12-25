@@ -39,6 +39,42 @@ export function useWordLookup(props: WordLookupProps): WordLookupApi {
   let wordInfoController: AbortController | undefined;
   let samplesController: AbortController | undefined;
 
+  /** Highlight `lemma` in the text on screen. Shares the click's
+   *  controller with the lookup that found the lemma. */
+  async function highlightLemma(lemma: string, controller: AbortController): Promise<void> {
+    // The visible window must match exactly the range loaded in the
+    // reader stage.
+    const r = props.range();
+    if (!r || !lemma || controller.signal.aborted) return;
+    try {
+      const hls = await fetchLemmaHighlights(
+        r.work_id,
+        {
+          lang: r.lang,
+          from: r.offset,
+          limit: r.limit,
+          lemma,
+        },
+        controller.signal,
+      );
+      // If the controller was aborted between the await
+      // resolving and this assignment, the next click already
+      // cleared lemmaHighlights — overwriting it with a stale
+      // result is the only failure mode. Cheap to ignore.
+      // The narrowing from the pre-await `!aborted` guard makes
+      // the linter think this re-check is always truthy; it
+      // can't see that the signal flips externally mid-await.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (wordInfoController === controller && !controller.signal.aborted) {
+        setLemmaHighlights(hls);
+      }
+    } catch {
+      // Aborted by a later click, or failed. Highlight is best-effort:
+      // a failure here just leaves the in-text highlight off. The rail
+      // still has the primary word-info content.
+    }
+  }
+
   function onWordClick(
     word: string,
     chunkId: string,
@@ -67,39 +103,8 @@ export function useWordLookup(props: WordLookupProps): WordLookupApi {
         }
         // Kick off the in-text highlight fetch once we know the
         // lemma. Same controller so a fast subsequent click cancels
-        // both fetches together. The visible window must match
-        // exactly the range loaded in the reader stage.
-        const r = props.range();
-        if (r && info.lemma && !controller.signal.aborted) {
-          try {
-            const hls = await fetchLemmaHighlights(
-              r.work_id,
-              {
-                lang: r.lang,
-                from: r.offset,
-                limit: r.limit,
-                lemma: info.lemma,
-              },
-              controller.signal,
-            );
-            // If the controller was aborted between the await
-            // resolving and this assignment, the next click already
-            // cleared lemmaHighlights — overwriting it with a stale
-            // result is the only failure mode. Cheap to ignore.
-            // The narrowing from the pre-await `!aborted` guard makes
-            // the linter think this re-check is always truthy; it
-            // can't see that the signal flips externally mid-await.
-            // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-            if (wordInfoController === controller && !controller.signal.aborted) {
-              setLemmaHighlights(hls);
-            }
-          } catch (err) {
-            if (isAbortError(err)) return;
-            // Highlight is best-effort: a failure here just leaves
-            // the in-text highlight off. The rail still has the
-            // primary word-info content.
-          }
-        }
+        // both fetches together.
+        await highlightLemma(info.lemma, controller);
       } catch (err) {
         if (isAbortError(err)) return;
         const message = errorMessage(err);

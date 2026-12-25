@@ -55,6 +55,18 @@ describe("romanize (Arabic)", () => {
     expect(romanize("مَكَّة")).toBe("makkah");
   });
 
+  it("reads alef, waw and ya as lengthening only after their own short vowel", () => {
+    expect(romanize("نُور")).toBe("nur");
+    expect(romanize("دِين")).toBe("din");
+    // After any other vowel, waw and ya are consonants.
+    expect(romanize("يَوْم")).toBe("yawm");
+    expect(romanize("بَيْت")).toBe("bayt");
+  });
+
+  it("reads a vowel mark that has no letter before it", () => {
+    expect(romanize("\u064Eب")).toBe("ab");
+  });
+
   it("passes empty / non-Arabic input through unchanged", () => {
     expect(romanize("")).toBe("");
     expect(romanize("123")).toBe("123");

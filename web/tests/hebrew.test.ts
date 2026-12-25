@@ -59,6 +59,15 @@ describe("romanize (Hebrew)", () => {
     expect(romanize("עַם")).toBe("am");
   });
 
+  it("sounds a yod after a ḥiriq only when it has a vowel of its own", () => {
+    // דִּין — the yod only lengthens the "i".
+    expect(romanize("דִּין")).toBe("din");
+    // צִיּוֹן — a dagesh alone is no vowel, so this yod is silent too.
+    expect(romanize("צִיּוֹן")).toBe("tsion");
+    // נִיַר — with a pataḥ it is a consonant.
+    expect(romanize("נִיַר")).toBe("niyar");
+  });
+
   it("passes empty / non-Hebrew input through unchanged", () => {
     expect(romanize("")).toBe("");
     expect(romanize("123")).toBe("123");

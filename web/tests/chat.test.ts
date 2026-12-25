@@ -273,6 +273,59 @@ describe("chatStream()", () => {
     expect(doneTurnOf(done).paragraphs).toEqual([]);
   });
 
+  const metaSse = 'event: meta\ndata: {"citations":[]}\n\n';
+
+  async function errorsFrom(response: Response): Promise<string[]> {
+    fetchMock.mockResolvedValueOnce(response);
+    const onError = vi.fn<ChatStreamHandlers["onError"]>();
+    await chatStream({ query: "q" }, { ...noopHandlers, onError });
+    return onError.mock.calls.flat();
+  }
+
+  it("passes on an error event, and stops reading there", async () => {
+    expect(await errorsFrom(sseResponse(['event: error\ndata: {"error":"no"}\n\n']))).toEqual([
+      "no",
+    ]);
+    expect(await errorsFrom(sseResponse(["event: error\ndata: {}\n\n" + doneSse]))).toEqual([
+      "Unknown error",
+    ]);
+  });
+
+  it("reports an event whose data is not JSON", async () => {
+    expect(await errorsFrom(sseResponse(["event: delta\ndata: {oops\n\n", doneSse]))).toEqual([
+      "Server returned invalid SSE JSON.",
+    ]);
+  });
+
+  it("reports a stream that closes with no done event", async () => {
+    expect(await errorsFrom(sseResponse([]))).toEqual(["Stream ended before any data arrived."]);
+    expect(await errorsFrom(sseResponse([metaSse, "event: ping\ndata: {}\n\n"]))).toEqual([
+      "Stream ended early — the answer was cut off.",
+    ]);
+  });
+
+  it("reports a response that has no body", async () => {
+    expect(await errorsFrom({ ok: true, body: null } as unknown as Response)).toEqual([
+      "Server returned an empty streaming body.",
+    ]);
+  });
+
+  it("reports a connection lost mid-stream, but rethrows an abort", async () => {
+    const failing = (err: unknown) =>
+      ({
+        ok: true,
+        body: new ReadableStream({
+          pull(controller) {
+            controller.error(err);
+          },
+        }),
+      }) as unknown as Response;
+    expect(await errorsFrom(failing(new Error("reset")))).toEqual(["Unexpected error: reset"]);
+    await expect(
+      errorsFrom(failing(new DOMException("aborted", "AbortError"))),
+    ).rejects.toMatchObject({ name: "AbortError" });
+  });
+
   it("reports network failures without the dev-only ':8000' copy", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("Failed to fetch"));
     const error = vi.fn();
