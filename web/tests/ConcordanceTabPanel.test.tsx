@@ -64,7 +64,7 @@ describe("<ConcordanceTabPanel />", () => {
     fetchMock.mockResolvedValueOnce(okResponse(INDEX));
     const { container } = renderPanel();
     await waitFor(() => {
-      expect(container.querySelectorAll(".rail-concord-row").length).toBe(2);
+      expect(container.querySelectorAll(".rail-concord-row")).toHaveLength(2);
     });
     expect(container.textContent).toMatch(/λόγος/);
     expect(container.querySelector(".rail-concord-loading")).toBeNull();
@@ -109,7 +109,7 @@ describe("<ConcordanceTabPanel />", () => {
       // The "No content lemmas in this work" line is for a work that
       // genuinely has none. A failed fetch is not that, and must not claim it.
       const { container } = await renderFailed();
-      expect(container.querySelectorAll(".rail-concord-row").length).toBe(0);
+      expect(container.querySelectorAll(".rail-concord-row")).toHaveLength(0);
       expect(container.textContent).not.toMatch(/No content lemmas/);
     });
 
@@ -132,6 +132,6 @@ describe("<ConcordanceTabPanel />", () => {
     await waitFor(() => {
       expect(container.textContent).toMatch(/No content lemmas in this work/);
     });
-    expect(container.querySelectorAll(".rail-concord-row").length).toBe(0);
+    expect(container.querySelectorAll(".rail-concord-row")).toHaveLength(0);
   });
 });

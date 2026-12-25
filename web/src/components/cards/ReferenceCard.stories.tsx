@@ -16,7 +16,8 @@
 
 import type { Component } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
-import ReferenceCard, { type Reference } from "~/components/cards/ReferenceCard";
+import ReferenceCard from "~/components/cards/ReferenceCard";
+import type { Reference } from "~/utils/types";
 import { withReaderSurface, withTheme } from "../../../.storybook/decorators";
 
 // ─── mock references ─────────────────────────────────────────────

@@ -85,7 +85,7 @@ describe("<Select />", () => {
     const { container, onChange, listbox, trigger } = harness(undefined);
     fireEvent.click(trigger());
     const opts = container.querySelectorAll(".minerva-select__option");
-    expect(opts.length).toBe(3);
+    expect(opts).toHaveLength(3);
     fireEvent.pointerDown(must(opts[1])); // Beta
     expect(onChange).toHaveBeenCalledWith("b");
     // Panel closes after commit.
@@ -311,7 +311,7 @@ describe("<Select />", () => {
     expect(must(filter()).getAttribute("role")).toBe("combobox");
     expect(trigger().getAttribute("role")).toBeNull();
     fireEvent.click(trigger());
-    expect(container.querySelectorAll('[role="combobox"]').length).toBe(1);
+    expect(container.querySelectorAll('[role="combobox"]')).toHaveLength(1);
   });
 
   it("puts aria-activedescendant on the input as the highlight moves", () => {
@@ -526,7 +526,7 @@ describe("<Select />", () => {
     fireEvent.keyDown(must(filter()), { key: "Escape" });
     fireEvent.click(trigger());
     expect(must(filter()).value).toBe("");
-    expect(optionLabels().length).toBe(3);
+    expect(optionLabels()).toHaveLength(3);
   });
 
   it("Tab from the input closes the panel", () => {

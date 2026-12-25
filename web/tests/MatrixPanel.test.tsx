@@ -47,15 +47,15 @@ describe("<MatrixPanel />", () => {
   it("omits authors who neither cite nor are cited", () => {
     const { container } = setup();
     expect(container.textContent).not.toContain("Boulainvill");
-    expect(screen.getAllByText("Augustine").length).toBe(2); // row + column
-    expect(screen.getAllByText("Aquinas").length).toBe(1); // cites, never cited
-    expect(screen.getAllByText("Plato").length).toBe(1); // cited, never cites
+    expect(screen.getAllByText("Augustine")).toHaveLength(2); // row + column
+    expect(screen.getAllByText("Aquinas")).toHaveLength(1); // cites, never cited
+    expect(screen.getAllByText("Plato")).toHaveLength(1); // cited, never cites
   });
 
   it("divides each axis between corpus bands", () => {
     const { container } = setup();
     // Rows: med only → no divider. Cols: class | scrip | med → two.
-    expect(container.querySelectorAll(".net-matrix-bands line").length).toBe(2);
+    expect(container.querySelectorAll(".net-matrix-bands line")).toHaveLength(2);
     expect(container.textContent).toContain("SCRIPTURE");
     expect(container.textContent).toContain("MEDIEVAL");
   });

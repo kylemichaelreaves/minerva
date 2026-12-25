@@ -212,7 +212,7 @@ describeOrSkip("e2e: minerva serve --llm none", () => {
     expect(r.ok).toBe(true);
     const json = (await r.json()) as { id: string; messages: { role: string }[] };
     expect(json.id).toBe(conversation_id);
-    expect(json.messages.length).toBe(2);
+    expect(json.messages).toHaveLength(2);
     expect(must(json.messages[0]).role).toBe("user");
     expect(must(json.messages[1]).role).toBe("assistant");
   }, 30_000);

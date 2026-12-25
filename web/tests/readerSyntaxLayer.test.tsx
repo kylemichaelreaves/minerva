@@ -132,7 +132,7 @@ describe("the syntax overlay as a layer over the Reader", () => {
     window.history.replaceState(null, "", READER_HASH);
     render(() => <App />);
     await waitFor(() => {
-      expect(document.querySelectorAll(".line").length).toBe(2);
+      expect(document.querySelectorAll(".line")).toHaveLength(2);
     });
   }
 

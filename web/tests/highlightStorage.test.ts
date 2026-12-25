@@ -90,7 +90,7 @@ describe("highlightStorage", () => {
     ];
     localStorage.setItem("minerva:highlights:Republic", JSON.stringify(mixed));
     const loaded = loadHighlights("Republic");
-    expect(loaded.length).toBe(2);
+    expect(loaded).toHaveLength(2);
     expect(must(loaded[0]).chunkId).toBe("rep-509d");
     expect(must(loaded[1]).chunkId).toBe("rep-510a");
   });

@@ -170,7 +170,7 @@ describe("<ReferenceCard />", () => {
       />
     ));
     const links = container.querySelectorAll(".refcard-ext-links a");
-    expect(links.length).toBe(1);
+    expect(links).toHaveLength(1);
     expect(must(links[0]).textContent.trim()).toBe("Custom Source");
     expect(must(links[0]).getAttribute("href")).toBe("https://example.org");
   });

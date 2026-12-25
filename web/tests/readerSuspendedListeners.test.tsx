@@ -135,7 +135,7 @@ describe("a suspended Reader stops answering global events", () => {
     window.history.replaceState(null, "", READER_TERM_HASH);
     render(() => <App />);
     await waitFor(() => {
-      expect(document.querySelectorAll(".line").length).toBe(2);
+      expect(document.querySelectorAll(".line")).toHaveLength(2);
     });
     await waitFor(() => {
       expect(document.querySelector(".termcard")).not.toBeNull();

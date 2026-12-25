@@ -44,7 +44,7 @@ describe("<LbRow /> sparkline", () => {
     const { container } = renderRow(makeRow());
     const bars = container.querySelectorAll(".spark .bar");
 
-    expect(bars.length).toBe(3);
+    expect(bars).toHaveLength(3);
     // 400 is the row max → 100%; 200 → 50%; 82 → 20.5%.
     expect((bars[0] as HTMLElement).style.height).toBe("100%");
     expect((bars[1] as HTMLElement).style.height).toBe("50%");
@@ -63,14 +63,14 @@ describe("<LbRow /> sparkline", () => {
     );
 
     expect(container.querySelector(".spark")).not.toBeNull();
-    expect(container.querySelectorAll(".spark .bar").length).toBe(0);
+    expect(container.querySelectorAll(".spark .bar")).toHaveLength(0);
   });
 
   it("draws no bar when there is no per-work breakdown at all", () => {
     const { container } = renderRow(makeRow({ distinct_works: 0, per_work: [] }));
 
     expect(container.querySelector(".spark")).not.toBeNull();
-    expect(container.querySelectorAll(".spark .bar").length).toBe(0);
+    expect(container.querySelectorAll(".spark .bar")).toHaveLength(0);
   });
 
   it("keeps the count whether or not the sparkline is drawn", () => {

@@ -138,12 +138,10 @@ export function TimeSeriesChart(props: {
       <Show when={props.points.length > 0} fallback={<div class="mchart-empty">No data</div>}>
         <div class="mchart-legend">
           <span class="mchart-legend-item">
-            <span class="mchart-swatch" data-series="p50" />
-            p50
+            <span class="mchart-swatch" data-series="p50" /> p50
           </span>
           <span class="mchart-legend-item">
-            <span class="mchart-swatch" data-series="p95" />
-            p95
+            <span class="mchart-swatch" data-series="p95" /> p95
           </span>
         </div>
         <div class="mchart-svg-wrap">

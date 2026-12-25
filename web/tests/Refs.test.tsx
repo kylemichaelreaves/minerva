@@ -110,7 +110,7 @@ describe("<Refs />", () => {
     const props = defaultProps();
     const { container } = renderRefs(props);
     await waitFor(() => {
-      expect(container.querySelectorAll(".ref-row").length).toBe(2);
+      expect(container.querySelectorAll(".ref-row")).toHaveLength(2);
     });
     // Summary shows total count.
     expect(container.querySelector(".refs-meta")?.textContent).toContain("2 references");
@@ -199,7 +199,7 @@ describe("<Refs />", () => {
     await waitFor(() => {
       expect(container.querySelector(".refs-error")).not.toBeNull();
     });
-    expect(container.querySelectorAll(".ref-row").length).toBe(0);
+    expect(container.querySelectorAll(".ref-row")).toHaveLength(0);
   });
 
   it("renders 'Review queue →' affordance when onOpenReview is wired", async () => {

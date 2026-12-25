@@ -90,10 +90,8 @@ src/utils/types.ts
 src/utils/util.ts
 tests/apiClient.test.ts
 tests/blankComments.test.ts
-tests/HeatmapPanel.test.tsx
 tests/helpers/testRouting.ts
 tests/LemmaIdentityCard.test.tsx
-tests/MobileTopBar.test.tsx
 tests/readerUtils.test.ts
 tests/refsAuthorOptions.test.ts
 tests/routing-concordance.test.ts

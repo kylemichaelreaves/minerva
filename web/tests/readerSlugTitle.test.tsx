@@ -145,7 +145,7 @@ describe("a one-segment reader URL", () => {
     await waitFor(() => expect(window.location.hash).toBe("#/r/plato/republic?lang=grc&focus=r-1"));
     // `replace`, not `push`: the back button must not step through the
     // one-segment form.
-    expect(window.history.length).toBe(historyLength);
+    expect(window.history).toHaveLength(historyLength);
 
     const line = document.querySelector(".line");
     expect(line).not.toBeNull();

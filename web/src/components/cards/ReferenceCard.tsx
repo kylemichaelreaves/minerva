@@ -44,12 +44,7 @@ import {
   isGreekQuote,
   type ExternalLink,
 } from "~/utils/referenceCardUtils";
-import type {
-  Reference,
-  ReferenceTarget,
-  ReferenceType,
-} from "~/utils/types";
-export type { Reference, ReferenceTarget, ReferenceType, ExternalLink };
+import type { Reference, ReferenceTarget } from "~/utils/types";
 
 export interface ReferenceCardProps {
   reference: Reference;
