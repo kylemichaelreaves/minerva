@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 
+import pytest
 from conftest import make_chunk
 
 from minerva import store
@@ -80,7 +81,7 @@ def test_streaming_cursor_survives_commit_boundaries(tmp_path: Path):
     with (
         patch.object(lemmatize_mod, "_COMMIT_BATCH", 3),
         patch.object(lemmatize_mod, "Lemmatizer", _StubLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         rc = lemmatize_mod.cmd_terms_lemmatize(args)
     assert rc == 0
@@ -96,7 +97,7 @@ def test_streaming_cursor_survives_commit_boundaries(tmp_path: Path):
     assert [r[0] for r in rows] == [f"c{i:02d}" for i in range(10)]
 
 
-def test_streaming_skips_already_lemmatized_chunks(tmp_path: Path):
+def test_streaming_skips_already_lemmatized_chunks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db = tmp_path / "incremental.sqlite"
     jsonl = tmp_path / "seed.jsonl"
     chunks = [
@@ -135,10 +136,10 @@ def test_streaming_skips_already_lemmatized_chunks(tmp_path: Path):
         batch_size=4,
         n_process=1,
     )
-    _StubLemmatizer.seen = []
+    monkeypatch.setattr(_StubLemmatizer, "seen", [])
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _StubLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         rc = lemmatize_mod.cmd_terms_lemmatize(args)
     assert rc == 0

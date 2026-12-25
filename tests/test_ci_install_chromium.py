@@ -85,7 +85,8 @@ def test_the_apt_attempt_is_bounded_in_minutes(tmp_path: Path, apt_works: bool):
     # Healthy: ~8s (cache hit). The outage cost ~10 minutes of apt timeouts.
     _, calls, _ = _run_step(tmp_path, apt_works=apt_works)
     bounds = [int(c.split()[1]) for c in calls if c.startswith("timeout")]
-    assert bounds and all(60 <= b <= 300 for b in bounds)
+    assert bounds
+    assert all(60 <= b <= 300 for b in bounds)
 
 
 def test_the_step_cannot_hang_the_job():

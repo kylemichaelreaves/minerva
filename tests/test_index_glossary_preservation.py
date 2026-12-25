@@ -109,7 +109,8 @@ def _plant_glossary(db: Path) -> dict[str, int]:
         "SELECT t.id FROM translations t JOIN works w ON w.id = t.work_id "
         "WHERE w.author = 'Aristotle' AND t.translator_name = 'Edghill'"
     ).fetchone()
-    assert ed is not None and tr is not None
+    assert ed is not None
+    assert tr is not None
 
     term_id = conn.execute(
         "INSERT INTO terms (source_form, source_language, transliteration, lemma, "
@@ -308,7 +309,8 @@ def test_occurrences_whose_chunk_text_changed_are_dropped_loudly(tmp_path: Path,
     _run_index(db, jsonl2, reset=True)
 
     err = capsys.readouterr().err
-    assert "term_occurrences" in err and "chunks whose text changed" in err
+    assert "term_occurrences" in err
+    assert "chunks whose text changed" in err
 
     conn = store.open_db(db)
     counts = _counts(conn)

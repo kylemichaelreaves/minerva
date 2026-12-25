@@ -19,7 +19,8 @@ def test_open_db_applies_pending_migrations(tmp_path: Path):
     not blank."""
     conn = _open_fresh(tmp_path)
     version = migrations.current_version(conn)
-    assert version is not None and version >= 1
+    assert version is not None
+    assert version >= 1
 
 
 def test_open_db_creates_term_glossary_tables(tmp_path: Path):

@@ -144,14 +144,16 @@ def test_validate_base_url_default_anthropic_host_is_fine():
 
 
 def test_validate_base_url_refuses_unknown_host_for_openai():
+    ns = _ns(llm="openai", llm_base_url="https://attacker.example/v1")
     with pytest.raises(SystemExit) as info:
-        _validate_base_url(_ns(llm="openai", llm_base_url="https://attacker.example/v1"))
+        _validate_base_url(ns)
     assert info.value.code == 2
 
 
 def test_validate_base_url_refuses_unknown_host_for_anthropic():
+    ns = _ns(llm="anthropic", llm_base_url="https://attacker.example/v1")
     with pytest.raises(SystemExit) as info:
-        _validate_base_url(_ns(llm="anthropic", llm_base_url="https://attacker.example/v1"))
+        _validate_base_url(ns)
     assert info.value.code == 2
 
 
@@ -283,7 +285,8 @@ def test_refs_build_limit_with_a_verify_strategy_exits_2(tmp_path, capsys, strat
     )
     assert cmd_refs_build(args) == 2
     err = capsys.readouterr().err
-    assert "--limit" in err and "--max-rows" in err
+    assert "--limit" in err
+    assert "--max-rows" in err
     assert not db.exists()
 
 
@@ -355,5 +358,6 @@ def test_refs_build_source_method_where_it_selects_nothing_exits_2(tmp_path, cap
     )
     assert cmd_refs_build(args) == 2
     err = capsys.readouterr().err
-    assert "--source-method" in err and named in err
+    assert "--source-method" in err
+    assert named in err
     assert not db.exists()

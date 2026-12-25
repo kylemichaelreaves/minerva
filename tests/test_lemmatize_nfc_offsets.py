@@ -29,6 +29,7 @@ from types import SimpleNamespace
 from typing import ClassVar
 from unittest.mock import patch
 
+import pytest
 from conftest import make_chunk
 from test_lemmatize_source_offsets import _fake_doc
 
@@ -265,7 +266,9 @@ class _RecordingLemmatizer:
         return self._real.batch_pipe(items, **kwargs)
 
 
-def test_the_cli_hands_the_lemmatizer_the_stored_text(tmp_path: Path):
+def test_the_cli_hands_the_lemmatizer_the_stored_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     db = tmp_path / "nfc.sqlite"
     jsonl = tmp_path / "seed.jsonl"
     jsonl.write_text(json.dumps(make_chunk(chunk_id="g1", lang="grc", text=DECOMPOSED)))
@@ -281,10 +284,10 @@ def test_the_cli_hands_the_lemmatizer_the_stored_text(tmp_path: Path):
         batch_size=4,
         n_process=1,
     )
-    _RecordingLemmatizer.instances = []
+    monkeypatch.setattr(_RecordingLemmatizer, "instances", [])
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _RecordingLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda lang: True),
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         assert lemmatize_mod.cmd_terms_lemmatize(args) == 0
 

@@ -127,9 +127,8 @@ def test_llm_call_covers_the_streamed_body(monkeypatch, make_backend, stream, pa
 
     # Without this the fixture could yield nothing and the span assertion
     # below would still pass — it would be timing a stream that never was.
-    assert tokens == ["a", "b", "c"][: len(tokens)] and tokens, (
-        f"fixture produced no tokens: {tokens}"
-    )
+    assert tokens == ["a", "b", "c"][: len(tokens)], f"fixture produced no tokens: {tokens}"
+    assert tokens, f"fixture produced no tokens: {tokens}"
     ms = _llm_call_ms(span)
     expected = (HEADER_TICK + BODY_TICK) * 1000.0
     assert ms == pytest.approx(expected), (
@@ -165,8 +164,9 @@ def test_an_interrupted_stream_is_still_timed(monkeypatch, make_backend, stream,
     )
     rec = Recorder(None, now=lambda: 0.0, clock=clock)
 
+    parts = make_backend().stream_complete([Message("user", "q")])
     with rec.record("chat", "POST") as span, pytest.raises(LLMError, match="stream interrupted"):
-        list(make_backend().stream_complete([Message("user", "q")]))
+        list(parts)
 
     assert _llm_call_ms(span) == pytest.approx((HEADER_TICK + BODY_TICK) * 1000.0)
 

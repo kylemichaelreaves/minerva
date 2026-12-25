@@ -50,7 +50,8 @@ def test_build_retrieval_query_strips_directive_and_keeps_history():
         "Answer in English what is Geist", ["earlier turn about Kant"]
     )
     assert "English" not in out
-    assert "Geist" in out and "Kant" in out
+    assert "Geist" in out
+    assert "Kant" in out
 
 
 # ---------- system prompt ----------

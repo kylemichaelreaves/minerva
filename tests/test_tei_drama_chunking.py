@@ -101,8 +101,10 @@ def test_an_oversized_leaf_splits_at_speech_boundaries(tmp_path: Path) -> None:
         len(c.text) for c in chunks
     ]
     # Every line stays addressable: the ranges tile the leaf without gaps.
-    assert chunks[0].section is not None and chunks[0].section.startswith("episode 1-")
-    assert chunks[-1].section is not None and chunks[-1].section.endswith("-36")
+    assert chunks[0].section is not None
+    assert chunks[0].section.startswith("episode 1-")
+    assert chunks[-1].section is not None
+    assert chunks[-1].section.endswith("-36")
 
 
 def test_split_chunks_carry_their_own_speaker(tmp_path: Path) -> None:

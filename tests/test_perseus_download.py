@@ -129,7 +129,8 @@ def test_fetch_parallel_returns_exceptions_not_raises(monkeypatch, download_mod)
         ["http://a/good", "http://a/bad", "http://a/also-good"],
         jobs=2,
     )
-    assert isinstance(results[0][1], str) and results[0][1] == "ok-http://a/good"
+    assert isinstance(results[0][1], str)
+    assert results[0][1] == "ok-http://a/good"
     assert isinstance(results[1][1], RuntimeError)
     assert isinstance(results[2][1], str)
 

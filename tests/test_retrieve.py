@@ -360,7 +360,9 @@ def test_search_readmits_apparatus_with_attribution(tmp_path: Path):
     # But its citation attributes it to the translator + "editorial note",
     # never to Plato.
     loc = retrieve.format_locator(by_id["note1"].meta)
-    assert "editorial note" in loc and "Shorey" in loc and "Plato," not in loc
+    assert "editorial note" in loc
+    assert "Shorey" in loc
+    assert "Plato," not in loc
     # A note that names its own author is credited to them, from the ingest
     # file through to the citation (#1077).
     hits = retrieve.search(conn, "rearranged lines numbered", top_k=5, lang="eng", corpus="plato")

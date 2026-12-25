@@ -30,7 +30,8 @@ def test_execute_is_attributed_to_the_active_request(conn):
         conn.execute("INSERT INTO t VALUES (1, 'x')")
         conn.execute("SELECT * FROM t").fetchall()
     assert span.sqlite_queries == 2
-    assert span.sqlite_ms is not None and span.sqlite_ms > 0
+    assert span.sqlite_ms is not None
+    assert span.sqlite_ms > 0
 
 
 def test_executemany_is_attributed_too(conn):

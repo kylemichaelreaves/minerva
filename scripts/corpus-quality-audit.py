@@ -515,37 +515,33 @@ def render_report(
             n = sigs.get(s, (0, []))[0]
             cells.append(_fmt(n))
         out.append("| " + " | ".join(cells) + " |")
-    out.extend(("", "## Triage\n"))
-    out.append(
-        "Some signals fire on legitimate content — `long_s_misread` "
-        "over-fires on English texts (real words like *affirmation*, "
-        "*different*, *effective* hit the pattern), `tiny_chunk` "
-        "includes structural front-matter (author names, section "
-        "numbers like ``Vorwort``, ``1``). Use this section to "
-        "prioritise verified-actionable findings; the per-author "
-        "samples below let you spot-check before committing to a "
-        "cleanup pass.\n"
+    out.extend(
+        (
+            "",
+            "## Triage\n",
+            (
+                "Some signals fire on legitimate content — `long_s_misread` "
+                "over-fires on English texts (real words like *affirmation*, "
+                "*different*, *effective* hit the pattern), `tiny_chunk` "
+                "includes structural front-matter (author names, section "
+                "numbers like ``Vorwort``, ``1``). Use this section to "
+                "prioritise verified-actionable findings; the per-author "
+                "samples below let you spot-check before committing to a "
+                "cleanup pass.\n"
+            ),
+            "**High-confidence flags worth investigating first:**\n",
+            "- `duplicate_text` with high counts → almost always real (re-ingest residue or Gutenberg/site-chrome bleed)",
+            "- `caret_artifact` → real OCR debris (column-edge ^ characters)",
+            "- `glyph_soup` (after Hebrew/Arabic skip) → real EPUB image-glyph leakage",
+            "- `mostly_digits` → real page-number leakage",
+            "- `long_s_codepoint` → real (literal ``ſ`` should be 0)\n",
+            "**Noisier signals — verify samples before acting:**\n",
+            "- `long_s_misread` on **eng** → mostly false positives on real `-ation`/`-ative`/`-iff-` words. Trustworthy on **fra** / **deu**.",
+            "- `tiny_chunk` → mix of real noise and legitimate short chunks (author/section names, numbered headings).",
+            "- `run_on_token` → catches real PDF-extraction issues but also legitimate long compound words (German *Bundesverfassungsgerichtsentscheidung*).\n",
+            "## Worst-offender samples per (author, signal)\n",
+        )
     )
-    out.append("**High-confidence flags worth investigating first:**\n")
-    out.append(
-        "- `duplicate_text` with high counts → almost always real (re-ingest residue or Gutenberg/site-chrome bleed)"
-    )
-    out.append("- `caret_artifact` → real OCR debris (column-edge ^ characters)")
-    out.append("- `glyph_soup` (after Hebrew/Arabic skip) → real EPUB image-glyph leakage")
-    out.append("- `mostly_digits` → real page-number leakage")
-    out.append("- `long_s_codepoint` → real (literal ``ſ`` should be 0)\n")
-    out.append("**Noisier signals — verify samples before acting:**\n")
-    out.append(
-        "- `long_s_misread` on **eng** → mostly false positives on real `-ation`/`-ative`/`-iff-` words. Trustworthy on **fra** / **deu**."
-    )
-    out.append(
-        "- `tiny_chunk` → mix of real noise and legitimate short chunks (author/section names, numbered headings)."
-    )
-    out.append(
-        "- `run_on_token` → catches real PDF-extraction issues but also legitimate long compound words (German *Bundesverfassungsgerichtsentscheidung*).\n"
-    )
-
-    out.append("## Worst-offender samples per (author, signal)\n")
     for au, sigs in ranked[:top_authors]:
         out.append(f"### {au}\n")
         # Sort signals by count desc.

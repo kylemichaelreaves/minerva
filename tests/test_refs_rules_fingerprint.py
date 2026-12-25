@@ -71,7 +71,8 @@ def test_fingerprint_of_empty_rule_set_is_well_formed() -> None:
     make those markers look permanently valid."""
 
     empty = fingerprint_rules(())
-    assert len(empty) == 64 and set(empty) <= set("0123456789abcdef")
+    assert len(empty) == 64
+    assert set(empty) <= set("0123456789abcdef")
 
 
 @pytest.mark.parametrize(
@@ -270,7 +271,9 @@ class _PlainClassRule:
         return ()
 
 
-def test_non_dataclass_rule_fingerprints_from_its_class_attributes() -> None:
+def test_non_dataclass_rule_fingerprints_from_its_class_attributes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """A rule that is not a dataclass must not crash the digest, and its
     configuration must still reach it — as class attributes, which is
     where a plain-class rule keeps everything."""
@@ -278,12 +281,8 @@ def test_non_dataclass_rule_fingerprints_from_its_class_attributes() -> None:
     before = fingerprint_rules((_PlainClassRule(),))
     assert before != fingerprint_rules(())
 
-    original = _PlainClassRule.forms
-    try:
-        _PlainClassRule.forms = ("Sokrates", "Sokratem")
-        assert fingerprint_rules((_PlainClassRule(),)) != before
-    finally:
-        _PlainClassRule.forms = original
+    monkeypatch.setattr(_PlainClassRule, "forms", ("Sokrates", "Sokratem"))
+    assert fingerprint_rules((_PlainClassRule(),)) != before
 
 
 def test_rule_with_no_fields_still_fingerprints() -> None:
@@ -516,7 +515,8 @@ def test_real_author_fingerprints_are_stable_and_distinct() -> None:
     refs_rules._reset_rules_caches()
     aquinas = rules_fingerprint("Aquinas")
     gobineau = rules_fingerprint("Gobineau")
-    assert aquinas and gobineau
+    assert aquinas
+    assert gobineau
     assert aquinas != gobineau
 
     refs_rules._reset_rules_caches()

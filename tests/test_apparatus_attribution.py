@@ -161,7 +161,8 @@ class TestAttributeChunk:
 
     def test_every_override_names_a_person_not_a_host_author(self) -> None:
         for source_file, name in ATTRIBUTION_OVERRIDES.items():
-            assert name.strip() == name and name, source_file
+            assert name.strip() == name, source_file
+            assert name, source_file
             assert name not in {"Hobbes", "Thomas Hobbes", "Cicero", "Epictetus"}, source_file
 
     def test_every_apparatus_type_is_handled(self) -> None:

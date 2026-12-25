@@ -105,7 +105,8 @@ class TestDedupFollowsTheEmission:
 
         other = refs_rules.insert_candidate(populated_db, _cand(reference_type="disputes"))
 
-        assert other is not None and other != rid
+        assert other is not None
+        assert other != rid
 
     def test_a_row_with_no_recorded_emission_matches_on_its_live_columns(
         self, populated_db: sqlite3.Connection

@@ -87,12 +87,13 @@ def test_principes_slice_follows_the_headings_not_the_line_numbers(prefix_lines)
 
 
 def test_principes_slice_raises_when_an_anchor_is_missing():
+    descartes = _descartes()
     raw = _principes_ocr(3).replace("TABLE    DES    PRINCIPES", "INDEX")
     with pytest.raises(RuntimeError, match="TABLE DES PRINCIPES"):
-        _descartes()._slice_parts(raw)
+        descartes._slice_parts(raw)
     raw = _principes_ocr(3).replace("SECONDE  PARTIE", "SECUNDA PARS")
     with pytest.raises(RuntimeError, match="SECONDE PARTIE"):
-        _descartes()._slice_parts(raw)
+        descartes._slice_parts(raw)
 
 
 def test_principes_extract_runs_end_to_end(monkeypatch):
@@ -120,7 +121,8 @@ def test_principes_extract_runs_end_to_end(monkeypatch):
     out = mod._extract(raw)
     assert "SECONDE PARTIE." in out
     assert "la  disposition  de  la  consistance" in out
-    assert "OEUVRES" not in out and "104" not in out
+    assert "OEUVRES" not in out
+    assert "104" not in out
     assert "2  3  4,  &  6  7  8," in out
 
 
@@ -149,6 +151,8 @@ def test_boulainvilliers_cut_accepts_the_ocr_it_was_written_against(name):
 
 @pytest.mark.parametrize("name", ["HISTOIRE", "LETTRES"])
 def test_boulainvilliers_cut_raises_when_the_ocr_shifts(name):
-    cut = getattr(_boul(), name)
+    boul = _boul()
+    cut = getattr(boul, name)
+    shifted = _ocr_with(cut, offset=1).splitlines()
     with pytest.raises(RuntimeError, match="regenerated"):
-        _boul()._check_cut(_ocr_with(cut, offset=1).splitlines(), cut)
+        boul._check_cut(shifted, cut)

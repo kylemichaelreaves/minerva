@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import ClassVar
 from unittest.mock import patch
 
+import pytest
 from conftest import make_chunk
 
 from minerva import store
@@ -92,7 +93,7 @@ def _seed(tmp_path: Path, chunk_id: str, lang: str, text: str) -> Path:
 def _run(db: Path, lang: str) -> int:
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _WhitespaceLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda l: True),  # noqa: E741
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         return lemmatize_mod.cmd_terms_lemmatize(_args(db, lang))
 
@@ -107,11 +108,13 @@ def _lemma_rows(db: Path) -> list[tuple[str, str, str | None]]:
         conn.close()
 
 
-def test_embedded_latin_run_gets_lat_tagged_rows_in_a_grc_chunk(tmp_path: Path):
+def test_embedded_latin_run_gets_lat_tagged_rows_in_a_grc_chunk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     text = "λόγος PLUT quaestio texere σοφία"
     db = _seed(tmp_path, "grc1", "grc", text)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     assert _run(db, "grc") == 0
 
     rows = _lemma_rows(db)
@@ -123,14 +126,16 @@ def test_embedded_latin_run_gets_lat_tagged_rows_in_a_grc_chunk(tmp_path: Path):
     assert by_surface["texere"] == "lat"
 
 
-def test_primary_pass_never_sees_the_masked_latin_run(tmp_path: Path):
+def test_primary_pass_never_sees_the_masked_latin_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """The whole point of masking, not just re-tagging after the fact:
     the Greek model must never tokenize the Latin content at all."""
 
     text = "λόγος PLUT quaestio σοφία"
     db = _seed(tmp_path, "grc1", "grc", text)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     assert _run(db, "grc") == 0
 
     primary_calls = [t for lang, t in _WhitespaceLemmatizer.calls if lang == "grc"]
@@ -141,18 +146,22 @@ def test_primary_pass_never_sees_the_masked_latin_run(tmp_path: Path):
     assert "σοφία" in primary_calls[0]
 
 
-def test_secondary_pass_receives_only_the_extracted_run(tmp_path: Path):
+def test_secondary_pass_receives_only_the_extracted_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     text = "λόγος PLUT quaestio σοφία"
     db = _seed(tmp_path, "grc1", "grc", text)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     assert _run(db, "grc") == 0
 
     secondary_calls = [t for lang, t in _WhitespaceLemmatizer.calls if lang == "lat"]
     assert secondary_calls == ["PLUT quaestio"]
 
 
-def test_an_alt_lang_with_no_registered_lemmatizer_is_skipped_not_fatal(tmp_path: Path):
+def test_an_alt_lang_with_no_registered_lemmatizer_is_skipped_not_fatal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """Defensive: if the alternate language ever has no lemmatizer
     registered, the cross-script run is left unlemmatized rather than
     failing the whole pass over it."""
@@ -168,10 +177,10 @@ def test_an_alt_lang_with_no_registered_lemmatizer_is_skipped_not_fatal(tmp_path
                 raise UnsupportedLanguageError("no lemmatizer for lat in this test")
             super().__init__(lang)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     with (
         patch.object(lemmatize_mod, "Lemmatizer", _RefusingLemmatizer),
-        patch.object(lemmatize_mod, "is_supported", lambda l: True),  # noqa: E741
+        patch.object(lemmatize_mod, "is_supported", return_value=True),
     ):
         assert lemmatize_mod.cmd_terms_lemmatize(_args(db, "grc")) == 0
 
@@ -183,14 +192,16 @@ def test_an_alt_lang_with_no_registered_lemmatizer_is_skipped_not_fatal(tmp_path
     assert "quaestio" not in by_surface
 
 
-def test_a_chunk_with_no_cross_script_content_is_untouched(tmp_path: Path):
+def test_a_chunk_with_no_cross_script_content_is_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """The overwhelming majority case: no alternate-language pass is
     even constructed, and every row's lang stays NULL."""
 
     text = "λόγος σοφία ἀρετή"
     db = _seed(tmp_path, "grc1", "grc", text)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     assert _run(db, "grc") == 0
 
     rows = _lemma_rows(db)
@@ -198,7 +209,9 @@ def test_a_chunk_with_no_cross_script_content_is_untouched(tmp_path: Path):
     assert all(lang == "grc" for lang, _t in _WhitespaceLemmatizer.calls)
 
 
-def test_embedded_greek_run_gets_grc_tagged_rows_in_an_eng_chunk(tmp_path: Path):
+def test_embedded_greek_run_gets_grc_tagged_rows_in_an_eng_chunk(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """The mirror direction (#427's eng mirror): a Greek quotation
     inside a non-grc edition gets lemmatized under the Greek model
     instead of producing garbage under the chunk's own language."""
@@ -206,7 +219,7 @@ def test_embedded_greek_run_gets_grc_tagged_rows_in_an_eng_chunk(tmp_path: Path)
     text = "he called it εὐδαιμονία in the text"
     db = _seed(tmp_path, "eng1", "eng", text)
 
-    _WhitespaceLemmatizer.calls = []
+    monkeypatch.setattr(_WhitespaceLemmatizer, "calls", [])
     assert _run(db, "eng") == 0
 
     rows = _lemma_rows(db)

@@ -962,8 +962,10 @@ class TestSourceExcerptIsWindowedOnTheSpan:
         [[row]] = backend.payloads
         excerpt = str(row["source_text"])
         assert cite in excerpt
-        assert "the seed" in excerpt and "the leaven" in excerpt
-        assert excerpt.startswith("…") and excerpt.endswith("…")
+        assert "the seed" in excerpt
+        assert "the leaven" in excerpt
+        assert excerpt.startswith("…")
+        assert excerpt.endswith("…")
         assert len(excerpt) <= 402
 
 

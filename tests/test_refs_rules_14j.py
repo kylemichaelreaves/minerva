@@ -70,7 +70,8 @@ def test_untagged_third_objections_chunk_disputes_hobbes() -> None:
     cand = cands[0]
     assert cand.reference_type == "disputes"
     assert cand.source_method == "rule_strong"
-    assert cand.source_span_start is None and cand.source_span_end is None
+    assert cand.source_span_start is None
+    assert cand.source_span_end is None
 
 
 @pytest.mark.parametrize(

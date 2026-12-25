@@ -102,7 +102,9 @@ def test_a_verified_row_is_rejected_and_keeps_its_note(populated_db, rules_emit,
 
     (status, note) = _state(populated_db)["judged"]
     assert status == "rejected"
-    assert note is not None and note.endswith("the judge's note") and "#810" in note
+    assert note is not None
+    assert note.endswith("the judge's note")
+    assert "#810" in note
 
 
 @pytest.mark.parametrize(
@@ -333,7 +335,8 @@ def test_two_candidates_over_one_old_row_re_key_neither(populated_db, rules_emit
     assert _run(db_path, "--prune") == 0
 
     rows = _rows(populated_db)
-    assert rows[0][0] == rid and rows[0][4] == "rejected"
+    assert rows[0][0] == rid
+    assert rows[0][4] == "rejected"
     assert sorted(r[1] for r in rows[1:]) == ["1 ad Corinth. 7", "Corinth. 7 v. 40"]
 
 
@@ -385,4 +388,5 @@ def test_refresh_only_prune_re_keys_too(populated_db, rules_emit, db_path, capsy
 
     assert [(r[0], r[1], r[4]) for r in _rows(populated_db)] == [(rid, "1 ad Corinth. 7", "auto")]
     out = capsys.readouterr().out
-    assert "1 unmatched (not inserted)" in out and "1 re-keyed" in out
+    assert "1 unmatched (not inserted)" in out
+    assert "1 re-keyed" in out
