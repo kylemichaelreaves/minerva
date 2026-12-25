@@ -122,7 +122,8 @@ def test_directories_are_expanded_and_a_bad_file_does_not_stop_the_rest(
     assert cmd_refs_load_spec(_args(db_path, specs, dry_run=False)) == 1
 
     err = capsys.readouterr().err
-    assert "parse error in" in err and "a.yaml" in err
+    assert "parse error in" in err
+    assert "a.yaml" in err
     assert "inserted=2" in err
     assert _counts(db_path) == (1, 2)
 

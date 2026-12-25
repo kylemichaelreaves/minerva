@@ -339,7 +339,7 @@ class _QuoteVerifier:
     # quoted-Psalm population is one work), so this loads once.
     work_texts: dict[int, list[tuple[str, str]]] = field(default_factory=dict)
 
-    def verify(self, row: sqlite3.Row, phrase_vec: np.ndarray) -> tuple[str, ...]:
+    def verify(self, row: sqlite3.Row, phrase_vec: np.ndarray) -> list[str]:
         target_chunk_id = row[3]
         in_corpus_work_id = row[5]
 
@@ -348,11 +348,11 @@ class _QuoteVerifier:
             # Specific chunk targeted — compare phrase to that chunk.
             target_vec = _load_embedding_for_chunk(self.conn, target_chunk_id)
             if target_vec is None:
-                return ("skipped_no_embedding",)
+                return ["skipped_no_embedding"]
             return self._apply_score(row, float(phrase_vec @ target_vec))
         if in_corpus_work_id is None:
             # Out-of-corpus target — nothing to compare against.
-            return ("skipped_no_target",)
+            return ["skipped_no_target"]
 
         # Work-level target. Try to LOCATE the quotation in the work
         # before asking cosine to guess at it.
@@ -370,7 +370,7 @@ class _QuoteVerifier:
         )
         if tied:
             self._bind(row[0], phrase_vec, tied)
-            return ("promoted", "bound_lexically")
+            return ["promoted", "bound_lexically"]
 
         # Not locatable. Fall through to cosine for the promote /
         # reject decision, but do NOT let it pin a verse — a NULL
@@ -378,7 +378,7 @@ class _QuoteVerifier:
         # verified.
         target_matrix = self._work_matrix(in_corpus_work_id)
         if target_matrix.size == 0:
-            return ("skipped_no_embedding",)
+            return ["skipped_no_embedding"]
         scores = target_matrix @ phrase_vec
         return self._apply_score(row, float(scores.max()))
 
@@ -433,7 +433,7 @@ class _QuoteVerifier:
             self.matrices[work_id] = cached
         return cached
 
-    def _apply_score(self, row: sqlite3.Row, score: float) -> tuple[str, ...]:
+    def _apply_score(self, row: sqlite3.Row, score: float) -> list[str]:
         if score >= self.promote_threshold:
             return self._promote(row, score)
         if score < self.reject_threshold:
@@ -446,11 +446,11 @@ class _QuoteVerifier:
                 "WHERE id = ?",
                 (row[0],),
             )
-            return ("rejected",)
+            return ["rejected"]
         # else: mid-range — leave for LLM verifier in Phase 4.
-        return ()
+        return []
 
-    def _promote(self, row: sqlite3.Row, score: float) -> tuple[str, ...]:
+    def _promote(self, row: sqlite3.Row, score: float) -> list[str]:
         xr_id = row[0]
         # Promote: bump confidence + tag with rule+embed. Clamp to
         # [0, 1] — float32 matmul can produce 1.0000001 etc.
@@ -469,7 +469,7 @@ class _QuoteVerifier:
                 "WHERE id = ?",
                 (new_conf, _UNLOCATED_NOTE, xr_id),
             )
-            return ("promoted", "promoted_unbound")
+            return ["promoted", "promoted_unbound"]
         self.conn.execute(
             "UPDATE cross_references "
             "SET confidence = ?, source_method = 'rule+embed', "
@@ -478,7 +478,7 @@ class _QuoteVerifier:
             "WHERE id = ?",
             (new_conf, xr_id),
         )
-        return ("promoted",)
+        return ["promoted"]
 
 
 def verify_quoted_references(

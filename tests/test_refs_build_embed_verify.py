@@ -78,9 +78,13 @@ def test_both_passes_run_and_report(embedded_db, build) -> None:
 
 def test_a_pass_can_be_skipped(embedded_db, build) -> None:
     rc, out, _ = build("--skip-allusions")
-    assert rc == 0 and "PASS A" in out and "PASS B" not in out
+    assert rc == 0
+    assert "PASS A" in out
+    assert "PASS B" not in out
     rc, out, _ = build("--skip-verify", "--pair", "Plato Aristotle", "--pair", "Hegel/Plato")
-    assert rc == 0 and "PASS A" not in out and "across 2 channel(s)" in out
+    assert rc == 0
+    assert "PASS A" not in out
+    assert "across 2 channel(s)" in out
 
 
 def test_a_malformed_pair_exits_two(embedded_db, build) -> None:

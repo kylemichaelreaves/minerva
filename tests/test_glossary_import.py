@@ -322,8 +322,9 @@ def test_a_failure_part_way_rolls_the_whole_spec_back(curated_db) -> None:
             ),
         ),
     )
+    spec = _spec(_geist(), broken)
     with pytest.raises(sqlite3.IntegrityError):
-        apply_spec(curated_db, _spec(_geist(), broken))
+        apply_spec(curated_db, spec)
     assert curated_db.execute("SELECT COUNT(*) FROM terms").fetchone()[0] == 0
     assert _occurrences(curated_db) == []
 
