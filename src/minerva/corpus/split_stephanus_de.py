@@ -135,36 +135,47 @@ def _keep_monotonic(values: list[int]) -> set[int]:
     return keep
 
 
-def split_stephanus_de(hocr: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
-    parts = _PAGE_RE.split(hocr)  # ['', '1', page1, '2', page2, ...]
+def _line_events(line: list[_Word], width: int) -> list[tuple[str, object]]:
+    """The line's prose, then the marginal Stephanus number that ends it."""
 
-    # Pass 1 — flatten to an event stream in reading order.
-    # Events: ("steph", value) | ("prose", text). The book comes from the
-    # Stephanus page (canonical), not the OCR header.
+    marker: int | None = None
+    prose: list[str] = []
+    for x0, _y0, _x1, _y1, t in line:
+        n = _steph(t)
+        if n is not None and x0 / width > _RIGHT_MARGIN:
+            marker = n
+            continue
+        prose.append(t)
     events: list[tuple[str, object]] = []
-    in_notes = False
+    if prose:
+        events.append(("prose", " ".join(prose)))
+    if marker is not None:
+        events.append(("steph", marker))
+    return events
+
+
+def _reading_events(hocr: str) -> list[tuple[str, object]]:
+    """Every page's body lines as events, up to the Anmerkungen."""
+
+    parts = _PAGE_RE.split(hocr)  # ['', '1', page1, '2', page2, ...]
+    events: list[tuple[str, object]] = []
     for i in range(1, len(parts), 2):
         lines, width = _lines(parts[i + 1])
         if not lines or width == 0:
             continue
         header = " ".join(t for *_, t in lines[0]).upper()
         if "ANMERKUNGEN" in header:
-            in_notes = True
-        if in_notes:
-            continue
+            break
         for line in lines[1:]:
-            marker: int | None = None
-            prose: list[str] = []
-            for x0, _y0, _x1, _y1, t in line:
-                n = _steph(t)
-                if n is not None and x0 / width > _RIGHT_MARGIN:
-                    marker = n
-                    continue
-                prose.append(t)
-            if prose:
-                events.append(("prose", " ".join(prose)))
-            if marker is not None:
-                events.append(("steph", marker))
+            events.extend(_line_events(line, width))
+    return events
+
+
+def split_stephanus_de(hocr: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
+    # Pass 1 — flatten to an event stream in reading order.
+    # Events: ("steph", value) | ("prose", text). The book comes from the
+    # Stephanus page (canonical), not the OCR header.
+    events = _reading_events(hocr)
 
     # Filter spurious markers to the longest non-decreasing run.
     steph_vals = [v for k, v in events if k == "steph"]

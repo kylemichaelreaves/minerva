@@ -35,6 +35,7 @@ import re
 import sys
 from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
+from typing import ClassVar
 from xml.etree import ElementTree as ET
 
 from .authors import plato_titles
@@ -268,6 +269,30 @@ def _is_apparatus_text(sub: ET.Element, title: str) -> bool:
     return title.strip().rstrip(".").lower() in _APPARATUS_TITLES
 
 
+def _group_works(group: ET.Element) -> list[TeiWork]:
+    """The works among a ``<group>``'s sub-texts, back matter left out."""
+
+    works: list[TeiWork] = []
+    for sub in group.findall("text"):
+        body = sub.find("body")
+        if body is None:
+            continue
+        head = body.find("head")
+        head_text = _norm_text(_text_excluding_notes(head)) if head is not None else None
+        title = head_text or sub.get("n") or "untitled"
+        if _is_apparatus_text(sub, title):
+            # Loud, because the alternative is what happened for
+            # months: apparatus sitting in the corpus as a work, found
+            # only by auditing single-token work titles.
+            print(
+                f"tei: skipping back matter {title!r} (<text n={sub.get('n')!r}>) — not a work.",
+                file=sys.stderr,
+            )
+            continue
+        works.append(TeiWork(title=title, container_type="dialogue", body=body))
+    return works
+
+
 def _identify_works(root: ET.Element) -> list[TeiWork]:
     """Find each addressable work in the file."""
 
@@ -277,25 +302,7 @@ def _identify_works(root: ET.Element) -> list[TeiWork]:
 
     group = text_el.find("group")
     if group is not None:
-        works: list[TeiWork] = []
-        for sub in group.findall("text"):
-            body = sub.find("body")
-            if body is None:
-                continue
-            head = body.find("head")
-            head_text = _norm_text(_text_excluding_notes(head)) if head is not None else None
-            title = head_text or sub.get("n") or "untitled"
-            if _is_apparatus_text(sub, title):
-                # Loud, because the alternative is what happened for
-                # months: apparatus sitting in the corpus as a work, found
-                # only by auditing single-token work titles.
-                print(
-                    f"tei: skipping back matter {title!r} "
-                    f"(<text n={sub.get('n')!r}>) — not a work.",
-                    file=sys.stderr,
-                )
-                continue
-            works.append(TeiWork(title=title, container_type="dialogue", body=body))
+        works = _group_works(group)
         if works:
             return works
 
@@ -653,8 +660,41 @@ class _ChunkBuilder:
 
     def _walk(self, el: ET.Element) -> None:
         tag = el.tag
+        if self._chapter_fallback:
+            self._note_chapter_fallback_boundary(el)
+        if tag == "head":
+            return
+        handler = self._TAG_HANDLERS.get(tag)
+        if handler is not None:
+            handler(self, el)
+            return
+        self._add_text(el.text)
+        for child in el:
+            self._walk(child)
+            self._add_text(child.tail)
 
-        if self._chapter_fallback and tag in _DIV_TAGS:
+    def _walk_content(self, el: ET.Element) -> None:
+        """Everything inside ``el``, for the handlers of particular tags.
+        `_walk` repeats these lines rather than calling this: it runs once
+        per element, and most elements have no handler."""
+
+        self._add_text(el.text)
+        for child in el:
+            self._walk(child)
+            self._add_text(child.tail)
+
+    def _note_chapter_fallback_boundary(self, el: ET.Element) -> None:
+        """Chapter fallback only: move to the chapter a division opens, or
+        record where a paragraph starts. The element is still walked as
+        usual afterwards."""
+
+        if el.tag == "p":
+            # Record where this paragraph starts in the buffer so `_flush`
+            # can re-split an oversized chapter at these boundaries (#394).
+            # Falls through to the generic handler below — a `<p>` carries
+            # no chunking behaviour of its own outside chapter fallback.
+            self._para_starts.append(len(self._buf))
+        elif el.tag in _DIV_TAGS:
             n = el.get("n")
             if (el.get("type") or "").lower() == "chapter" and n:
                 # Flush before the section moves, exactly as a milestone
@@ -664,176 +704,178 @@ class _ChunkBuilder:
                 self._flush()
                 self._cur_section = n
 
-        if tag == "milestone":
-            unit = (el.get("unit") or "").lower()
-            n = el.get("n")
-            # Section-boundary triggers vary by corpus:
-            #   * Plato uses ``unit="section"`` for Stephanus letters
-            #     (327a, 327b, …) — one chunk per Stephanus letter.
-            #   * Aristotle uses ``unit="bekker page"`` for Bekker
-            #     pagination (1094a, 1094b, 1095a, …) — one chunk per
-            #     Bekker page. Without this, Aristotle TEI files
-            #     collapse into one chunk per work because no
-            #     `unit="section"` milestone ever fires.
-            #   * Homer uses ``unit="card"`` for the traditional
-            #     Perseus card-numbered chunks (~30–50 lines each;
-            #     e.g. Il. 1.1 = book 1, card starting at line 1).
-            #     The card's `n` is the starting line; combining with
-            #     the surrounding `<div1 type="Book">` gives a clean
-            #     `<book>.<line>` locator like "1.33".
-            # Gate chunk-boundary milestones on the work's detected
-            # set (see _detect_chunk_boundary_units). Without this, a
-            # stray `unit="card"` in an otherwise section-chunked work
-            # (Aristotle Economics has 5 cards inside a 28-section
-            # body) would re-split the work.
-            if unit in ("section", "bekker page") and n and unit in self._chunk_boundary_units:
-                self._flush()
-                self._cur_section = n
-            elif unit == "card" and n and "card" in self._chunk_boundary_units:
-                self._flush()
-                self._cur_section = f"{self._cur_book}.{n}" if self._cur_book else n
-            elif unit in _NAMED_SERIES_UNITS and n and unit in self._chunk_boundary_units:
-                # The series name is part of the citation, so it is kept —
-                # from the source's own spelling of the unit, not a
-                # synthesised abbreviation. See _NAMED_SERIES_UNITS.
-                self._flush()
-                self._cur_section = f"{el.get('unit')} {n}"
-            elif unit == "page" and n:
-                self._cur_page = n
-            elif unit == "bekker line" and n:
-                # Line numbers aren't the chunk-boundary; they're a
-                # secondary locator. Stash on `_cur_page` (the existing
-                # secondary slot) so they get recorded but don't
-                # split chunks.
-                self._cur_page = n
-            elif unit == "para":
-                self._add_text(" ")
+    def _at_milestone(self, el: ET.Element) -> None:
+        unit = (el.get("unit") or "").lower()
+        n = el.get("n")
+        if unit == "para":
+            self._add_text(" ")
+        elif not n:
             return
+        elif unit == "page":
+            self._cur_page = n
+        elif unit == "bekker line":
+            # Line numbers aren't the chunk-boundary; they're a
+            # secondary locator. Stash on `_cur_page` (the existing
+            # secondary slot) so they get recorded but don't
+            # split chunks.
+            self._cur_page = n
+        # Gate chunk-boundary milestones on the work's detected
+        # set (see _detect_chunk_boundary_units). Without this, a
+        # stray `unit="card"` in an otherwise section-chunked work
+        # (Aristotle Economics has 5 cards inside a 28-section
+        # body) would re-split the work.
+        elif unit in self._chunk_boundary_units:
+            self._flush()
+            self._cur_section = self._milestone_section(el, unit, n)
 
-        if tag == "div1":
-            type_attr = (el.get("type") or "").lower()
-            n = el.get("n")
-            if (type_attr in {"book"} and n) or (
-                type_attr in {"section"} and n and self._cur_book is None
-            ):
-                # Flush BEFORE reassigning, or the still-buffered tail of
-                # the previous book gets stamped with this one's number
-                # (#207). Chunking is driven by section/card milestones,
-                # not by `div1`, so at a boundary the previous book's last
-                # milestone-chunk is sitting in `_buf` waiting for the
-                # next milestone to flush it — by which time `_cur_book`
-                # has already moved on. `section` was unaffected because
-                # it is captured at the milestone itself.
-                #
-                # Usually the next milestone's `_flush()` then finds an
-                # empty buffer and emits nothing, so only the `book` value
-                # changes — 293 chunks across the five tei.py corpora, one
-                # per boundary where the tail spilled. In 7 places the
-                # buffer holds text that no later milestone would have
-                # flushed separately, so a chunk that used to be merged
-                # into the *next* book is now emitted under its own: 3 in
-                # Aristotle (Metaphysics/grc, NE/grc) and 4 in Epictetus
-                # (Discourses/eng). That is the correct division — the text
-                # belongs to the book it was written in — but it does mean
-                # this is not a pure re-stamp.
-                #
-                # Either way `book` is an input to `_make_chunk_id`, so
-                # every corrected chunk gets a new id and loses its
-                # embedding / lemma / cross-reference rows on the next
-                # ingest. 293 of 35,241 (0.83%).
-                if n != self._cur_book:
-                    self._flush()
-                self._cur_book = n
-            elif self._chunk_boundary_units & _NAMED_SERIES_UNITS:
-                # A named series numbers each division from 1, so `book`
-                # is what keeps two runs of it apart — and in the
-                # *Fragmenta* the two gnomologia divisions carry no `n`,
-                # leaving both stamped with the first division's "0" and
-                # citing identically. Their `<head>` is the only thing in
-                # the source that tells them apart, so it stands in for
-                # the missing number. Confined to bodies chunked by a
-                # named series: `head` is prose, and promoting it to a
-                # locator anywhere else is how Babrius ended up with 409
-                # chunks labelled with an OCR'd apparatus line (#398).
-                head = el.find("head")
-                label = _norm_text("".join(head.itertext())) if head is not None else ""
-                if label and label != self._cur_book:
-                    self._flush()
-                    self._cur_book = label
+    def _milestone_section(self, el: ET.Element, unit: str, n: str) -> str:
+        """The section label a chunk-boundary milestone opens."""
+
+        # Section-boundary triggers vary by corpus:
+        #   * Plato uses ``unit="section"`` for Stephanus letters
+        #     (327a, 327b, …) — one chunk per Stephanus letter.
+        #   * Aristotle uses ``unit="bekker page"`` for Bekker
+        #     pagination (1094a, 1094b, 1095a, …) — one chunk per
+        #     Bekker page. Without this, Aristotle TEI files
+        #     collapse into one chunk per work because no
+        #     `unit="section"` milestone ever fires.
+        #   * Homer uses ``unit="card"`` for the traditional
+        #     Perseus card-numbered chunks (~30–50 lines each;
+        #     e.g. Il. 1.1 = book 1, card starting at line 1).
+        #     The card's `n` is the starting line; combining with
+        #     the surrounding `<div1 type="Book">` gives a clean
+        #     `<book>.<line>` locator like "1.33".
+        if unit == "card":
+            return f"{self._cur_book}.{n}" if self._cur_book else n
+        if unit in _NAMED_SERIES_UNITS:
+            # The series name is part of the citation, so it is kept —
+            # from the source's own spelling of the unit, not a
+            # synthesised abbreviation. See _NAMED_SERIES_UNITS.
+            return f"{el.get('unit')} {n}"
+        return n
+
+    def _walk_div1(self, el: ET.Element) -> None:
+        self._stamp_book(el)
+        self._walk_content(el)
+
+    def _stamp_book(self, div1: ET.Element) -> None:
+        """Move `_cur_book` to the book a ``<div1>`` opens, if it opens one."""
+
+        type_attr = (div1.get("type") or "").lower()
+        n = div1.get("n")
+        if (type_attr in {"book"} and n) or (
+            type_attr in {"section"} and n and self._cur_book is None
+        ):
+            # Flush BEFORE reassigning, or the still-buffered tail of
+            # the previous book gets stamped with this one's number
+            # (#207). Chunking is driven by section/card milestones,
+            # not by `div1`, so at a boundary the previous book's last
+            # milestone-chunk is sitting in `_buf` waiting for the
+            # next milestone to flush it — by which time `_cur_book`
+            # has already moved on. `section` was unaffected because
+            # it is captured at the milestone itself.
+            #
+            # Usually the next milestone's `_flush()` then finds an
+            # empty buffer and emits nothing, so only the `book` value
+            # changes — 293 chunks across the five tei.py corpora, one
+            # per boundary where the tail spilled. In 7 places the
+            # buffer holds text that no later milestone would have
+            # flushed separately, so a chunk that used to be merged
+            # into the *next* book is now emitted under its own: 3 in
+            # Aristotle (Metaphysics/grc, NE/grc) and 4 in Epictetus
+            # (Discourses/eng). That is the correct division — the text
+            # belongs to the book it was written in — but it does mean
+            # this is not a pure re-stamp.
+            #
+            # Either way `book` is an input to `_make_chunk_id`, so
+            # every corrected chunk gets a new id and loses its
+            # embedding / lemma / cross-reference rows on the next
+            # ingest. 293 of 35,241 (0.83%).
+            if n != self._cur_book:
+                self._flush()
+            self._cur_book = n
+        elif self._chunk_boundary_units & _NAMED_SERIES_UNITS:
+            # A named series numbers each division from 1, so `book`
+            # is what keeps two runs of it apart — and in the
+            # *Fragmenta* the two gnomologia divisions carry no `n`,
+            # leaving both stamped with the first division's "0" and
+            # citing identically. Their `<head>` is the only thing in
+            # the source that tells them apart, so it stands in for
+            # the missing number. Confined to bodies chunked by a
+            # named series: `head` is prose, and promoting it to a
+            # locator anywhere else is how Babrius ended up with 409
+            # chunks labelled with an OCR'd apparatus line (#398).
+            head = div1.find("head")
+            label = _norm_text("".join(head.itertext())) if head is not None else ""
+            if label and label != self._cur_book:
+                self._flush()
+                self._cur_book = label
+
+    def _walk_cast_list(self, el: ET.Element) -> None:
+        self._cast_depth += 1
+        try:
+            self._walk_content(el)
+        finally:
+            self._cast_depth -= 1
+            if self._cast_depth == 0:
+                cast = _norm_text(" ".join(self._cast_buf))
+                self._cast_buf.clear()
+                if cast:
+                    self._pending_casts.append(cast)
+
+    def _walk_note(self, el: ET.Element) -> None:
+        self._note_depth += 1
+        try:
+            # Capture the note's own text + child tails (the original
+            # handler walked children but never added this text, so even
+            # before the drop-guard the note body was lost).
+            self._walk_content(el)
+        finally:
+            self._note_depth -= 1
+            if self._note_depth == 0:
+                note = _norm_text(" ".join(self._note_buf))
+                self._note_buf.clear()
+                if note:
+                    self._pending_notes.append(note)
+
+    def _walk_speech(self, el: ET.Element) -> None:
+        speaker_el = el.find("speaker")
+        speaker = None
+        if speaker_el is not None:
+            speaker = _norm_text(" ".join(speaker_el.itertext())) or None
+        previous = self._cur_speaker
+        self._cur_speaker = speaker or previous
+        try:
             self._add_text(el.text)
             for child in el:
-                self._walk(child)
+                if child.tag != "speaker":
+                    self._walk(child)
                 self._add_text(child.tail)
-            return
+        finally:
+            self._cur_speaker = previous
 
-        if tag == "head":
-            return
+    # What `_walk` does with an element that isn't plain content.
+    _TAG_HANDLERS: ClassVar[dict[str, Callable[[_ChunkBuilder, ET.Element], None]]] = {
+        "milestone": _at_milestone,
+        "div1": _walk_div1,
+        "castList": _walk_cast_list,
+        "note": _walk_note,
+        "sp": _walk_speech,
+    }
 
-        if tag == "castList":
-            self._cast_depth += 1
-            try:
-                self._add_text(el.text)
-                for child in el:
-                    self._walk(child)
-                    self._add_text(child.tail)
-            finally:
-                self._cast_depth -= 1
-                if self._cast_depth == 0:
-                    cast = _norm_text(" ".join(self._cast_buf))
-                    self._cast_buf.clear()
-                    if cast:
-                        self._pending_casts.append(cast)
-            return
 
-        if tag == "note":
-            self._note_depth += 1
-            try:
-                # Capture the note's own text + child tails (the original
-                # handler walked children but never added this text, so even
-                # before the drop-guard the note body was lost).
-                self._add_text(el.text)
-                for child in el:
-                    self._walk(child)
-                    self._add_text(child.tail)
-            finally:
-                self._note_depth -= 1
-                if self._note_depth == 0:
-                    note = _norm_text(" ".join(self._note_buf))
-                    self._note_buf.clear()
-                    if note:
-                        self._pending_notes.append(note)
-            return
+def _canonical_title(corpus: str, work_title: str, lang: str) -> tuple[str, str | None]:
+    """``(work title, title_local)`` for the title a file gives a work."""
 
-        if tag == "sp":
-            speaker_el = el.find("speaker")
-            speaker = None
-            if speaker_el is not None:
-                speaker = _norm_text(" ".join(speaker_el.itertext())) or None
-            previous = self._cur_speaker
-            self._cur_speaker = speaker or previous
-            try:
-                self._add_text(el.text)
-                for child in el:
-                    if child.tag == "speaker":
-                        self._add_text(child.tail)
-                        continue
-                    self._walk(child)
-                    self._add_text(child.tail)
-            finally:
-                self._cur_speaker = previous
-            return
-
-        if tag == "p" and self._chapter_fallback:
-            # Record where this paragraph starts in the buffer so `_flush`
-            # can re-split an oversized chapter at these boundaries (#394).
-            # Falls through to the generic handler below — a `<p>` carries
-            # no chunking behaviour of its own outside chapter fallback.
-            self._para_starts.append(len(self._buf))
-
-        self._add_text(el.text)
-        for child in el:
-            self._walk(child)
-            self._add_text(child.tail)
+    # Canonicalize Plato work titles to their Latinized-Greek names so
+    # the Greek original, English translation, and German translation
+    # of a dialogue resolve to ONE works row. The raw title (beta-code
+    # for grc, anglicized for eng) is kept as the subordinate
+    # title_local so each edition can still show its own title.
+    canonical = plato_titles.canonical_for(work_title) if corpus == "plato" else None
+    if canonical is None:
+        return work_title, None
+    return canonical, plato_titles.local_title(canonical, lang)
 
 
 def parse_file(path: Path, *, corpus: str, author: str) -> Iterator[Chunk]:
@@ -879,17 +921,7 @@ def parse_file(path: Path, *, corpus: str, author: str) -> Iterator[Chunk]:
             if not work_title:
                 work_title = path.stem
 
-        # Canonicalize Plato work titles to their Latinized-Greek names so
-        # the Greek original, English translation, and German translation
-        # of a dialogue resolve to ONE works row. The raw title (beta-code
-        # for grc, anglicized for eng) is kept as the subordinate
-        # title_local so each edition can still show its own title.
-        title_local: str | None = None
-        if corpus == "plato":
-            canonical = plato_titles.canonical_for(work_title)
-            if canonical is not None:
-                title_local = plato_titles.local_title(canonical, lang)
-                work_title = canonical
+        work_title, title_local = _canonical_title(corpus, work_title, lang)
 
         builder = _ChunkBuilder(
             corpus=corpus,

@@ -28,6 +28,7 @@ The previous source was a Google-Books OCR of the 1867 first edition:
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections.abc import Iterator
 from pathlib import Path
@@ -92,38 +93,15 @@ def _volume_for_path(path: Path) -> tuple[str, str] | None:
     return _VOLUME_BY_PREFIX.get(path.name.split("_")[0])
 
 
-def split_kapital_mew(path: Path, work: CorpusWork) -> Iterator[Chunk]:
-    """Parse one MEW chapter page into paragraph + footnote Chunks."""
-
-    try:
-        from bs4 import BeautifulSoup
-    except ImportError as e:  # pragma: no cover - env-dependent
-        from ..corpus_extract import IngestDepsMissing
-
-        raise IngestDepsMissing(
-            "Kapital MEW ingest needs beautifulsoup4 + lxml (pip install 'minerva[hegel]')"
-        ) from e
-
-    if path.name.endswith("_000.htm"):
-        # Volume table of contents — no body text.
-        return
-    vol = _volume_for_path(path)
-    if vol is None:
-        return
-
-    # lxml, not html.parser: the mlwerke markup nests bold tags across
-    # paragraph boundaries (`<B><P><A NAME="S49">…</A></B> text</P>`),
-    # which html.parser resolves by dropping the paragraph's text out
-    # of the <p>. lxml normalizes it. (Same class of problem as the
-    # thelatinlibrary Spinoza pages.)
-    soup = BeautifulSoup(path.read_text(encoding="utf-8"), "lxml")
-
+def _title_label(soup, path: Path) -> str:
     # Chapter label from the <TITLE>: "Ware und Geld - 1. Die Ware" →
     # "1. Die Ware"; single-part titles (prefaces) stay whole.
     title_el = soup.find("title")
     title = _norm_text(title_el.get_text()) if title_el else path.stem
-    book_label = title.rsplit(" - ", 1)[-1] if " - " in title else title
+    return title.rsplit(" - ", 1)[-1]
 
+
+def _strip_header_chrome(soup) -> None:
     # Strip the header chrome: the prev/Inhalt/next nav line and the
     # "Seitenzahlen verweisen auf: …" source note.
     for small in soup.find_all("small"):
@@ -146,65 +124,121 @@ def split_kapital_mew(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         if _SOURCE_NOTE_RE.match(_norm_text(p.get_text(" "))):
             p.decompose()
 
-    para_no = 0
-    cur_page: str | None = None
-    in_footnotes = False
 
-    for p in soup.find_all("p"):
-        if p.find("hr") is not None:
-            continue
-        # Table cells: Kapital's schemas and wage tables are 2-D
-        # layouts that don't survive linearization ("60 + 60 = 120",
-        # "Pfd.St.", bare digits, one cell per chunk). The surrounding
-        # prose narrates every table; skip the cells.
-        if p.find_parent("table") is not None:
-            continue
+def _is_layout(p) -> bool:
+    if p.find("hr") is not None:
+        return True
+    # Table cells: Kapital's schemas and wage tables are 2-D
+    # layouts that don't survive linearization ("60 + 60 = 120",
+    # "Pfd.St.", bare digits, one cell per chunk). The surrounding
+    # prose narrates every table; skip the cells.
+    return p.find_parent("table") is not None
 
-        # Track the MEW page: the first S-anchor in this paragraph
-        # dates the paragraph's start.
-        s_anchors = [
-            a.get("name")[1:] for a in p.find_all("a", attrs={"name": re.compile(r"^S\d+$")})
-        ]
 
-        raw = _norm_text(p.get_text(" "))
-        if s_anchors:
-            cur_page = s_anchors[0]
-        text = _norm_text(_PAGE_MARK_RE.sub(" ", raw))
-        text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
-        if not text or not _HAS_LETTER_RE.search(text):
-            continue
+def _anchor_number(p, name: re.Pattern[str]) -> str | None:
+    """Digits of the paragraph's first ``<A NAME=…>`` matching ``name``."""
+
+    anchor = p.find("a", attrs={"name": name})
+    return None if anchor is None else anchor.get("name")[1:]
+
+
+def _paragraph_text(p) -> str:
+    """The paragraph without its page marks; empty when nothing in it is prose."""
+
+    text = _norm_text(_PAGE_MARK_RE.sub(" ", _norm_text(p.get_text(" "))))
+    text = _SPACE_BEFORE_PUNCT_RE.sub(r"\1", text)
+    return text if _HAS_LETTER_RE.search(text) else ""
+
+
+@dataclasses.dataclass
+class _ChapterPosition:
+    """Where the walk down one chapter page stands."""
+
+    book_label: str
+    page: str | None = None
+    para_no: int = 0
+    in_footnotes: bool = False
+
+    def take_heading(self, p, text: str) -> bool:
+        """Whether the paragraph is a heading; if so, move to it."""
+
         if text == "Fußnoten":
-            in_footnotes = True
-            continue
+            self.in_footnotes = True
+            return True
         # Centered lines are headings/separators, never chunk text; a
         # KAPITEL/Vorwort head updates the book label (¶ numbering
         # continues through the file — labels differ, so sections
         # stay unique).
         if (p.get("align") or "").lower() == "center":
-            label = _kapitel_label(text)
-            if label:
-                book_label = label
+            self.book_label = _kapitel_label(text) or self.book_label
+            return True
+        return False
+
+    def locate(self, p, text: str) -> tuple[str, str, str | None] | None:
+        """``(section, text, block_type)`` for a body paragraph or a
+        footnote; None for a line of the footnote block that opens no note."""
+
+        if not self.in_footnotes:
+            self.para_no += 1
+            return f"{self.book_label}, ¶ {self.para_no}", text, None
+        n = _anchor_number(p, re.compile(r"^M\d+$"))
+        if n is None:
+            return None
+        text = _norm_text(_BACKLINK_RE.sub("", text))
+        return f"{self.book_label}, Fn. ({n})", text, "remark"
+
+
+def split_kapital_mew(path: Path, work: CorpusWork) -> Iterator[Chunk]:
+    """Parse one MEW chapter page into paragraph + footnote Chunks."""
+
+    try:
+        from bs4 import BeautifulSoup
+    except ImportError as e:  # pragma: no cover - env-dependent
+        from ..corpus_extract import IngestDepsMissing
+
+        raise IngestDepsMissing(
+            "Kapital MEW ingest needs beautifulsoup4 + lxml (pip install 'minerva[hegel]')"
+        ) from e
+
+    if path.name.endswith("_000.htm"):
+        # Volume table of contents — no body text.
+        return
+    vol = _volume_for_path(path)
+    if vol is None:
+        return
+    work_title, _year = vol
+
+    # lxml, not html.parser: the mlwerke markup nests bold tags across
+    # paragraph boundaries (`<B><P><A NAME="S49">…</A></B> text</P>`),
+    # which html.parser resolves by dropping the paragraph's text out
+    # of the <p>. lxml normalizes it. (Same class of problem as the
+    # thelatinlibrary Spinoza pages.)
+    soup = BeautifulSoup(path.read_text(encoding="utf-8"), "lxml")
+
+    at = _ChapterPosition(book_label=_title_label(soup, path))
+    _strip_header_chrome(soup)
+
+    for p in soup.find_all("p"):
+        if _is_layout(p):
             continue
 
-        if in_footnotes:
-            m_anchor = p.find("a", attrs={"name": re.compile(r"^M\d+$")})
-            if m_anchor is None:
-                continue
-            n = m_anchor.get("name")[1:]
-            text = _norm_text(_BACKLINK_RE.sub("", text))
-            section = f"{book_label}, Fn. ({n})"
-            block_type: str | None = "remark"
-        else:
-            para_no += 1
-            section = f"{book_label}, ¶ {para_no}"
-            block_type = None
+        # Track the MEW page: the first S-anchor in this paragraph
+        # dates the paragraph's start.
+        at.page = _anchor_number(p, re.compile(r"^S\d+$")) or at.page
 
-        work_title, _year = vol
+        text = _paragraph_text(p)
+        if not text or at.take_heading(p, text):
+            continue
+        located = at.locate(p, text)
+        if located is None:
+            continue
+        section, text, block_type = located
+
         chunk_id = _make_chunk_id(
             path.name,
             work_title,
             work.lang,
-            book_label,
+            at.book_label,
             section,
             "",
             text[:120],
@@ -216,8 +250,8 @@ def split_kapital_mew(path: Path, work: CorpusWork) -> Iterator[Chunk]:
             work=work_title,
             lang=work.lang,
             section=section,
-            book=book_label,
-            page=cur_page,
+            book=at.book_label,
+            page=at.page,
             speaker=None,
             text=text,
             source_file=path.name,

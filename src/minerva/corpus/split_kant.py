@@ -70,6 +70,15 @@ def _norm_ab_marker(letter: str, number: str) -> str:
     return f"{letter}{normalized_roman}"
 
 
+def _section_from_marker_line(line: str) -> str | None:
+    """The locator a marker line opens, or None for any other line."""
+
+    # Combined A/B marker (e.g. "A449/B477"): boundary, use A.
+    # Otherwise a standalone A/B marker.
+    marker = _KANT_AB_COMBO_RE.match(line) or _KANT_AB_MARKER_RE.match(line)
+    return _norm_ab_marker(marker.group(1), marker.group(2)) if marker else None
+
+
 def split_by_kant_ab(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
     """Chunk an A/B-paginated text. Each chunk spans the prose between
     two consecutive A or B markers, with ``section`` set to the
@@ -136,19 +145,11 @@ def split_by_kant_ab(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
             current_heading = heading
             current_block_type = "editorial" if editorial else None
             continue
-        # Combined A/B marker (e.g. "A449/B477"): boundary, use A.
-        cb = _KANT_AB_COMBO_RE.match(line)
-        if cb:
+        marked_section = _section_from_marker_line(line)
+        if marked_section is not None:
             flush()
             buffer = []
-            current_section = _norm_ab_marker(cb.group(1), cb.group(2))
-            continue
-        # Standalone A/B marker
-        mk = _KANT_AB_MARKER_RE.match(line)
-        if mk:
-            flush()
-            buffer = []
-            current_section = _norm_ab_marker(mk.group(1), mk.group(2))
+            current_section = marked_section
             continue
         # Ordinary prose / blank lines
         buffer.append(raw_line)
@@ -167,20 +168,31 @@ def split_by_kant_ab(text: str, work: CorpusWork, path: Path) -> Iterator[Chunk]
 _ROMAN_MISREAD_FIXES = {"11": "ii", "111": "iii", "1111": "iv"}
 
 
+def _roman_for_misread(section: str | None) -> str | None:
+    """The Roman locator an Arabic one may be a misreading of ("A11" →
+    "Aii"), or None when it is not one of the known confusions."""
+
+    if not section or section[:1] not in ("A", "B"):
+        return None
+    letter, rest = section[0], section[1:]
+    fixed = _ROMAN_MISREAD_FIXES.get(rest)
+    return f"{letter}{fixed}" if fixed else None
+
+
+def _is_roman_section(section: str | None) -> bool:
+    sec = section or ""
+    return sec[:1] in ("A", "B") and bool(sec[1:]) and not sec[1:].isdigit()
+
+
 def _demangle_roman_misreads(chunks: list[Chunk]) -> None:
-    """Walk emitted chunks; if an Arabic section sits between Roman
-    sections of the same A/B letter, convert it to the Roman form
-    OCR most likely intended. Mutates `chunks` in place; chunk_ids
-    stay stable because the section value isn't part of the id."""
+    """Walk emitted chunks; if an Arabic section sits near Roman
+    sections of either A/B letter, convert it to the Roman form OCR
+    most likely intended. Mutates `chunks` in place; a converted
+    chunk gets a new chunk_id, because the section is part of it."""
 
     for i, ch in enumerate(chunks):
-        if not ch.section or ch.section[:1] not in ("A", "B"):
-            continue
-        letter, rest = ch.section[0], ch.section[1:]
-        if not rest.isdigit():
-            continue
-        fixed = _ROMAN_MISREAD_FIXES.get(rest)
-        if not fixed:
+        new_section = _roman_for_misread(ch.section)
+        if new_section is None:
             continue
 
         # Adjacency: any Roman-paginated chunk (either letter) within
@@ -188,22 +200,12 @@ def _demangle_roman_misreads(chunks: list[Chunk]) -> None:
         # territory. The dedication page in particular sits among
         # alternating A and B Roman markers, so a same-letter
         # requirement is too tight.
-        def _has_roman_neighbor(start: int, stop: int, step: int) -> bool:
-            for j in range(start, stop, step):
-                if j < 0 or j >= len(chunks):
-                    continue
-                sec = chunks[j].section or ""
-                if sec[:1] in ("A", "B") and sec[1:] and not sec[1:].isdigit():
-                    return True
-            return False
-
-        near_roman = _has_roman_neighbor(i - 1, i - 7, -1) or _has_roman_neighbor(i + 1, i + 7, 1)
-        if near_roman:
+        neighbors = chunks[max(0, i - 6) : i] + chunks[i + 1 : i + 7]
+        if any(_is_roman_section(n.section) for n in neighbors):
             # Recompute chunk_id so two chunks that ended up with
             # the same section (e.g. body A11 and demangled-Aii)
             # don't collide. Same recipe as _make_chunk_id called
             # from _emit.
-            new_section = f"{letter}{fixed}"
             chunks[i] = dataclasses.replace(
                 ch,
                 section=new_section,

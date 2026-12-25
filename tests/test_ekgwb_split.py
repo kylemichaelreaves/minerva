@@ -132,3 +132,14 @@ def test_find_work_recognises_dropped_notebook() -> None:
     # Constant across notebooks: one edition per (work, language).
     assert w.edition_year == "1869-1889"
     assert find_work("not_a_match.html") is None
+
+
+def test_split_ekgwb_without_a_group_header_uses_the_edition_year() -> None:
+    html = """<div class="head">Vorbemerkung</div>
+<div class="div1"><div class="head">26[4]</div></div>
+<div class="div1"><div class="head">26[5]</div><div class="p">Ein Gedanke.</div></div>"""
+    chunks = list(split_ekgwb(html, _work(), Path("x.html")))
+    # The head with no siglum and the fragment with no text are both skipped.
+    assert [(c.section, c.book, c.text) for c in chunks] == [
+        ("NF-1884,26[5]", "Nachgelassene Fragmente 1884", "Ein Gedanke.")
+    ]

@@ -51,6 +51,30 @@ _DROP_SELECTORS = (
 )
 
 
+def _page_year_and_group(header_text: str, work: CorpusWork) -> tuple[str, str | None]:
+    # Year + group from the page header, used to build NF- sigla. Fall
+    # back to the work's edition_year if the header isn't present.
+    hm = _GROUP_HEADER.search(header_text)
+    if hm:
+        return hm.group(2), hm.group(1)
+    return (work.edition_year or "").strip()[:4], None
+
+
+def _reading_text(head_el) -> str:
+    """The fragment text around one `.head`; empty when it has no block."""
+
+    block = head_el.find_parent(class_="div1") or head_el.parent
+    if block is None:
+        return ""
+    # Strip the siglum label, editorial apparatus, and UI chrome so
+    # only Nietzsche's reading text remains. Safe to mutate: each
+    # head's block is visited once.
+    for sel in (".head", *_DROP_SELECTORS):
+        for tag in block.select(sel):
+            tag.decompose()
+    return block.get_text(" ", strip=True)
+
+
 def split_ekgwb(html: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
     """Split a saved eKGWB Nachlass page into one chunk per fragment.
 
@@ -67,12 +91,7 @@ def split_ekgwb(html: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
 
     soup = BeautifulSoup(html, "html.parser")
 
-    # Year + group from the page header, used to build NF- sigla. Fall
-    # back to the work's edition_year if the header isn't present.
-    header_text = soup.get_text(" ", strip=True)
-    hm = _GROUP_HEADER.search(header_text)
-    group = hm.group(1) if hm else None
-    year = (hm.group(2) if hm else None) or (work.edition_year or "").strip()[:4]
+    year, group = _page_year_and_group(soup.get_text(" ", strip=True), work)
     book_label = f"Nachgelassene Fragmente {year}" + (f" (Gruppe {group})" if group else "")
 
     # Each fragment is a `.head` (the `25[1]` siglum) inside a `.div1`
@@ -88,16 +107,7 @@ def split_ekgwb(html: str, work: CorpusWork, path: Path) -> Iterator[Chunk]:
         grp, num = fm.group(1), fm.group(2)
         siglum = f"NF-{year},{grp}[{num}]" if year else f"{grp}[{num}]"
 
-        block = head_el.find_parent(class_="div1") or head_el.parent
-        if block is None:
-            continue
-        # Strip the siglum label, editorial apparatus, and UI chrome so
-        # only Nietzsche's reading text remains. Safe to mutate: each
-        # head's block is visited once.
-        for sel in (".head", *_DROP_SELECTORS):
-            for tag in block.select(sel):
-                tag.decompose()
-        text = block.get_text(" ", strip=True)
+        text = _reading_text(head_el)
         if not text:
             continue
 

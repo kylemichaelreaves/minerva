@@ -276,46 +276,46 @@ def _book_at(boundaries: list[tuple[int, int]], offset: int) -> str | None:
     return book
 
 
+def _marked_segments(body: str) -> Iterator[tuple[str, int, str]]:
+    """``(locator, start_offset, text)`` for each stretch of prose between
+    two markers, once a page and a letter have both been seen."""
+    page: str | None = None
+    letter: str | None = None
+    last = 0
+    for m in _MARK_RE.finditer(body):
+        if page and letter:
+            yield f"{page}{letter.lower()}", last, body[last:m.start()]
+        if m.group(1):
+            page = m.group(1)
+        letter = m.group(2)
+        last = m.end()
+    if page and letter:
+        yield f"{page}{letter.lower()}", last, body[last:]
+
+
 def _emit_sections(body: str, *, work_title: str, source_file: str) -> Iterator[Chunk]:
     """Reconstruct Stephanus sections from the marker stream and yield one
     chunk per section."""
     boundaries = _book_boundaries(body)
     sections: dict[str, list[str]] = {}
     books: dict[str, str | None] = {}
-    order: list[str] = []
-    page: str | None = None
-    letter: str | None = None
-    last = 0
-    for m in _MARK_RE.finditer(body):
-        seg = body[last:m.start()]
-        if page and letter and seg.strip():
-            loc = f"{page}{letter.lower()}"
-            if loc not in sections:
-                sections[loc] = []
-                # Resolved at the segment's START: a heading sitting
-                # inside this segment opens the NEXT section's book, not
-                # this one's. The heading is preceded by the closing
-                # prose of the outgoing book.
-                books[loc] = _book_at(boundaries, last)
-                order.append(loc)
-            sections[loc].append(seg)
-        if m.group(1):
-            page = m.group(1)
-        letter = m.group(2)
-        last = m.end()
-    if page and letter and body[last:].strip():
-        loc = f"{page}{letter.lower()}"
+    for loc, start, seg in _marked_segments(body):
+        if not seg.strip():
+            continue
         if loc not in sections:
             sections[loc] = []
-            books[loc] = _book_at(boundaries, last)
-            order.append(loc)
-        sections[loc].append(body[last:])
+            # Resolved at the segment's START: a heading sitting
+            # inside this segment opens the NEXT section's book, not
+            # this one's. The heading is preceded by the closing
+            # prose of the outgoing book.
+            books[loc] = _book_at(boundaries, start)
+        sections[loc].append(seg)
 
-    for loc in order:
+    for loc, segments in sections.items():
         # The heading is a structural marker, not prose — it would
         # otherwise sit mid-paragraph in whichever chunk spans the
         # boundary.
-        text = _norm_text(_BUCH_RE.sub("", " ".join(sections[loc])))
+        text = _norm_text(_BUCH_RE.sub("", " ".join(segments)))
         if not text:
             continue
         # Resolved per section, not per work: Politeia's translator changes at

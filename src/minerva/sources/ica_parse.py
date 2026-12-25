@@ -52,6 +52,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from dataclasses import dataclass
 from pathlib import Path
 
 from minerva.sources._roman import roman_to_int
@@ -109,26 +110,20 @@ def _split_paragraphs(prose: str) -> list[str]:
     return out
 
 
-def _split_by_part(body: str) -> Iterator[tuple[str, str, str]]:
-    """Yield ``(section, part, prose)`` for every Part in the body.
+@dataclass(frozen=True)
+class _PartHeader:
+    """One ``Part N`` header line: its span, and the section it is in."""
 
-    ``section`` is the major-division number — either Arabic from a
-    ``SECTION N`` header (used by shorter works like Categories,
-    Sophistical Refutations, On Interpretation) or the
-    Arabic-converted form of a Roman ``BOOK I`` header (used by
-    larger works: Physics, Topics, On the Soul, the biological
-    works). ``part`` is the Part header's number (resets to 1 each
-    SECTION/BOOK).
+    start: int
+    end: int
+    section: str
+    part: str
 
-    Some short Parva Naturalia have no major-division header at all
-    (Movement of Animals, On Dreams, etc.) — those works present as
-    a flat sequence of Part headers. We treat the implied section as
-    "1" so they still produce locator-shaped section strings.
-    """
+
+def _part_headers(body: str) -> Iterator[_PartHeader]:
+    """Every Part header in the body, in order."""
 
     current_section: str | None = None
-    cuts: list[tuple[int, int, str, str]] = []  # (start, end, sec, part)
-    last_anchor: tuple[int, str, str] | None = None
     # Combined pattern: SECTION arabic, BOOK roman, or Part arabic.
     pat = re.compile(
         r"^(?:SECTION\s+(\d+)|BOOK\s+([IVXLC]+)|Part\s+(\d+))\s*$",
@@ -147,21 +142,36 @@ def _split_by_part(body: str) -> Iterator[tuple[str, str, str]]:
             # keep the current section rather than mislabeling
             # everything after it.
             continue
-        if part_num is not None:
-            if current_section is None:
-                # Flat-Part works (no SECTION/BOOK headers, e.g. some
-                # short Parva Naturalia). Synthesize section "1".
-                current_section = "1"
-            if last_anchor is not None:
-                cuts.append((last_anchor[0], m.start(), last_anchor[1], last_anchor[2]))
-            last_anchor = (m.end(), current_section, part_num)
-    if last_anchor is not None:
-        cuts.append((last_anchor[0], len(body), last_anchor[1], last_anchor[2]))
+        if current_section is None:
+            # Flat-Part works (no SECTION/BOOK headers, e.g. some
+            # short Parva Naturalia). Synthesize section "1".
+            current_section = "1"
+        yield _PartHeader(m.start(), m.end(), current_section, part_num)
 
-    for start, end, sec, part in cuts:
-        prose = body[start:end].strip()
+
+def _split_by_part(body: str) -> Iterator[tuple[str, str, str]]:
+    """Yield ``(section, part, prose)`` for every Part in the body.
+
+    ``section`` is the major-division number — either Arabic from a
+    ``SECTION N`` header (used by shorter works like Categories,
+    Sophistical Refutations, On Interpretation) or the
+    Arabic-converted form of a Roman ``BOOK I`` header (used by
+    larger works: Physics, Topics, On the Soul, the biological
+    works). ``part`` is the Part header's number (resets to 1 each
+    SECTION/BOOK).
+
+    Some short Parva Naturalia have no major-division header at all
+    (Movement of Animals, On Dreams, etc.) — those works present as
+    a flat sequence of Part headers. We treat the implied section as
+    "1" so they still produce locator-shaped section strings.
+    """
+
+    headers = list(_part_headers(body))
+    for i, header in enumerate(headers):
+        end = headers[i + 1].start if i + 1 < len(headers) else len(body)
+        prose = body[header.end : end].strip()
         if prose:
-            yield sec, part, prose
+            yield header.section, header.part, prose
 
 
 def parse_ica_text(

@@ -181,6 +181,42 @@ def _lang_from_stem(stem: str) -> str | None:
     return None
 
 
+def _edition_element(root: ET.Element, path: Path) -> ET.Element | None:
+    """The element whose textparts are the edition, or ``None`` (with a
+    line on stderr) when the file has no body to walk."""
+
+    # Two conventions in the wild:
+    #
+    # * Explicit edition wrapper — ``<body><div type="edition"
+    #   n="urn:..."><div type="textpart" subtype="book">...``. First1KGreek
+    #   and Perseus's Latin Phaedrus follow this shape.
+    # * Direct body children — ``<body><div type="textpart"
+    #   subtype="book" n="1">...<div type="textpart" subtype="book"
+    #   n="2">...``. Perseus's English Phaedrus (P4-converted) skips
+    #   the wrapper. Treat the body itself as the "edition" so the
+    #   walker descends through every sibling book.
+    body = root.find("tei:text/tei:body", _NS)
+    if body is None:
+        print(
+            f"tei_p5: {path.name!r}: no text/body root element — skipping file",
+            file=sys.stderr,
+        )
+        return None
+    first_div = body.find("tei:div", _NS)
+    if first_div is None:
+        print(
+            f"tei_p5: {path.name!r}: body has no div children — skipping file",
+            file=sys.stderr,
+        )
+        return None
+    return first_div if first_div.get("type") == "edition" else body
+
+
+def _stripped_text(root: ET.Element, xpath: str) -> str | None:
+    el = root.find(xpath, _NS)
+    return el.text.strip() if el is not None and el.text else None
+
+
 def parse_file(
     path: Path,
     *,
@@ -202,31 +238,9 @@ def parse_file(
 
     tree = _parse_xml(path)
     root = tree.getroot()
-    # Two conventions in the wild:
-    #
-    # * Explicit edition wrapper — ``<body><div type="edition"
-    #   n="urn:..."><div type="textpart" subtype="book">...``. First1KGreek
-    #   and Perseus's Latin Phaedrus follow this shape.
-    # * Direct body children — ``<body><div type="textpart"
-    #   subtype="book" n="1">...<div type="textpart" subtype="book"
-    #   n="2">...``. Perseus's English Phaedrus (P4-converted) skips
-    #   the wrapper. Treat the body itself as the "edition" so the
-    #   walker descends through every sibling book.
-    body = root.find("tei:text/tei:body", _NS)
-    if body is None:
-        print(
-            f"tei_p5: {path.name!r}: no text/body root element — skipping file",
-            file=sys.stderr,
-        )
+    edition = _edition_element(root, path)
+    if edition is None:
         return
-    first_div = body.find("tei:div", _NS)
-    if first_div is None:
-        print(
-            f"tei_p5: {path.name!r}: body has no div children — skipping file",
-            file=sys.stderr,
-        )
-        return
-    edition = first_div if first_div.get("type") == "edition" else body
     if lang is None:
         lang = _lang_from_stem(path.stem)
         if lang is None:
@@ -244,11 +258,9 @@ def parse_file(
     # The schema convention from `_resolve_work_refs` is that an empty
     # translator for an original-language chunk gets recorded as the
     # edition's `name`. Use the source edition's <editor> if present.
-    editor_el = root.find("tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:editor", _NS)
-    editor_name = editor_el.text.strip() if editor_el is not None and editor_el.text else None
+    editor_name = _stripped_text(root, "tei:teiHeader/tei:fileDesc/tei:titleStmt/tei:editor")
     # Year from the source biblStruct
-    date_el = root.find("tei:teiHeader/tei:fileDesc/tei:sourceDesc//tei:date", _NS)
-    year = date_el.text.strip() if date_el is not None and date_el.text else None
+    year = _stripped_text(root, "tei:teiHeader/tei:fileDesc/tei:sourceDesc//tei:date")
 
     for breadcrumb, paragraphs in _walk_textparts(edition, []):
         for idx, p in enumerate(paragraphs, 1):
@@ -317,22 +329,7 @@ def parse_dir(
     # Aristotle layout: subdirectories with grc.xml inside.
     sub_dirs = [e for e in directory.iterdir() if e.is_dir()]
     if sub_dirs:
-        from minerva.authors.aristotle_works import works_with_first1k
-
-        by_slug = {_slug_for_title(w.canonical_title): w for w in works_with_first1k()}
-        for entry in sorted(sub_dirs):
-            xml_file = entry / "grc.xml"
-            if not xml_file.is_file():
-                continue
-            meta = by_slug.get(entry.name)
-            if meta is None:
-                print(f"first1k: skipping unknown work directory {entry.name!r}")
-                continue
-            yield from guarded_parse_file(
-                entry.name,
-                xml_file,
-                lambda f=xml_file, w=meta.canonical_title: parse_file(f, work=w),
-            )
+        yield from _parse_aristotle_dirs(sub_dirs)
         return
 
     # Flat single-work layout (Origen / Aesop / future). Corpus =
@@ -343,13 +340,7 @@ def parse_dir(
     corpus = directory.name
     author = corpus[:1].upper() + corpus[1:]
     for xml_file in sorted(directory.glob("*.xml")):
-        stem = xml_file.stem
-        # Strip the lang suffix (_grc, _lat, _eng, ...) for the work
-        # title so per-language editions share the same `work` field.
-        for suffix in _LANG_BY_SUFFIX:
-            if stem.endswith(suffix):
-                stem = stem.removesuffix(suffix)
-                break
+        stem = _strip_lang_suffix(xml_file.stem)
         work_title = (work_titles or {}).get(xml_file.name) or stem.replace("_", " ").title()
         yield from guarded_parse_file(
             corpus,
@@ -358,6 +349,35 @@ def parse_dir(
                 f, work=w, corpus=corpus, author=author
             ),
         )
+
+
+def _parse_aristotle_dirs(sub_dirs: list[Path]) -> Iterator[Chunk]:
+    from minerva.authors.aristotle_works import works_with_first1k
+
+    by_slug = {_slug_for_title(w.canonical_title): w for w in works_with_first1k()}
+    for entry in sorted(sub_dirs):
+        xml_file = entry / "grc.xml"
+        if not xml_file.is_file():
+            continue
+        meta = by_slug.get(entry.name)
+        if meta is None:
+            print(f"first1k: skipping unknown work directory {entry.name!r}")
+            continue
+        yield from guarded_parse_file(
+            entry.name,
+            xml_file,
+            lambda f=xml_file, w=meta.canonical_title: parse_file(f, work=w),
+        )
+
+
+def _strip_lang_suffix(stem: str) -> str:
+    """Strip the lang suffix (_grc, _lat, _eng, ...) for the work
+    title so per-language editions share the same `work` field."""
+
+    for suffix in _LANG_BY_SUFFIX:
+        if stem.endswith(suffix):
+            return stem.removesuffix(suffix)
+    return stem
 
 
 def _slug_for_title(title: str) -> str:

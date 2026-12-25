@@ -300,6 +300,29 @@ def _is_label_too_short(label: str) -> bool:
     return n_tokens >= 2 and len(alpha) < 6
 
 
+def _is_attribution(label_words: list[str], surnames: set[str]) -> bool:
+    """Signal 2 of `_is_title_page_artifact`."""
+
+    if not 2 <= len(label_words) <= 5:
+        return False
+    return any(re.sub(r"[^\w]", "", w).lower() in surnames for w in label_words)
+
+
+def _is_author_with_title(
+    label: str, label_words: list[str], surnames: set[str], work: CorpusWork
+) -> bool:
+    """Signal 3 of `_is_title_page_artifact`."""
+
+    if len(label_words) <= 5:
+        return False
+    label_lower_tokens = {re.sub(r"[^\w]", "", w).lower() for w in label_words}
+    if not any(s in label_lower_tokens for s in surnames):
+        return False
+    title_words = set(re.findall(r"[A-Za-z]{4,}", work.title.lower()))
+    label_words_filtered = set(re.findall(r"[A-Za-z]{4,}", label.lower()))
+    return len(label_words_filtered & title_words) >= 2
+
+
 def _is_title_page_artifact(label: str, work: CorpusWork) -> bool:
     """Detect heading labels that are likely title-page text rather than
     chapter titles. Several signals are checked, ordered by confidence:
@@ -325,19 +348,11 @@ def _is_title_page_artifact(label: str, work: CorpusWork) -> bool:
 
     label_words = label.split()
     surnames = _surnames_for(work)
-    if surnames and 2 <= len(label_words) <= 5:
-        for w in label_words:
-            bare = re.sub(r"[^\w]", "", w).lower()
-            if bare in surnames:
-                return True
+    if _is_attribution(label_words, surnames):
+        return True
 
-    if surnames and len(label_words) > 5:
-        label_lower_tokens = {re.sub(r"[^\w]", "", w).lower() for w in label_words}
-        if any(s in label_lower_tokens for s in surnames):
-            title_words = set(re.findall(r"[A-Za-z]{4,}", work.title.lower()))
-            label_words_filtered = set(re.findall(r"[A-Za-z]{4,}", label.lower()))
-            if len(label_words_filtered & title_words) >= 2:
-                return True
+    if _is_author_with_title(label, label_words, surnames, work):
+        return True
 
     if _VOLUME_PREFIX_RE.match(label):
         return True

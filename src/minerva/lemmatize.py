@@ -50,6 +50,7 @@ touches the heavy deps.
 
 from __future__ import annotations
 
+import itertools
 import pickle
 import re
 import sys
@@ -896,35 +897,35 @@ class Lemmatizer:
             ):
                 yield list(self._tokens_from_spacy_doc(doc, source)), context
         elif self._backend == "stanza":
-            # Stanza's `Pipeline.bulk_process` accepts a list of
-            # Documents and processes them in one go, amortizing the
-            # per-call overhead that dominates per-chunk usage.
-            # Measured 2.7× on grc against per-text `nlp(text)` calls
-            # (see lemmatize-perf-plan memory). The intra-batch
-            # tokenize/pos/lemma batch sizes are already tuned by
-            # Stanza defaults — raising them further had no effect.
-            import stanza
-
-            items_iter = iter(self._prepared(items))
-            bulk = _STANZA_BULK_SIZE
-            while True:
-                batch = []
-                contexts = []
-                for _ in range(bulk):
-                    nxt = next(items_iter, None)
-                    if nxt is None:
-                        break
-                    text, ctx = nxt
-                    batch.append(stanza.Document([], text=text))
-                    contexts.append(ctx)
-                if not batch:
-                    break
-                for doc, (ctx, source) in zip(
-                    self._nlp.bulk_process(batch), contexts, strict=True
-                ):
-                    yield list(self._tokens_from_stanza_doc(doc, source)), ctx
+            yield from self._batch_pipe_stanza(items)
         else:  # pragma: no cover — guarded by __init__
             raise UnsupportedLanguageError(self.lang)
+
+    def _batch_pipe_stanza(
+        self, items: Iterable[tuple[str, object]]
+    ) -> Iterable[tuple[list[Token], object]]:
+        # Stanza's `Pipeline.bulk_process` accepts a list of
+        # Documents and processes them in one go, amortizing the
+        # per-call overhead that dominates per-chunk usage.
+        # Measured 2.7× on grc against per-text `nlp(text)` calls
+        # (see lemmatize-perf-plan memory). The intra-batch
+        # tokenize/pos/lemma batch sizes are already tuned by
+        # Stanza defaults — raising them further had no effect.
+        import stanza
+
+        items_iter = iter(self._prepared(items))
+        while True:
+            batch = []
+            contexts = []
+            for text, ctx in itertools.islice(items_iter, _STANZA_BULK_SIZE):
+                batch.append(stanza.Document([], text=text))
+                contexts.append(ctx)
+            if not batch:
+                break
+            for doc, (ctx, source) in zip(
+                self._nlp.bulk_process(batch), contexts, strict=True
+            ):
+                yield list(self._tokens_from_stanza_doc(doc, source)), ctx
 
     def _safe_n_process(self, n_process: int) -> int:
         """``n_process``, downgraded to 1 when spaCy's spawn payload
@@ -1013,29 +1014,14 @@ class Lemmatizer:
         for t in doc:
             if t.is_space or t.is_punct:
                 continue
-            start = t.idx
-            end = start + len(t.text)
-            surface = t.text
-            if offsets is not None:
-                mapped = offsets.span(start, end)
-                if mapped is None:
-                    # Nothing sound to write. A row here would carry an
-                    # offset into a string that is not the one the
-                    # Reader renders — which is the bug, not a fallback.
-                    continue
-                start, end = mapped
-                surface = source[start:end]
-            # NFC-normalise so equality with `terms.lemma` (also NFC
-            # at write time) is exact. Do NOT lowercase — German
-            # capitalises nouns and the lemmatizer's case carries
-            # that signal (`Geist` vs `geist`).
-            lemma = unicodedata.normalize("NFC", t.lemma_ or t.text)
-            # getattr, not self.lang: several tests construct a
-            # Lemmatizer via __new__ to skip the model-loading __init__,
-            # which never sets .lang — treat that as "not grc" rather
-            # than raise, since production always goes through __init__.
-            if getattr(self, "lang", None) == "grc":
-                lemma = fix_grc_lemma_ascii_prefix(surface, lemma)
+            span = _source_span(offsets, t.idx, t.idx + len(t.text))
+            if span is None:
+                # Nothing sound to write. A row here would carry an
+                # offset into a string that is not the one the
+                # Reader renders — which is the bug, not a fallback.
+                continue
+            start, end = span
+            surface = t.text if offsets is None else source[start:end]
             # spaCy returns morph as a special MorphAnalysis object
             # whose str() round-trips to the UD `Key=Val|...` shape
             # Stanza emits natively. None when empty.
@@ -1044,10 +1030,24 @@ class Lemmatizer:
                 surface=surface,
                 start=start,
                 end=end,
-                lemma=lemma,
+                lemma=self._spacy_lemma(t, surface),
                 pos=t.pos_ or None,
                 feats=morph_str,
             )
+
+    def _spacy_lemma(self, t, surface: str) -> str:
+        # NFC-normalise so equality with `terms.lemma` (also NFC
+        # at write time) is exact. Do NOT lowercase — German
+        # capitalises nouns and the lemmatizer's case carries
+        # that signal (`Geist` vs `geist`).
+        lemma = unicodedata.normalize("NFC", t.lemma_ or t.text)
+        # getattr, not self.lang: several tests construct a
+        # Lemmatizer via __new__ to skip the model-loading __init__,
+        # which never sets .lang — treat that as "not grc" rather
+        # than raise, since production always goes through __init__.
+        if getattr(self, "lang", None) == "grc":
+            lemma = fix_grc_lemma_ascii_prefix(surface, lemma)
+        return lemma
 
     def _tokens_stanza(self, text: str) -> Iterable[Token]:
         yield from self._tokens_from_stanza_doc(self._nlp(_pipeline_text(text)), text)
@@ -1071,69 +1071,91 @@ class Lemmatizer:
                 # and a synthetic SYM upos for non-alphabetic markers.
                 if w.upos in {"PUNCT", "SYM"}:
                     continue
-                # Greek lemmas are conventionally lowercase, but
-                # Stanza preserves the case of the surface — use the
-                # lemma as-is after NFC.
-                lemma = unicodedata.normalize("NFC", w.lemma or w.text)
-                # `w.feats` is the UD-formatted morph string when
-                # Stanza tagged any features; an empty string or
-                # `_` when there's nothing to report. Coerce both
-                # to None so the column is honest about gaps.
-                feats = w.feats if w.feats and w.feats != "_" else None
-                # Multi-Word Token handling (Arabic clitic expansion,
-                # German contraction splits, etc.): when Stanza splits
-                # an input token like ``والكتاب`` into multiple words,
-                # the expanded ``w.start_char`` / ``w.end_char`` are
-                # None because there's no clean character span for the
-                # sub-word in the original text. Fall back to the
-                # parent token's span — every clitic in the same input
-                # token shares it, which means multiple ``chunk_lemmas``
-                # rows can have the same (surface_start, surface_end),
-                # but token_index disambiguates them at PK level.
-                start = w.start_char
-                end = w.end_char
-                inherited = start is None or end is None
-                if inherited:
-                    parent = getattr(w, "parent", None)
-                    if parent is not None:
-                        start = parent.start_char
-                        end = parent.end_char
-                # If even the parent has no span (rare — Stanza
-                # sometimes emits synthetic tokens for empty heads),
-                # skip rather than violate the NOT NULL constraint.
-                if start is None or end is None or end <= start:
-                    continue
-                if offsets is not None:
-                    mapped = offsets.span(start, end)
-                    if mapped is None:
-                        # An offset into a string no consumer holds is
-                        # the bug, not a fallback — see #307.
-                        continue
-                    start, end = mapped
-                # Only a word with a span of its own gets its surface from
-                # the source. An expanded sub-word borrowed its parent's,
-                # and slicing that would hand every clitic the whole parent
-                # word.
-                #
-                # This is keyed on having a span, NOT on whether the text
-                # needed mapping — the two are independent, and conflating
-                # them was #314. The assignment used to live inside the
-                # branch above, so it ran only when `doc.text != source`;
-                # for `ara` the two are always equal, so `surface` stayed
-                # `w.text` — the token text the *pipeline* produced. Stanza's
-                # Arabic tokenizer rewrites that (hamza and alif variants
-                # folded, shadda dropped), leaving 214 rows in 210 chunks
-                # storing a string that is neither the corpus slice nor a
-                # sub-word of it: `حرُم` against a span reading `حُرُمٌ`.
-                surface = w.text if inherited else source[start:end]
-                yield Token(
-                    surface=surface,
-                    start=start,
-                    end=end,
-                    lemma=lemma,
-                    pos=w.upos or None,
-                    feats=feats,
-                )
+                token = _stanza_token(w, source, offsets)
+                if token is not None:
+                    yield token
+
+
+def _source_span(
+    offsets: _SourceOffsets | None, start: int, end: int
+) -> tuple[int, int] | None:
+    """A ``doc.text`` span in the caller's string, or ``None`` when it
+    cannot be placed. No ``offsets`` means the two strings are the same."""
+
+    return (start, end) if offsets is None else offsets.span(start, end)
+
+
+def _stanza_token(w, source: str, offsets: _SourceOffsets | None) -> Token | None:
+    """The :class:`Token` for one Stanza word, or ``None`` when it has no
+    place in ``source``."""
+
+    # Greek lemmas are conventionally lowercase, but
+    # Stanza preserves the case of the surface — use the
+    # lemma as-is after NFC.
+    lemma = unicodedata.normalize("NFC", w.lemma or w.text)
+    # `w.feats` is the UD-formatted morph string when
+    # Stanza tagged any features; an empty string or
+    # `_` when there's nothing to report. Coerce both
+    # to None so the column is honest about gaps.
+    feats = w.feats if w.feats and w.feats != "_" else None
+    start, end, inherited = _stanza_char_span(w)
+    # If even the parent has no span (rare — Stanza
+    # sometimes emits synthetic tokens for empty heads),
+    # skip rather than violate the NOT NULL constraint.
+    if start is None or end is None or end <= start:
+        return None
+    span = _source_span(offsets, start, end)
+    if span is None:
+        # An offset into a string no consumer holds is
+        # the bug, not a fallback — see #307.
+        return None
+    start, end = span
+    # Only a word with a span of its own gets its surface from
+    # the source. An expanded sub-word borrowed its parent's,
+    # and slicing that would hand every clitic the whole parent
+    # word.
+    #
+    # This is keyed on having a span, NOT on whether the text
+    # needed mapping — the two are independent, and conflating
+    # them was #314. The assignment used to live inside the
+    # mapping branch, so it ran only when `doc.text != source`;
+    # for `ara` the two are always equal, so `surface` stayed
+    # `w.text` — the token text the *pipeline* produced. Stanza's
+    # Arabic tokenizer rewrites that (hamza and alif variants
+    # folded, shadda dropped), leaving 214 rows in 210 chunks
+    # storing a string that is neither the corpus slice nor a
+    # sub-word of it: `حرُم` against a span reading `حُرُمٌ`.
+    surface = w.text if inherited else source[start:end]
+    return Token(
+        surface=surface,
+        start=start,
+        end=end,
+        lemma=lemma,
+        pos=w.upos or None,
+        feats=feats,
+    )
+
+
+def _stanza_char_span(w) -> tuple[int | None, int | None, bool]:
+    """``(start, end, inherited)``: a word's span in ``doc.text``, and
+    whether it is its parent token's rather than its own."""
+
+    # Multi-Word Token handling (Arabic clitic expansion,
+    # German contraction splits, etc.): when Stanza splits
+    # an input token like ``والكتاب`` into multiple words,
+    # the expanded ``w.start_char`` / ``w.end_char`` are
+    # None because there's no clean character span for the
+    # sub-word in the original text. Fall back to the
+    # parent token's span — every clitic in the same input
+    # token shares it, which means multiple ``chunk_lemmas``
+    # rows can have the same (surface_start, surface_end),
+    # but token_index disambiguates them at PK level.
+    if w.start_char is not None and w.end_char is not None:
+        return w.start_char, w.end_char, False
+    parent = getattr(w, "parent", None)
+    if parent is None:
+        return w.start_char, w.end_char, True
+    return parent.start_char, parent.end_char, True
 
 
 # Languages we know how to lemmatize. Importers check this before

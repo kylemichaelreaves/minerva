@@ -114,7 +114,94 @@ _SPLITTERS = {
 }
 
 
-def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
+# Locators whose splitter reads the file itself — the markup or the PDF
+# pages, not extracted plain text — keyed by locator within one format.
+_PDF_FILE_SPLITTERS = {
+    # "Platon: die Werke" — one PDF holding every dialogue + the
+    # Letters. The multi-work splitter reads the pages directly
+    # (heading detection + Stephanus-marker reconstruction), so it
+    # bypasses the flat extract_pdf + single-work _SPLITTERS path.
+    "platon_werke": split_platon_werke,
+}
+_EPUB_FILE_SPLITTERS = {
+    # Hegel PR: structure-aware parser reads the EPUB markup
+    # directly (typed main/remark/addition chunks per §), not the
+    # flattened text. See split_hegel_pr_epub.
+    "pr_structured": split_hegel_pr_epub,
+}
+_HTML_FILE_SPLITTERS = {
+    # Hegel PR (German): §-aware parser over the zeno.org markup,
+    # splicing the Gans-OCR Zusätze. See split_hegel_pr_de.
+    "pr_de_structured": split_hegel_pr_de,
+    # Spinoza's Ethica (Latin): structure-aware parser over the
+    # thelatinlibrary.com per-Part markup — splits each proposition
+    # into its geometric apparatus and types Scholia as 'remark'.
+    "spinoza_ethica": split_spinoza_ethica,
+    # Objections & Réponses (fr.wikisource Parsoid HTML):
+    # voice-aware parser typing objector paragraphs
+    # block_type='objection' with the objector in `speaker`.
+    "descartes_objections": split_descartes_objections,
+    # Das Kapital I–III (mlwerke.de MEW pages via Wayback):
+    # paragraph chunks with MEW page numbers + Marx's own
+    # footnotes typed 'remark'. See split_kapital_mew.
+    "kapital_mew": split_kapital_mew,
+}
+_FILE_SPLITTERS = {
+    ".pdf": _PDF_FILE_SPLITTERS,
+    ".epub": _EPUB_FILE_SPLITTERS,
+    ".html": _HTML_FILE_SPLITTERS,
+    ".htm": _HTML_FILE_SPLITTERS,
+}
+
+
+def _structured_chunks(path: Path, work: CorpusWork) -> Iterator[Chunk] | None:
+    """Chunks from the structure-aware splitter this file has, or None when
+    it goes through plain-text extraction and ``_SPLITTERS`` instead."""
+
+    suffix = path.suffix.lower()
+    file_splitter = _FILE_SPLITTERS.get(suffix, {}).get(work.locator)
+    if file_splitter is not None:
+        return file_splitter(path, work)
+    if suffix in {".html", ".htm"}:
+        # zeno.org dumps from `perseus/download_hegel_de.py` carry
+        # ZENO_PAGE markers — we use those for clean chapter boundaries
+        # rather than guessing headings from extracted plain text.
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        if "ZENO_PAGE:" in raw:
+            return split_zeno_pages(raw, work, path)
+        if work.locator == "ekgwb":
+            # eKGWB Nachlass pages: the splitter needs the raw HTML
+            # structure (div1/head/txt_block), not extracted plain text.
+            return split_ekgwb(raw, work, path)
+    if suffix == ".hocr":
+        # MDZ per-page hOCR (Schleiermacher Der Staat) — the splitter
+        # needs the raw hOCR (word bounding boxes carry the marginal
+        # Stephanus numbers), not extracted plain text.
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        return split_stephanus_de(raw, work, path)
+    return None
+
+
+def _read_plain_text(path: Path, work: CorpusWork) -> str:
+    """A ``.txt`` source, reflowed when the work is an OCR scan."""
+
+    # Descartes-style plain-text drops from Gutenberg, pre-split
+    # by `perseus/download_descartes.py` into one work per file.
+    # No extraction step needed — the splitter walks the raw text.
+    text = path.read_text(encoding="utf-8")
+    if work.ocr_reflow is None:
+        return text
+    spec = OcrReflow(
+        titles=work.ocr_reflow,
+        notes=work.ocr_reflow_notes,
+        folio_titles=work.ocr_reflow_folio_titles,
+    )
+    return reflow(text, spec, is_heading=is_heading_line)
+
+
+def _extract_text(path: Path, work: CorpusWork) -> str | None:
+    """The file's plain text, or None when another parser owns the file."""
+
     suffix = path.suffix.lower()
     if path.name.lower().endswith(".ocr.json"):
         # A re-OCR artefact standing in for a scan whose embedded text
@@ -123,27 +210,14 @@ def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         # else here. Everything downstream — page furniture, splitters,
         # locators — is unchanged: this swaps where the page text comes
         # from, not what is done with it.
-        text = extract_ocr_pages(path)
-    elif suffix == ".pdf":
-        if work.locator == "platon_werke":
-            # "Platon: die Werke" — one PDF holding every dialogue + the
-            # Letters. The multi-work splitter reads the pages directly
-            # (heading detection + Stephanus-marker reconstruction), so it
-            # bypasses the flat extract_pdf + single-work _SPLITTERS path.
-            yield from _yield_structured(split_platon_werke(path, work), path, work)
-            return
+        return extract_ocr_pages(path)
+    if suffix == ".pdf":
         # ``work.pages`` (when set) carves a sub-range of the PDF for
         # this CorpusWork. Used by the Cambridge "Practical Philosophy"
         # Gregor omnibus, where one file contains a dozen Kant works
         # at well-known page ranges from the bookmark TOC.
-        text = extract_pdf(path, pages=work.pages)
-    elif suffix == ".epub":
-        if work.locator == "pr_structured":
-            # Hegel PR: structure-aware parser reads the EPUB markup
-            # directly (typed main/remark/addition chunks per §), not the
-            # flattened text. See split_hegel_pr_epub.
-            yield from _yield_structured(split_hegel_pr_epub(path, work), path, work)
-            return
+        return extract_pdf(path, pages=work.pages)
+    if suffix == ".epub":
         # No generic EPUB path (#554). The one it had flattened the spine to
         # a string and dropped every editorial item on the way, so #534's
         # tag-don't-delete policy could not reach it — and after PR moved
@@ -152,63 +226,11 @@ def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
             f"{path.name}: EPUB needs a structured locator (as Hegel PR's "
             f"'pr_structured'); {work.locator!r} has no EPUB splitter"
         )
-    elif suffix in {".html", ".htm"}:
-        # zeno.org dumps from `perseus/download_hegel_de.py` carry
-        # ZENO_PAGE markers — we use those for clean chapter boundaries
-        # rather than guessing headings from extracted plain text.
-        raw = path.read_text(encoding="utf-8", errors="replace")
-        if work.locator == "pr_de_structured":
-            # Hegel PR (German): §-aware parser over the zeno.org markup,
-            # splicing the Gans-OCR Zusätze. See split_hegel_pr_de.
-            yield from _yield_structured(split_hegel_pr_de(path, work), path, work)
-            return
-        if work.locator == "spinoza_ethica":
-            # Spinoza's Ethica (Latin): structure-aware parser over the
-            # thelatinlibrary.com per-Part markup — splits each proposition
-            # into its geometric apparatus and types Scholia as 'remark'.
-            yield from _yield_structured(split_spinoza_ethica(path, work), path, work)
-            return
-        if work.locator == "descartes_objections":
-            # Objections & Réponses (fr.wikisource Parsoid HTML):
-            # voice-aware parser typing objector paragraphs
-            # block_type='objection' with the objector in `speaker`.
-            yield from _yield_structured(split_descartes_objections(path, work), path, work)
-            return
-        if work.locator == "kapital_mew":
-            # Das Kapital I–III (mlwerke.de MEW pages via Wayback):
-            # paragraph chunks with MEW page numbers + Marx's own
-            # footnotes typed 'remark'. See split_kapital_mew.
-            yield from _yield_structured(split_kapital_mew(path, work), path, work)
-            return
-        if "ZENO_PAGE:" in raw:
-            yield from _yield_structured(split_zeno_pages(raw, work, path), path, work)
-            return
-        if work.locator == "ekgwb":
-            # eKGWB Nachlass pages: the splitter needs the raw HTML
-            # structure (div1/head/txt_block), not extracted plain text.
-            yield from _yield_structured(split_ekgwb(raw, work, path), path, work)
-            return
-        text = extract_html(path)
-    elif suffix == ".hocr":
-        # MDZ per-page hOCR (Schleiermacher Der Staat) — the splitter
-        # needs the raw hOCR (word bounding boxes carry the marginal
-        # Stephanus numbers), not extracted plain text.
-        raw = path.read_text(encoding="utf-8", errors="replace")
-        yield from _yield_structured(split_stephanus_de(raw, work, path), path, work)
-        return
-    elif suffix == ".txt":
-        # Descartes-style plain-text drops from Gutenberg, pre-split
-        # by `perseus/download_descartes.py` into one work per file.
-        # No extraction step needed — the splitter walks the raw text.
-        text = path.read_text(encoding="utf-8")
-        if work.ocr_reflow is not None:
-            spec = OcrReflow(
-                titles=work.ocr_reflow,
-                notes=work.ocr_reflow_notes,
-                folio_titles=work.ocr_reflow_folio_titles,
-            )
-            text = reflow(text, spec, is_heading=is_heading_line)
-    elif suffix == ".xml":
+    if suffix in {".html", ".htm"}:
+        return extract_html(path)
+    if suffix == ".txt":
+        return _read_plain_text(path, work)
+    if suffix == ".xml":
         # XML files (TEI.2, TEI P5, EpiDoc) are handled by dedicated
         # parsers (``tei.parse_dir`` / ``tei_p5.parse_dir`` / etc.)
         # wired into ``ingest/registry.py``. When the corpus-label
@@ -218,9 +240,18 @@ def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         # `.xml` file is claimed by its `find_work` entry but extracted
         # by the other pipeline. Skip silently here so the two parsers
         # can coexist without a `ValueError` blowing up the reingest.
+        return None
+    raise ValueError(f"unsupported file extension {suffix!r} for {path.name}")
+
+
+def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
+    structured = _structured_chunks(path, work)
+    if structured is not None:
+        yield from _yield_structured(structured, path, work)
         return
-    else:
-        raise ValueError(f"unsupported file extension {suffix!r} for {path.name}")
+    text = _extract_text(path, work)
+    if text is None:
+        return
     splitter = _SPLITTERS[work.locator]
     chunks = list(splitter(text, work, path))
     # Fallback: if the configured locator produced nothing (a translation
@@ -237,6 +268,17 @@ def parse_file(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         chunks = split_facing_text(chunks, text, work.title)
     chunks = apply_relabel_runs(chunks, work)
     yield from apply_footnote_remarks(apply_editorial_runs(chunks, work), work)
+
+
+def _works_claiming(
+    name: str,
+    find_work: Callable[[str], CorpusWork | None],
+    find_works: Callable[[str], list[CorpusWork]] | None,
+) -> list[CorpusWork]:
+    if find_works is not None:
+        return list(find_works(name))
+    single = find_work(name)
+    return [] if single is None else [single]
 
 
 def parse_dir(
@@ -268,13 +310,7 @@ def parse_dir(
     for path in sorted(directory.iterdir()):
         if not path.is_file():
             continue
-        works_for_path: list[CorpusWork] = []
-        if find_works is not None:
-            works_for_path = list(find_works(path.name))
-        else:
-            single = find_work(path.name)
-            if single is not None:
-                works_for_path = [single]
+        works_for_path = _works_claiming(path.name, find_work, find_works)
         if not works_for_path:
             print(f"{label}: skipping unknown file {path.name!r}")
             continue

@@ -2229,3 +2229,30 @@ def test_untagged_rows_count_toward_the_total_but_not_the_facets(
     assert {b["value"]: b["count"] for b in res["work_breakdown"]} == {"Wissenschaft der Logik": 3}
     # The surface guard is the same shape; all three rows carry one here.
     assert {b["value"]: b["count"] for b in res["surface_breakdown"]} == {"Sein": 3}
+
+
+def test_an_unmerged_author_scope_lists_rows_as_stored(
+    concordance_db: sqlite3.Connection,
+) -> None:
+    result = concordance_queries.lemma_index(
+        concordance_db,
+        {"lang": "deu", "scope": "author", "author": "Hegel", "merge_case": "0"},
+    )
+    assert result["scope_label"] == "Hegel"
+    assert [(r["lemma"], r["count"], r["variants"]) for r in result["rows"]] == [
+        ("haben", 6, ["haben"]),
+        ("Geist", 4, ["Geist"]),
+        ("geistig", 2, ["geistig"]),
+    ]
+
+
+def test_a_non_numeric_max_count_is_a_400(concordance_db: sqlite3.Connection) -> None:
+    with pytest.raises(BadRequestError, match="max_count"):
+        concordance_queries.lemma_index(concordance_db, {"lang": "deu", "max_count": "x"})
+
+
+def test_a_morph_filter_without_a_value_is_a_400(concordance_db: sqlite3.Connection) -> None:
+    with pytest.raises(BadRequestError, match="must be Key=Val"):
+        concordance_queries.lemma_detail(
+            concordance_db, {"lemma": "Geist", "lang": "deu", "morph": "Case=Nom,,Case"}
+        )

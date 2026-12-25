@@ -160,6 +160,27 @@ class TestParseSection:
         with pytest.raises(locations.LocationError):
             locations.parse_section("stephanus", "five-fourteen-a")
 
+    @pytest.mark.parametrize(
+        ("kind", "section", "message"),
+        [
+            ("bekker", "1094c", "as Bekker"),
+            ("kant_ab", "C12", "as Kant A/B"),
+            ("sz_marginal", "p. 12", "as SZ marginal"),
+            ("paragraph", "44", "as paragraph"),
+            ("surah_ayah", "2.255", "as surah_ayah"),
+            ("bcv", "Gen 1", "as bcv"),
+            ("bcv", "Foo 1:1", "abbreviation 'Foo' not in canonical table"),
+        ],
+    )
+    def test_each_kind_refuses_what_it_cannot_parse(self, kind, section, message):
+        with pytest.raises(locations.LocationError, match=message):
+            locations.parse_section(kind, section)
+
+    def test_optional_suffixes_are_carried(self):
+        assert locations.parse_section("bcv", "1Cor 13:4a")["verse_suffix"] == "a"
+        assert locations.parse_section("surah_ayah", "Q 2:255b")["ayah_suffix"] == "b"
+        assert locations.parse_section("paragraph", "¶17a")["suffix"] == "a"
+
     def test_unknown_kind_raises(self):
         with pytest.raises(locations.LocationError):
             locations.parse_section("vatican", "514a")

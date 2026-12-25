@@ -359,6 +359,95 @@ _SURAH_AYAH_SECTION_RE = re.compile(
 )
 
 
+def _parse_stephanus(section: str) -> dict[str, Any]:
+    m = _STEPHANUS_SECTION_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as Stephanus (expected '514a' shape)")
+    return {"kind": "stephanus", "page": int(m.group(1)), "section": m.group(2)}
+
+
+def _parse_bekker(section: str) -> dict[str, Any]:
+    m = _BEKKER_SECTION_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as Bekker (expected '1094a' or '1094a13')")
+    page = int(m.group(1))
+    col = m.group(2)
+    line = int(m.group(3)) if m.group(3) else 1
+    return {"kind": "bekker", "page": page, "column": col, "line": line}
+
+
+def _parse_kant_ab(section: str) -> dict[str, Any]:
+    m = _KANT_AB_SECTION_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as Kant A/B (expected 'A123' or 'B456')")
+    return {"kind": "kant_ab", "edition": m.group(1), "page": int(m.group(2))}
+
+
+def _parse_sz_marginal(section: str) -> dict[str, Any]:
+    m = _SZ_MARGINAL_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as SZ marginal (expected '123' or 'SZ 123')")
+    return {"kind": "sz_marginal", "page": int(m.group(1))}
+
+
+def _parse_paragraph(section: str) -> dict[str, Any]:
+    m = _PARAGRAPH_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as paragraph (expected '§44' or '¶17a')")
+    symbol, number, suffix = m.group(1), int(m.group(2)), m.group(3)
+    payload: dict[str, Any] = {"kind": "paragraph", "symbol": symbol, "number": number}
+    if suffix:
+        payload["suffix"] = suffix
+    return payload
+
+
+def _parse_surah_ayah(section: str) -> dict[str, Any]:
+    m = _SURAH_AYAH_SECTION_RE.match(section)
+    if m is None:
+        raise LocationError(
+            f"can't parse {section!r} as surah_ayah (expected '2:255' or 'Q 2:255')"
+        )
+    return {
+        "kind": "surah_ayah",
+        "surah": int(m.group(1)),
+        "ayah": int(m.group(2)),
+        **({"ayah_suffix": m.group(3)} if m.group(3) else {}),
+    }
+
+
+def _parse_bcv(section: str) -> dict[str, Any]:
+    m = _BCV_SECTION_RE.match(section)
+    if m is None:
+        raise LocationError(f"can't parse {section!r} as bcv (expected 'Gen 1:1' or '1Cor 13:4a')")
+    abbr = m.group(1)
+    book = BCV_ABBR_TO_BOOK.get(abbr)
+    if book is None:
+        raise LocationError(
+            f"bcv book abbreviation {abbr!r} not in canonical table; "
+            f"valid: {sorted(BCV_ABBR_TO_BOOK)}"
+        )
+    payload: dict[str, Any] = {
+        "kind": "bcv",
+        "book": book,
+        "chapter": int(m.group(2)),
+        "verse": int(m.group(3)),
+    }
+    if m.group(4):
+        payload["verse_suffix"] = m.group(4)
+    return payload
+
+
+_SECTION_PARSERS: dict[str, Callable[[str], dict[str, Any]]] = {
+    "stephanus": _parse_stephanus,
+    "bekker": _parse_bekker,
+    "kant_ab": _parse_kant_ab,
+    "sz_marginal": _parse_sz_marginal,
+    "paragraph": _parse_paragraph,
+    "bcv": _parse_bcv,
+    "surah_ayah": _parse_surah_ayah,
+}
+
+
 def parse_section(kind: str, section: str) -> dict[str, Any]:
     """Inverse of :data:`SORT_KEY_FORMATTERS`. Parse a locator string
     into the structured payload that the formatter would round-trip.
@@ -368,87 +457,12 @@ def parse_section(kind: str, section: str) -> dict[str, Any]:
     optional line number (``1094a13``); when absent it defaults to 1.
     """
 
-    if kind == "stephanus":
-        m = _STEPHANUS_SECTION_RE.match(section)
-        if m is None:
-            raise LocationError(f"can't parse {section!r} as Stephanus (expected '514a' shape)")
-        return {"kind": "stephanus", "page": int(m.group(1)), "section": m.group(2)}
-
-    if kind == "bekker":
-        m = _BEKKER_SECTION_RE.match(section)
-        if m is None:
-            raise LocationError(
-                f"can't parse {section!r} as Bekker (expected '1094a' or '1094a13')"
-            )
-        page = int(m.group(1))
-        col = m.group(2)
-        line = int(m.group(3)) if m.group(3) else 1
-        return {"kind": "bekker", "page": page, "column": col, "line": line}
-
-    if kind == "kant_ab":
-        m = _KANT_AB_SECTION_RE.match(section)
-        if m is None:
-            raise LocationError(f"can't parse {section!r} as Kant A/B (expected 'A123' or 'B456')")
-        return {"kind": "kant_ab", "edition": m.group(1), "page": int(m.group(2))}
-
-    if kind == "sz_marginal":
-        m = _SZ_MARGINAL_RE.match(section)
-        if m is None:
-            raise LocationError(
-                f"can't parse {section!r} as SZ marginal (expected '123' or 'SZ 123')"
-            )
-        return {"kind": "sz_marginal", "page": int(m.group(1))}
-
-    if kind == "paragraph":
-        m = _PARAGRAPH_RE.match(section)
-        if m is None:
-            raise LocationError(f"can't parse {section!r} as paragraph (expected '§44' or '¶17a')")
-        symbol, number, suffix = m.group(1), int(m.group(2)), m.group(3) or ""
-        payload: dict[str, Any] = {"kind": "paragraph", "symbol": symbol, "number": number}
-        if suffix:
-            payload["suffix"] = suffix
-        return payload
-
-    if kind == "surah_ayah":
-        m = _SURAH_AYAH_SECTION_RE.match(section)
-        if m is None:
-            raise LocationError(
-                f"can't parse {section!r} as surah_ayah (expected '2:255' or 'Q 2:255')"
-            )
-        return {
-            "kind": "surah_ayah",
-            "surah": int(m.group(1)),
-            "ayah": int(m.group(2)),
-            **({"ayah_suffix": m.group(3)} if m.group(3) else {}),
-        }
-
-    if kind == "bcv":
-        m = _BCV_SECTION_RE.match(section)
-        if m is None:
-            raise LocationError(
-                f"can't parse {section!r} as bcv (expected 'Gen 1:1' or '1Cor 13:4a')"
-            )
-        abbr = m.group(1)
-        book = BCV_ABBR_TO_BOOK.get(abbr)
-        if book is None:
-            raise LocationError(
-                f"bcv book abbreviation {abbr!r} not in canonical table; "
-                f"valid: {sorted(BCV_ABBR_TO_BOOK)}"
-            )
-        payload_bcv: dict[str, Any] = {
-            "kind": "bcv",
-            "book": book,
-            "chapter": int(m.group(2)),
-            "verse": int(m.group(3)),
-        }
-        suffix_v = m.group(4) or ""
-        if suffix_v:
-            payload_bcv["verse_suffix"] = suffix_v
-        return payload_bcv
-
-    raise LocationError(
-        f"unknown location_kind {kind!r}; valid kinds: {sorted(SORT_KEY_FORMATTERS)}"
-    )
+    parser = _SECTION_PARSERS.get(kind)
+    if parser is None:
+        raise LocationError(
+            f"unknown location_kind {kind!r}; valid kinds: {sorted(SORT_KEY_FORMATTERS)}"
+        )
+    return parser(section)
 
 
 def format_sort_key(kind: str, payload: dict[str, Any]) -> str:

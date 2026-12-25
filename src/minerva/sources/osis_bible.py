@@ -178,25 +178,11 @@ def _verse_text(verse: ET.Element) -> str:
     return _norm_text(text_excluding(verse, _SKIP_VERSE_TAGS))
 
 
-def parse_file(
-    path: Path,
-    *,
-    corpus: str,
-    author: str,
-    lang: str,
-    edition_year: str,
-    translator: str,
-) -> Iterator[Chunk]:
-    """Yield one Chunk per ``<verse osisID="...">`` in an OSIS Bible file.
-
-    Books whose ``osisID`` isn't in :data:`OSIS_TO_ENGLISH` are
-    skipped with a warning (most likely a deuterocanonical book we
-    don't yet recognise; logged so coverage gaps are visible)."""
+def _known_books(root: ET.Element, corpus: str) -> Iterator[tuple[str, str, str, ET.Element]]:
+    """``(osisID, English title, SBL abbreviation, element)`` of each book
+    we can name, with a warning for each we can't."""
 
     from minerva.locations import BCV_BOOK_ABBR
-
-    tree = _parse_xml(path)
-    root = tree.getroot()
 
     for book_div in root.iter(f"{_OSIS_NS}div"):
         if book_div.get("type") != "book":
@@ -212,33 +198,61 @@ def parse_file(
         if sbl is None:
             print(f"{corpus}: book {title!r} not in BCV_BOOK_ABBR; add it to locations._BCV_BOOKS")
             continue
+        yield osis_book, title, sbl, book_div
 
+
+def _verse_locator(osis_id: str | None) -> tuple[int, int] | None:
+    """``(chapter, verse)`` from a verse's osisID, or None to skip it."""
+
+    if not osis_id:
+        # milestone-form <verse eID="..."/> — skip; the
+        # container-form pass already captured the content.
+        return None
+    # osisID can be a range like "Gen.1.1-Gen.1.3" for verse
+    # spans; we'd want to emit one chunk per verse. Split on
+    # the range delimiter and prefer the first part — corpora
+    # we ingest don't use ranges, but be defensive.
+    primary = osis_id.split("-", 1)[0]
+    parts = primary.split(".")
+    if len(parts) < 3:
+        # Sometimes "Gen.1" appears on a chapter-only verse
+        # (rare; an editorial scaffold). Skip — we want
+        # full verse-level granularity.
+        return None
+    try:
+        return int(parts[1]), int(parts[2])
+    except ValueError:
+        return None
+
+
+def parse_file(
+    path: Path,
+    *,
+    corpus: str,
+    author: str,
+    lang: str,
+    edition_year: str,
+    translator: str,
+) -> Iterator[Chunk]:
+    """Yield one Chunk per ``<verse osisID="...">`` in an OSIS Bible file.
+
+    Books whose ``osisID`` isn't in :data:`OSIS_TO_ENGLISH` are
+    skipped with a warning (most likely a deuterocanonical book we
+    don't yet recognise; logged so coverage gaps are visible)."""
+
+    tree = _parse_xml(path)
+    root = tree.getroot()
+
+    for osis_book, title, sbl, book_div in _known_books(root, corpus):
         # OSIS verse osisIDs encode the locator: "Gen.1.1" → book=Gen,
         # chapter=1, verse=1. Parse them directly rather than walking
         # the parent <chapter> elements; this lets us skip empty
         # chapters cleanly.
         for verse in book_div.iter(f"{_OSIS_NS}verse"):
-            osis_id = verse.get("osisID")
-            if not osis_id:
-                # milestone-form <verse eID="..."/> — skip; the
-                # container-form pass already captured the content.
+            locator = _verse_locator(verse.get("osisID"))
+            if locator is None:
                 continue
-            # osisID can be a range like "Gen.1.1-Gen.1.3" for verse
-            # spans; we'd want to emit one chunk per verse. Split on
-            # the range delimiter and prefer the first part — corpora
-            # we ingest don't use ranges, but be defensive.
-            primary = osis_id.split("-", 1)[0]
-            parts = primary.split(".")
-            if len(parts) < 3:
-                # Sometimes "Gen.1" appears on a chapter-only verse
-                # (rare; an editorial scaffold). Skip — we want
-                # full verse-level granularity.
-                continue
-            try:
-                chap = int(parts[1])
-                vnum = int(parts[2])
-            except ValueError:
-                continue
+            chap, vnum = locator
             text = _verse_text(verse)
             if not text:
                 continue

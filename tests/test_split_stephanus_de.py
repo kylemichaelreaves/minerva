@@ -113,3 +113,30 @@ def test_splitter_repairs_hyphenation(tmp_path: Path):
     # "Bil-" + "dung" rejoined to "Bildung" within Stephanus 327's segment.
     assert chunks[0].section == "327"
     assert "Bildung" in chunks[0].text
+
+
+def test_nothing_after_the_anmerkungen_header_is_emitted(tmp_path: Path):
+    hocr = "\n".join(
+        [
+            _page(1, [_line([("ERSTES", 100), ("BUCH", 200)], 10)]),
+            "<!-- MDZ_PAGE: 2 -->",
+            _page(
+                3,
+                [
+                    _line([("ERSTES", 100), ("BUCH", 200)], 10),
+                    _line([("327", 900)], 100),
+                    _line([("Ich", 100), ("ging", 200)], 200),
+                ],
+            ),
+            _page(
+                4,
+                [
+                    _line([("ANMERKUNGEN", 100)], 10),
+                    _line([("Zur", 100), ("Stelle", 200), ("330", 900)], 100),
+                ],
+            ),
+            _page(5, [_line([("Kopf", 100)], 10), _line([("Noch", 100), ("Noten", 200)], 100)]),
+        ]
+    )
+    chunks = list(split_stephanus_de(hocr, _work(), tmp_path / "x.hocr"))
+    assert [(c.section, c.text) for c in chunks] == [("327", "Ich ging")]

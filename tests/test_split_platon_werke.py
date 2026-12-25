@@ -194,3 +194,9 @@ def test_nomoi_heading_form_is_recognized():
     )
     chunks = list(_emit_sections(body, work_title="Nomoi", source_file="x.pdf"))
     assert [(c.section, c.book) for c in chunks] == [("624a", "1"), ("652a", "2")]
+
+
+def test_prose_before_the_first_full_marker_and_empty_segments_are_dropped():
+    body = "Einleitung ohne Stelle.\n[327 St.2 A]\n\n[327 St.2 B]\nIch ging hinab. \n[327 St.2 C]\n"
+    chunks = list(_emit_sections(body, work_title="Kriton", source_file="x.pdf"))
+    assert [(c.section, c.text) for c in chunks] == [("327b", "Ich ging hinab.")]

@@ -81,14 +81,10 @@ def test_parse_dir_records_per_file_failures(tmp_path: Path, capsys):
     assert "broken.txt" in capsys.readouterr().err
 
 
-def test_structured_parser_zero_chunks_warns(tmp_path: Path, capsys, monkeypatch):
+def test_structured_parser_zero_chunks_warns(tmp_path: Path, capsys):
     """Structure-aware splitters (yield-from branches) must warn when
     they emit nothing — unlike _SPLITTERS locators there is no chapter
     fallback."""
-
-    from minerva.corpus import split_ekgwb
-
-    monkeypatch.setattr(split_ekgwb, "split_ekgwb", lambda _raw, _work, _path: iter([]))
 
     html = tmp_path / "page.html"
     html.write_text("<html><body><div>stub</div></body></html>", encoding="utf-8")

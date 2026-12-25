@@ -8,6 +8,7 @@ local files; we don't ship those into the test tree.
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -1888,3 +1889,149 @@ def test_parse_file_refuses_an_epub_without_a_structured_locator(tmp_path: Path)
     work = _make_work("chapter")
     with pytest.raises(ValueError, match="structured"):
         next(parse_file(epub, work))
+
+
+def test_split_by_kant_ab_reads_markers_and_repairs_misread_roman_pages(tmp_path: Path):
+    text = (
+        "Title page of the work.\n"
+        "Axill\n"
+        "Preface page thirteen.\n"
+        "A 11\n"
+        "Preface page two, its numeral misread.\n"
+        "B 12\n"
+        "Preface page with an arabic number that is no known misreading.\n"
+        "A 40\nOne.\nA 41\nTwo.\nA 42\nThree.\nA 43\nFour.\nA 44\nFive.\nA 45\nSix.\n"
+        "Section II. On Time <B>\n"
+        "A449/B477\n"
+        "Passage in both editions.\n"
+        "B 11\n"
+        "Body page eleven.\n"
+        "B 12\n"
+    )
+    chunks = list(corpus_parse.split_by_kant_ab(text, _make_work("kant_ab"), tmp_path / "x.pdf"))
+    assert [c.section for c in chunks] == [
+        "¶1",
+        "Axiii",
+        "Aii",
+        "B12",
+        "A40",
+        "A41",
+        "A42",
+        "A43",
+        "A44",
+        "A45",
+        "A449",
+        "B11",
+    ]
+    assert [c.book for c in chunks[-3:]] == [None, "Section II. On Time", "Section II. On Time"]
+    assert len({c.chunk_id for c in chunks}) == len(chunks)
+
+
+def test_split_zeno_pages_reads_a_page_without_paragraph_elements(tmp_path: Path):
+    html = (
+        "<!-- ZENO_PAGE: /P/W -->\n<div id='zenoCOText'></div>\n"
+        "<!-- ZENO_PAGE: /P/W/A -->\n"
+        "<div class='zenoCOHeader'>Kopf</div><div id='zenoCOText'>Nur nackter Text.</div>\n"
+    )
+    chunks = list(corpus_parse.split_zeno_pages(html, _make_work("chapter"), tmp_path / "x.html"))
+    assert [(c.section, c.text) for c in chunks] == [("A, ¶1", "Nur nackter Text.")]
+
+
+def test_split_zeno_pages_types_kants_remarks_page_by_page(tmp_path: Path):
+    html = (
+        "<!-- ZENO_PAGE: /P/W -->\n<p>Titel des Werks.</p>\n"
+        "<!-- ZENO_PAGE: /P/W/A -->\n<p>Anmerkung</p><p>Der Text der Anmerkung.</p>\n"
+        "<!-- ZENO_PAGE: /P/W/B -->\n<p>Wieder der Haupttext.</p>\n"
+    )
+    work = dataclasses.replace(_make_work("chapter"), author="Kant")
+    chunks = list(corpus_parse.split_zeno_pages(html, work, tmp_path / "x.html"))
+    assert [c.block_type for c in chunks] == [None, "remark", "remark", None]
+
+
+# ---------- parse_file / parse_dir dispatch ----------
+
+
+def _parse_named(tmp_path: Path, name: str, content: str, locator: str) -> list:
+    path = tmp_path / name
+    path.write_text(content, encoding="utf-8")
+    return list(corpus_parse.parse_file(path, _make_work(locator)))
+
+
+@pytest.mark.parametrize(
+    ("name", "locator", "content", "section"),
+    [
+        (
+            "pr_de.html",
+            "pr_de_structured",
+            '<h4>§ 1</h4><p class="zenoPLm4n0">Hauptsatz.</p>',
+            "§1",
+        ),
+        (
+            "ethica_ll_1.HTM",
+            "spinoza_ethica",
+            "<p>PROPOSITIO I : Substantia prior est.</p>",
+            "E I, P1",
+        ),
+        ("objections_rep1.html", "descartes_objections", "<p>Une réponse.</p>", "Rép. I, ¶ 1"),
+        ("me23_049.htm", "kapital_mew", "<title>Vorwort</title><p>Text.</p>", "Vorwort, ¶ 1"),
+        (
+            "nachlass.html",
+            "ekgwb",
+            '<div class="div1"><div class="head">25[1]</div>Ein Gedanke.</div>',
+            "NF-2000,25[1]",
+        ),
+        # The page markers win over the locator.
+        ("dump.html", "ekgwb", "<!-- ZENO_PAGE: /P/W -->\n<p>Ein Absatz.</p>", "¶1"),
+        ("plain.html", "chapter", "<p>Just one paragraph.</p>", "¶1"),
+        ("plain.txt", "chapter", "Just one paragraph.", "¶1"),
+        # No § anywhere: the chapter splitter takes over.
+        ("fallback.txt", "section", "Just one paragraph.", "¶1"),
+        (
+            "staat.hocr",
+            "stephanus_de",
+            "<!-- MDZ_PAGE: 1 -->"
+            "<span class='ocrx_word' title='bbox 10 10 60 40'>BUCH</span>"
+            "<span class='ocrx_word' title='bbox 900 100 950 130'>327</span>"
+            "<span class='ocrx_word' title='bbox 10 200 60 230'>Ich</span>",
+            "327",
+        ),
+    ],
+)
+def test_parse_file_picks_the_splitter_for_the_format(
+    tmp_path: Path, name: str, locator: str, content: str, section: str
+):
+    assert [c.section for c in _parse_named(tmp_path, name, content, locator)] == [section]
+
+
+def test_parse_file_leaves_xml_to_the_tei_parsers(tmp_path: Path):
+    assert _parse_named(tmp_path, "x_grc.xml", "<TEI/>", "chapter") == []
+
+
+def test_parse_file_refuses_an_unknown_extension(tmp_path: Path):
+    with pytest.raises(ValueError, match=r"unsupported file extension '\.docx' for x\.docx"):
+        _parse_named(tmp_path, "x.docx", "text", "chapter")
+
+
+def test_parse_dir_runs_every_work_a_file_holds_and_names_unknown_files(tmp_path: Path, capsys):
+    (tmp_path / "a.txt").write_text("One paragraph.", encoding="utf-8")
+    (tmp_path / "b.txt").write_text("Unclaimed.", encoding="utf-8")
+    (tmp_path / "sub").mkdir()
+    works = [
+        dataclasses.replace(_make_work("chapter", code=c), title=f"Work {c}")
+        for c in ("one", "two")
+    ]
+
+    def find_works(name: str) -> list[corpus_works.CorpusWork]:
+        return works if name == "a.txt" else []
+
+    chunks = list(
+        corpus_parse.parse_dir(tmp_path, lambda _name: None, label="lab", find_works=find_works)
+    )
+    assert [c.work for c in chunks] == ["Work one", "Work two"]
+    assert capsys.readouterr().out == "lab: skipping unknown file 'b.txt'\n"
+
+    # Without the plural lookup each file has at most one work.
+    single = corpus_parse.parse_dir(
+        tmp_path, lambda name: works[0] if name == "a.txt" else None, label="lab"
+    )
+    assert [c.work for c in single] == ["Work one"]

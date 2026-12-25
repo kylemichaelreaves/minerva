@@ -739,3 +739,57 @@ def test_a_stray_unrecognized_unit_in_a_chunked_body_stays_quiet(tmp_path: Path,
     path = _write_xml(tmp_path, "mixed_gr.xml", xml)
     list(tei.parse_file(path, corpus="epictetus", author="Epictetus"))
     assert "unrecognized" not in capsys.readouterr().out
+
+
+def _bundle(tmp_path: Path, body: str) -> Path:
+    path = tmp_path / "work_en.xml"
+    path.write_text(f"<TEI.2><text>{body}</text></TEI.2>")
+    return path
+
+
+def test_secondary_milestones_move_the_page_and_never_split(tmp_path: Path):
+    path = _bundle(
+        tmp_path,
+        '<body><milestone unit="section" n="1"/>one<milestone unit="para"/>two'
+        '<milestone unit="page" n="7"/> three<milestone unit="section"/>'
+        '<milestone unit="section" n="2"/>four<milestone unit="bekker line" n="9"/></body>',
+    )
+    chunks = list(tei.parse_file(path, corpus="aristotle", author="Aristotle"))
+    assert [(c.section, c.page, c.text) for c in chunks] == [
+        ("1", "7", "one two three"),
+        ("2", "9", "four"),
+    ]
+
+
+def test_cards_are_labelled_by_line_alone_outside_a_book(tmp_path: Path):
+    path = _bundle(
+        tmp_path,
+        '<body><milestone unit="card" n="1"/>proem'
+        '<div1 type="Book" n="3"><milestone unit="card" n="40"/>sing</div1></body>',
+    )
+    chunks = list(tei.parse_file(path, corpus="homer", author="Homer"))
+    assert [c.section for c in chunks] == ["1", "3.40"]
+
+
+def test_empty_and_nested_notes_and_casts(tmp_path: Path):
+    path = _bundle(
+        tmp_path,
+        '<body><milestone unit="section" n="1"/>text<note> </note><castList/>'
+        "<note>outer <note>inner</note></note>"
+        "<castList>Two<castList>nested</castList></castList></body>",
+    )
+    chunks = list(tei.parse_file(path, corpus="plato", author="Plato"))
+    assert [(c.block_type, c.text) for c in chunks] == [
+        (None, "text"),
+        ("note", "outer inner"),
+        ("cast", "Two nested"),
+    ]
+
+
+def test_a_group_member_without_a_body_is_passed_over(tmp_path: Path):
+    path = _bundle(
+        tmp_path,
+        '<group><text n="Lost"/><text n="Kept"><body><p>words</p></body></text></group>',
+    )
+    chunks = list(tei.parse_file(path, corpus="epictetus", author="Epictetus"))
+    assert [(c.work, c.text) for c in chunks] == [("Kept", "words")]

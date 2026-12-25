@@ -103,6 +103,17 @@ class TestEditionScoping:
         assert r["lang"] == "grc"
         assert r["total"] == 3
 
+    def test_a_translation_with_its_own_title_leads_with_it(self, tmp_path):
+        jsonl = tmp_path / "local.jsonl"
+        shorey = _trans("Paul Shorey", "1930", "327a", 1) | {"title_local": "The Republic"}
+        jsonl.write_text("\n".join(json.dumps(c) for c in [_grc("327a", 1), shorey]))
+        conn = store.open_db(tmp_path / "local.sqlite")
+        store.insert_chunks(conn, jsonl)
+        editions = work_range(conn, "Republic", {"lang": "eng"})["editions"]
+        assert [(e["short"], e["label"]) for e in editions if not e["is_original"]] == [
+            ("The Republic", "The Republic · Paul Shorey · 1930")
+        ]
+
     def test_at_section_preserves_position_across_switch(self, editions_db):
         base = work_range(editions_db, "Republic", {"lang": "eng"})  # Shorey
         jowett = next(e for e in base["editions"] if e["short"] == "Jowett")

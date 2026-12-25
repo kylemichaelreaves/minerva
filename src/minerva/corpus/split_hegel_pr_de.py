@@ -29,6 +29,7 @@ See ``docs/block-structure-remediation-plan.md`` (Phase 2).
 
 from __future__ import annotations
 
+import dataclasses
 import re
 from collections import defaultdict
 from collections.abc import Iterator
@@ -163,6 +164,52 @@ def _chunk(
     )
 
 
+def _prose_text(el, txt: str) -> str:
+    """The paragraph's text without page markers; empty when it is not prose."""
+
+    return _PAGE_MARKER_RE.sub("", txt).strip() if _is_prose(el) else ""
+
+
+@dataclasses.dataclass
+class _Position:
+    """Where the document walk stands: inside a §, inside a front-matter
+    piece, or in neither."""
+
+    front_headings: set[str]
+    section: int | None = None
+    front: str | None = None
+    front_idx: int = 0
+
+    def enter_heading(self, txt: str) -> None:
+        m = _SECTION_RE.search(txt)
+        if m and txt.strip().startswith("§"):
+            self.section = int(m.group(1))
+        elif self.section is None and txt.lower() in self.front_headings:
+            self.front = txt
+            self.front_idx = 0
+        elif self.section is None:
+            self.front = None
+
+
+def _section_chunks(
+    work: CorpusWork, path: Path, n: int, paras: list[str], addition: str | None
+) -> Iterator[Chunk]:
+    """One § — main, Remark, then Addition."""
+
+    typed = [
+        (f"§{n}", None, paras[:1]),
+        (f"§{n} Anmerkung", "remark", paras[1:]),
+        (f"§{n} Zusatz", "addition", [] if addition is None else [addition]),
+    ]
+    for section, block_type, paragraphs in typed:
+        # `_chunk` returns None for a part this § does not have.
+        chunk = _chunk(
+            work, path, section=section, book=None, block_type=block_type, paragraphs=paragraphs
+        )
+        if chunk is not None:
+            yield chunk
+
+
 def split_hegel_pr_de(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     try:
         from bs4 import BeautifulSoup  # type: ignore[import-untyped]
@@ -174,13 +221,10 @@ def split_hegel_pr_de(path: Path, work: CorpusWork) -> Iterator[Chunk]:
         ) from exc
 
     additions = _load_zusaetze(path.parent / _ZUSAETZE_FILE)
-    front_headings = {h.lower() for h in work.front_matter_headings}
+    at = _Position(front_headings={h.lower() for h in work.front_matter_headings})
     soup = BeautifulSoup(path.read_text(encoding="utf-8", errors="replace"), "html.parser")
 
     by_section: dict[int, list[str]] = defaultdict(list)
-    cur: int | None = None
-    cur_front: str | None = None
-    front_idx = 0
 
     # Pass 1: accumulate prose by § number (handles the duplicate, out-of-
     # order TOC headings — only one occurrence per § carries prose). Front
@@ -188,29 +232,20 @@ def split_hegel_pr_de(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     for el in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p"]):
         txt = el.get_text(" ", strip=True)
         if el.name != "p":
-            m = _SECTION_RE.search(txt)
-            if m and txt.strip().startswith("§"):
-                cur = int(m.group(1))
-            elif cur is None and txt.lower() in front_headings:
-                cur_front = txt
-                front_idx = 0
-            elif cur is None:
-                cur_front = None
+            at.enter_heading(txt)
             continue
-        if not _is_prose(el):
-            continue
-        body = _PAGE_MARKER_RE.sub("", txt).strip()
+        body = _prose_text(el, txt)
         if not body:
             continue
-        if cur is not None:
-            by_section[cur].append(body)
-        elif cur_front is not None:
-            front_idx += 1
+        if at.section is not None:
+            by_section[at.section].append(body)
+        elif at.front is not None:
+            at.front_idx += 1
             chunk = _chunk(
                 work,
                 path,
-                section=f"{cur_front}, ¶{front_idx}",
-                book=cur_front,
+                section=f"{at.front}, ¶{at.front_idx}",
+                book=at.front,
                 block_type=None,
                 paragraphs=[body],
             )
@@ -219,32 +254,4 @@ def split_hegel_pr_de(path: Path, work: CorpusWork) -> Iterator[Chunk]:
 
     # Pass 2: emit §§ in numeric order — main, Remark, then Addition.
     for n in sorted(set(by_section) | set(additions)):
-        paras = by_section.get(n, [])
-        if paras:
-            main = _chunk(
-                work, path, section=f"§{n}", book=None, block_type=None, paragraphs=paras[:1]
-            )
-            if main is not None:
-                yield main
-            if len(paras) > 1:
-                rem = _chunk(
-                    work,
-                    path,
-                    section=f"§{n} Anmerkung",
-                    book=None,
-                    block_type="remark",
-                    paragraphs=paras[1:],
-                )
-                if rem is not None:
-                    yield rem
-        if n in additions:
-            add = _chunk(
-                work,
-                path,
-                section=f"§{n} Zusatz",
-                book=None,
-                block_type="addition",
-                paragraphs=[additions[n]],
-            )
-            if add is not None:
-                yield add
+        yield from _section_chunks(work, path, n, by_section.get(n, []), additions.get(n))

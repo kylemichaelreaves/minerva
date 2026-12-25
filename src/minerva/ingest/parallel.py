@@ -147,6 +147,92 @@ def ingest_runs_from_results(results: dict, log) -> None:
         )
 
 
+def _collect_results(
+    futures: dict[Any, str], *, per_source_timing: bool
+) -> dict[str, dict[str, Any]]:
+    """Each source's status dict, reported on stderr as it finishes."""
+
+    results: dict[str, dict[str, Any]] = {}
+    for fut in as_completed(futures):
+        sid = futures[fut]
+        try:
+            res = fut.result()
+        except Exception as exc:
+            # Intentionally broad: pool-level failure. Should only
+            # fire on pickling errors or pool death; the per-source
+            # try/except inside ``_worker_parse_source`` catches
+            # everything else.
+            results[sid] = {
+                "source_id": sid,
+                "skipped": False,
+                "elapsed": 0.0,
+                "count": 0,
+                "error": f"pool-level: {type(exc).__name__}: {exc}",
+            }
+            continue
+        results[sid] = res
+        if res.get("error"):
+            print(
+                f"ingest:{sid} FAILED — {res['error']}",
+                file=sys.stderr,
+            )
+        elif per_source_timing and not res.get("skipped"):
+            print(
+                f"timing: ingest:{sid}  {res['elapsed']:.2f}s ({res['count']} chunks)",
+                file=sys.stderr,
+            )
+    return results
+
+
+def _merge_results(
+    results: dict[str, dict[str, Any]],
+) -> tuple[list[Path], int, dict[str, int], dict[str, list[str]], list[str]]:
+    """The workers' status dicts as :func:`parallel_ingest`'s return value."""
+
+    # Order shards by INGEST_SOURCES order — deterministic merge so a
+    # full ingest with ``--jobs N`` produces the same JSONL as
+    # ``--jobs 1``.
+    shard_paths: list[Path] = []
+    total = 0
+    counts: dict[str, int] = {}
+    failures: dict[str, list[str]] = {}
+    dropped: list[str] = []
+    for source in INGEST_SOURCES:
+        res = results.get(source.id)
+        if res is None:
+            continue
+        msgs = _failure_messages(res)
+        if msgs:
+            failures[source.id] = msgs
+        if res.get("skipped"):
+            continue
+        shard = _surviving_shard(res)
+        if shard is None:
+            dropped.append(source.id)
+            continue
+        shard_paths.append(shard)
+        total += res["count"]
+        for k, v in res.get("counts", {}).items():
+            counts[k] = counts.get(k, 0) + v
+    return shard_paths, total, counts, failures, dropped
+
+
+def _failure_messages(res: dict[str, Any]) -> list[str]:
+    msgs = list(res.get("parse_failures") or [])
+    if res.get("error"):
+        msgs.append(str(res["error"]))
+    return msgs
+
+
+def _surviving_shard(res: dict[str, Any]) -> Path | None:
+    """The source's shard, or None when it failed or the file is missing."""
+
+    if res.get("error") or not res.get("shard"):
+        return None
+    shard = Path(res["shard"])
+    return shard if shard.exists() else None
+
+
 def parallel_ingest(
     source_ids: list[str],
     paths_by_kwarg: dict[str, Path | None],
@@ -214,67 +300,9 @@ def parallel_ingest(
                 )
             ] = sid
 
-        results: dict[str, dict[str, Any]] = {}
-        for fut in as_completed(futures):
-            sid = futures[fut]
-            try:
-                res = fut.result()
-            except Exception as exc:
-                # Intentionally broad: pool-level failure. Should only
-                # fire on pickling errors or pool death; the per-source
-                # try/except inside ``_worker_parse_source`` catches
-                # everything else.
-                results[sid] = {
-                    "source_id": sid,
-                    "skipped": False,
-                    "elapsed": 0.0,
-                    "count": 0,
-                    "error": f"pool-level: {type(exc).__name__}: {exc}",
-                }
-                continue
-            results[sid] = res
-            if res.get("error"):
-                print(
-                    f"ingest:{sid} FAILED — {res['error']}",
-                    file=sys.stderr,
-                )
-                continue
-            if per_source_timing and not res.get("skipped"):
-                print(
-                    f"timing: ingest:{sid}  {res['elapsed']:.2f}s ({res['count']} chunks)",
-                    file=sys.stderr,
-                )
+        results = _collect_results(futures, per_source_timing=per_source_timing)
 
-    # Order shards by INGEST_SOURCES order — deterministic merge so a
-    # full ingest with ``--jobs N`` produces the same JSONL as
-    # ``--jobs 1``.
-    shard_paths: list[Path] = []
-    total = 0
-    counts: dict[str, int] = {}
-    failures: dict[str, list[str]] = {}
-    dropped: list[str] = []
-    for source in INGEST_SOURCES:
-        res = results.get(source.id)
-        if res is None:
-            continue
-        msgs = list(res.get("parse_failures") or [])
-        if res.get("error"):
-            msgs.append(str(res["error"]))
-        if msgs:
-            failures[source.id] = msgs
-        if res.get("skipped"):
-            continue
-        if res.get("error"):
-            dropped.append(source.id)
-            continue
-        shard = Path(res.get("shard", ""))
-        if not res.get("shard") or not shard.exists():
-            dropped.append(source.id)
-            continue
-        shard_paths.append(shard)
-        total += res["count"]
-        for k, v in res.get("counts", {}).items():
-            counts[k] = counts.get(k, 0) + v
+    shard_paths, total, counts, failures, dropped = _merge_results(results)
 
     # Unconditional — NOT gated on `per_source_timing`. That flag controls the
     # stderr print; a history assembled only from runs where someone

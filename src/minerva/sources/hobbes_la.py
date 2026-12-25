@@ -447,31 +447,7 @@ def parse_file(
     dialogue = work_code in _DIALOGUE_CODES
     classified = _drop_margin_orphans(classified, keep_turns=dialogue)
 
-    # Split into per-chapter runs. Everything before the first CAPUT is
-    # front matter (half-title, dedication) and is dropped with it.
-    chapters: list[tuple[int, list[_Line]]] = []
-    current: list[_Line] | None = None
-    current_chap: int | None = None
-    seen: set[int] = set()
-    for ln in classified:
-        if ln.kind == "caput":
-            chap = int(ln.payload)  # type: ignore[arg-type]
-            # A repeated or backwards chapter number is a cross-
-            # reference the heading regex caught, not a new chapter.
-            if chap in seen or (current_chap is not None and chap < current_chap):
-                continue
-            if current is not None and current_chap is not None:
-                chapters.append((current_chap, current))
-            current = []
-            current_chap = chap
-            seen.add(chap)
-            continue
-        if current is not None:
-            current.append(ln)
-    if current is not None and current_chap is not None:
-        chapters.append((current_chap, current))
-
-    chapters = _recover_missing_chapters(chapters, max_chap=max_chap)
+    chapters = _recover_missing_chapters(_split_chapters(classified), max_chap=max_chap)
 
     for chap, chap_lines in chapters:
         book = f"Cap {chap}"
@@ -501,6 +477,27 @@ def parse_file(
                 edition_year=edition_year,
                 citation_system=None,
             )
+
+
+def _split_chapters(classified: list[_Line]) -> list[tuple[int, list[_Line]]]:
+    """The classified lines as ``(chapter number, lines)`` runs."""
+
+    # Split into per-chapter runs. Everything before the first CAPUT is
+    # front matter (half-title, dedication) and is dropped with it.
+    chapters: list[tuple[int, list[_Line]]] = []
+    seen: set[int] = set()
+    for ln in classified:
+        if ln.kind == "caput":
+            chap = int(ln.payload)  # type: ignore[arg-type]
+            # A repeated or backwards chapter number is a cross-
+            # reference the heading regex caught, not a new chapter.
+            if chap in seen or (chapters and chap < chapters[-1][0]):
+                continue
+            chapters.append((chap, []))
+            seen.add(chap)
+        elif chapters:
+            chapters[-1][1].append(ln)
+    return chapters
 
 
 def _chapter_texts(lines: list[_Line], *, dialogue: bool) -> Iterator[str]:

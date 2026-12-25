@@ -38,6 +38,7 @@ work (``locator="pr_structured"``).
 
 from __future__ import annotations
 
+import dataclasses
 import re
 import zipfile
 from collections.abc import Iterator
@@ -160,6 +161,87 @@ def _flush_section(
             yield chunk
 
 
+def _section_head_number(heading: str) -> int | None:
+    m = _SECTION_RE.search(heading)
+    if m and heading.strip().startswith("§"):
+        return int(m.group(1))
+    return None
+
+
+@dataclasses.dataclass
+class _Position:
+    """Where the document walk stands: inside a §, inside a front-matter
+    piece, or in neither."""
+
+    front_headings: set[str]
+    section: int | None = None
+    front: str | None = None
+    front_idx: int = 0
+    mode: str = "main"
+    blocks: list[tuple[str, str]] = dataclasses.field(default_factory=list)
+    """(mode, text) for the current §."""
+
+    def open_section(self, n: int) -> None:
+        self.section = n
+        self.front = None
+        self.blocks = []
+        self.mode = "main"
+
+    def enter_front_matter(self, heading: str) -> None:
+        """A heading that is not a § head; only matters before the first §."""
+
+        if self.section is not None:
+            return
+        if heading.lower() in self.front_headings:
+            self.front = heading
+            self.front_idx = 0
+        else:
+            self.front = None
+
+
+def _flush_position(work: CorpusWork, path: Path, at: _Position) -> Iterator[Chunk]:
+    if at.section is not None:
+        yield from _flush_section(work, path, at.section, at.blocks)
+
+
+def _take_heading(work: CorpusWork, path: Path, at: _Position, txt: str) -> Iterator[Chunk]:
+    """Move to the heading ``txt``, emitting the § it closes, if any.
+
+    A § head (strictly increasing — backward "§ N" refs are spurious
+    cross-references) opens a new section; a named front-matter head opens
+    front-matter capture; any other pre-§ head ends front-matter capture."""
+
+    n = _section_head_number(txt)
+    if n is None:
+        at.enter_front_matter(txt)
+    elif at.section is None or n > at.section:
+        yield from _flush_position(work, path, at)
+        at.open_section(n)
+    # else: spurious backward §-reference — ignore.
+
+
+def _take_paragraph(
+    work: CorpusWork, path: Path, at: _Position, txt: str, css: str
+) -> Iterator[Chunk]:
+    """Add a paragraph to the current §, or emit it as front matter."""
+
+    if at.section is not None:
+        at.mode = _classify(at.mode, txt, css)
+        at.blocks.append((at.mode, txt))
+    elif at.front is not None:
+        at.front_idx += 1
+        chunk = _make_chunk(
+            work,
+            path,
+            section=f"{at.front}, ¶{at.front_idx}",
+            book=at.front,
+            block_type=None,
+            paragraphs=[txt],
+        )
+        if chunk is not None:
+            yield chunk
+
+
 def split_hegel_pr_epub(path: Path, work: CorpusWork) -> Iterator[Chunk]:
     try:
         from bs4 import BeautifulSoup  # type: ignore[import-untyped]
@@ -170,12 +252,7 @@ def split_hegel_pr_epub(path: Path, work: CorpusWork) -> Iterator[Chunk]:
             "EPUB ingest requires `beautifulsoup4`. Install with `pip install -e '.[hegel]'`."
         ) from exc
 
-    front_headings = {h.lower() for h in work.front_matter_headings}
-    cur_section: int | None = None
-    cur_front: str | None = None
-    front_idx = 0
-    blocks: list[tuple[str, str]] = []  # (mode, text) for the current §
-    mode = "main"
+    at = _Position(front_headings={h.lower() for h in work.front_matter_headings})
 
     with zipfile.ZipFile(path) as z:
         names = sorted(n for n in z.namelist() if _CONTENT_FILE_RE.search(n))
@@ -184,53 +261,14 @@ def split_hegel_pr_epub(path: Path, work: CorpusWork) -> Iterator[Chunk]:
             for el in soup.find_all(["h1", "h2", "h3", "h4", "h5", "h6", "p"]):
                 txt = el.get_text(" ", strip=True)
                 if el.name != "p":
-                    # Heading: back-matter boundary stops the parse; a §
-                    # head (strictly increasing — backward "§ N" refs are
-                    # spurious cross-references) opens a new section; a
-                    # named front-matter head opens front-matter capture;
-                    # any other pre-§ head ends front-matter capture.
-                    low = txt.lower()
-                    if low in _STOP_HEADINGS:
-                        if cur_section is not None:
-                            yield from _flush_section(work, path, cur_section, blocks)
+                    # Back-matter boundary stops the parse.
+                    if txt.lower() in _STOP_HEADINGS:
+                        yield from _flush_position(work, path, at)
                         return
-                    m = _SECTION_RE.search(txt)
-                    if m and txt.strip().startswith("§"):
-                        n = int(m.group(1))
-                        if cur_section is None or n > cur_section:
-                            if cur_section is not None:
-                                yield from _flush_section(work, path, cur_section, blocks)
-                            cur_section = n
-                            cur_front = None
-                            blocks = []
-                            mode = "main"
-                        # else: spurious backward §-reference — ignore.
-                    elif cur_section is None and low in front_headings:
-                        cur_front = txt
-                        front_idx = 0
-                    elif cur_section is None:
-                        cur_front = None
-                    continue
-                # Paragraph.
-                if not txt:
+                    yield from _take_heading(work, path, at, txt)
                     continue
                 css = " ".join(el.get("class", []))
-                if "footnote" in css:
-                    continue  # deferred — see module docstring
-                if cur_section is not None:
-                    mode = _classify(mode, txt, css)
-                    blocks.append((mode, txt))
-                elif cur_front is not None:
-                    front_idx += 1
-                    chunk = _make_chunk(
-                        work,
-                        path,
-                        section=f"{cur_front}, ¶{front_idx}",
-                        book=cur_front,
-                        block_type=None,
-                        paragraphs=[txt],
-                    )
-                    if chunk is not None:
-                        yield chunk
-    if cur_section is not None:
-        yield from _flush_section(work, path, cur_section, blocks)
+                # Footnotes are deferred — see module docstring
+                if txt and "footnote" not in css:
+                    yield from _take_paragraph(work, path, at, txt, css)
+    yield from _flush_position(work, path, at)

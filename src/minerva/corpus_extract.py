@@ -607,6 +607,14 @@ def _fuse_kerned_words(line_words: list[tuple]) -> str:
     return " ".join(parts)
 
 
+def _count_short_lines(lines: list[str], counts: dict[str, int]) -> None:
+    # Headers and footers are typically short, so only count lines <= 80 chars.
+    for line in lines:
+        s = line.strip()
+        if 0 < len(s) <= 80:
+            counts[s] = counts.get(s, 0) + 1
+
+
 def _detect_page_chrome(pages: list[list[str]], threshold: float = 0.5) -> set[str]:
     """Identify lines that recur in the top/bottom 4 lines of >= 50% of pages."""
 
@@ -615,15 +623,8 @@ def _detect_page_chrome(pages: list[list[str]], threshold: float = 0.5) -> set[s
     top_counts: dict[str, int] = {}
     bot_counts: dict[str, int] = {}
     for page_lines in pages:
-        # Headers and footers are typically short, so only count lines <= 80 chars.
-        for line in page_lines[:4]:
-            s = line.strip()
-            if 0 < len(s) <= 80:
-                top_counts[s] = top_counts.get(s, 0) + 1
-        for line in page_lines[-4:]:
-            s = line.strip()
-            if 0 < len(s) <= 80:
-                bot_counts[s] = bot_counts.get(s, 0) + 1
+        _count_short_lines(page_lines[:4], top_counts)
+        _count_short_lines(page_lines[-4:], bot_counts)
     cutoff = max(2, int(len(pages) * threshold))
     chrome: set[str] = set()
     for counts in (top_counts, bot_counts):

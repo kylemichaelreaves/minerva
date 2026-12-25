@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from minerva.sources import tei_p5
 
 _TEI = """<?xml version="1.0" encoding="UTF-8"?>
@@ -93,3 +95,51 @@ def test_a_capitals_spacing_breathing_is_joined_to_it(tmp_path: Path):
     path.write_text(_TEI.replace("A fable of some length", "τοῦ θεοῦ ῾Ρομφᾶ. τοὺς"))
     (chunk,) = tei_p5.parse_file(path, work="Fables")
     assert "τοῦ θεοῦ Ῥομφᾶ. τοὺς" in chunk.text
+
+
+def _p5(body: str, header: str = "") -> str:
+    return (
+        '<TEI xmlns="http://www.tei-c.org/ns/1.0">'
+        f"<teiHeader><fileDesc>{header}</fileDesc></teiHeader><text>{body}</text></TEI>"
+    )
+
+
+def test_the_header_supplies_the_editor_and_year(tmp_path: Path):
+    path = tmp_path / "w_grc.xml"
+    path.write_text(
+        _p5(
+            '<body><div type="textpart" subtype="book" n="2"><p>Text.</p><p> </p></div></body>',
+            "<titleStmt><editor> Bekker </editor></titleStmt>"
+            "<sourceDesc><bibl><date>1831</date></bibl></sourceDesc>",
+        )
+    )
+    (chunk,) = tei_p5.parse_file(path, work="W")
+    assert (chunk.translator, chunk.edition_year) == ("Bekker", "1831")
+    assert (chunk.book, chunk.section, chunk.lang) == ("2", "2.¶1", "grc")
+
+
+def test_a_file_without_a_body_or_divisions_is_skipped_with_a_warning(tmp_path: Path, capsys):
+    path = tmp_path / "w_grc.xml"
+    path.write_text(_p5(""))
+    assert list(tei_p5.parse_file(path, work="W")) == []
+    path.write_text(_p5("<body><p>loose</p></body>"))
+    assert list(tei_p5.parse_file(path, work="W")) == []
+    err = capsys.readouterr().err
+    assert "no text/body root element" in err
+    assert "body has no div children" in err
+
+
+def test_a_file_whose_name_carries_no_language_is_refused(tmp_path: Path):
+    path = _write(tmp_path, "contra_celsum.xml")
+    with pytest.raises(ValueError, match="cannot detect language"):
+        list(tei_p5.parse_file(path, work="W"))
+    assert {c.lang for c in tei_p5.parse_file(path, work="W", lang="lat")} == {"lat"}
+
+
+def test_the_aristotle_layout_titles_works_by_directory(tmp_path: Path, capsys):
+    _write(tmp_path / "physics", "grc.xml")
+    _write(tmp_path / "not_a_work", "grc.xml")
+    (tmp_path / "categories").mkdir()
+    chunks = list(tei_p5.parse_dir(tmp_path))
+    assert {(c.work, c.author) for c in chunks} == {("Physics", "Aristotle")}
+    assert "skipping unknown work directory 'not_a_work'" in capsys.readouterr().out
