@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 embed = ["sentence-transformers>=6.3.0"]
-hegel = ["pymupdf>=2.2", "ebooklib>=0.21", "beautifulsoup4>=4.15.0", "lxml>=6.2.1"]
+hegel = ["pymupdf>=2.3", "ebooklib>=0.21", "beautifulsoup4>=4.15.0", "lxml>=6.2.1"]
 # Lemmatizer + glossary-importer dependencies. Optional because the
 # Reader / chat / translate paths don't need them; only curators do.
 # Install both halves:
@@ -52,14 +52,14 @@ lemma = [
 ]
 all = [
     "sentence-transformers>=6.3.0",
-    "pymupdf>=2.2",
+    "pymupdf>=2.3",
     "ebooklib>=0.21",
     "beautifulsoup4>=4.15.0",
 ]
 dev = [
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
-    "ruff>=0.17.7",
+    "ruff>=0.17.8",
     "pyyaml>=6.0.5",
     "pytest-xdist>=3.9.0",
 ]
